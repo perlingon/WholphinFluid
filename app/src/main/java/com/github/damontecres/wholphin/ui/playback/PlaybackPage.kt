@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -399,7 +400,11 @@ fun PlaybackPageContent(
                     .onKeyEvent(keyHandler::onKeyEvent)
                     .focusRequester(focusRequester)
                     .focusable()
-                    .onSizeChanged { playerAreaSize = it },
+                    .onSizeChanged { playerAreaSize = it }
+                    // Clip the picture to the player area. With textureViewWhenCropped = false this
+                    // tests whether the box crops a SurfaceView clipped by its parent (instead of by
+                    // the screen edge) correctly
+                    .clipToBounds(),
         ) {
             var playerSurfaceSize by remember { mutableStateOf(IntSize.Zero) }
             // When zoom/shift (or the Crop scale) pushes the picture past the screen edge, draw the
