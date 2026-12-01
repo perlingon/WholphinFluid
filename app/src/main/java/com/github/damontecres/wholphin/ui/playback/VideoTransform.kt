@@ -78,6 +78,30 @@ fun Modifier.videoTransform(transform: VideoTransform): Modifier =
     }
 
 /**
+ * True when the picture (the fitted box of size [fitW] x [fitH], centred in a [containerW] x
+ * [containerH] area, with [transform] applied) reaches past the edge of that area.
+ *
+ * A SurfaceView picture that spills past the screen is not cropped on many TV boxes: the hardware
+ * video layer squeezes it back inside the screen instead, so zoom seems to stop working in the
+ * axis that already touches the edge. The caller switches to a TextureView then, which is drawn
+ * like a normal view and cropped correctly.
+ */
+fun VideoTransform.spillsOutside(
+    fitW: Int,
+    fitH: Int,
+    containerW: Int,
+    containerH: Int,
+): Boolean {
+    if (fitW <= 0 || fitH <= 0 || containerW <= 0 || containerH <= 0) return false
+    val w = fitW * zoom * pixelRatio
+    val h = fitH * zoom
+    val left = (containerW - w) / 2f + shiftX * fitW
+    val top = (containerH - h) / 2f + shiftY * fitH
+    // A pixel of slack for rounding
+    return left < -1f || top < -1f || left + w > containerW + 1f || top + h > containerH + 1f
+}
+
+/**
  * Persists a [VideoTransform] per Jellyfin item id, so a movie always opens with its own
  * crop/zoom. Plain SharedPreferences: tiny data, read once per item.
  */

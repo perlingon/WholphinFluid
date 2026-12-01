@@ -67,6 +67,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
@@ -231,13 +232,13 @@ fun PlaybackPageContent(
             showBuffering = false
         }
     }
+    // Skip while the player is shrunk for "next up", so it can't spill over the UI
+    val activeVideoTransform =
+        if (videoAdjustEnabled && state.nextUp == null) videoTransform else VideoTransform.IDENTITY
     val scaledModifier =
         Modifier
             .resizeWithContentScale(contentScale, presentationState.videoSizeDp)
-            .videoTransform(
-                // Skip while the player is shrunk for "next up", so it can't spill over the UI
-                if (videoAdjustEnabled && state.nextUp == null) videoTransform else VideoTransform.IDENTITY,
-            )
+            .videoTransform(activeVideoTransform)
     val focusRequester = remember { FocusRequester() }
     val playPauseState = rememberPlayPauseButtonState(player)
     val seekBarState = rememberSeekBarState(player, scope)
@@ -389,6 +390,7 @@ fun PlaybackPageContent(
             .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
     ) {
         val playerSize by animateFloatAsState(if (state.nextUp == null) 1f else .6f)
+        var playerAreaSize by remember { mutableStateOf(IntSize.Zero) }
         Box(
             modifier =
                 Modifier
@@ -396,12 +398,28 @@ fun PlaybackPageContent(
                     .align(Alignment.TopCenter)
                     .onKeyEvent(keyHandler::onKeyEvent)
                     .focusRequester(focusRequester)
-                    .focusable(),
+                    .focusable()
+                    .onSizeChanged { playerAreaSize = it },
         ) {
             var playerSurfaceSize by remember { mutableStateOf(IntSize.Zero) }
+            // When zoom/shift (or the Crop scale) pushes the picture past the screen edge, draw the
+            // video in a TextureView: on the box the SurfaceView's hardware video layer squeezes an
+            // oversized picture back inside the screen instead of cropping it. TextureView costs
+            // more GPU and shows HDR as SDR, so it is only used while the picture actually spills.
+            // false = always SurfaceView (the old behaviour), true = switch when needed
+            val textureViewWhenCropped = true
+            val pictureSpills =
+                videoAdjustEnabled &&
+                    activeVideoTransform.spillsOutside(
+                        fitW = playerSurfaceSize.width,
+                        fitH = playerSurfaceSize.height,
+                        containerW = playerAreaSize.width,
+                        containerH = playerAreaSize.height,
+                    )
             PlayerSurface(
                 player = player,
-                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                surfaceType =
+                    if (textureViewWhenCropped && pictureSpills) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                 modifier =
                     scaledModifier.onSizeChanged {
                         playerSurfaceSize = it
