@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -396,7 +397,10 @@ fun PlaybackPageContent(
                     .align(Alignment.TopCenter)
                     .onKeyEvent(keyHandler::onKeyEvent)
                     .focusRequester(focusRequester)
-                    .focusable(),
+                    .focusable()
+                    // Clip the zoomed picture to the player area, so the SurfaceView is cropped by
+                    // its parent rather than by the screen edge (which the box squeezes instead)
+                    .clipToBounds(),
         ) {
             var playerSurfaceSize by remember { mutableStateOf(IntSize.Zero) }
             PlayerSurface(
