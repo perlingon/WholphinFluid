@@ -23,11 +23,14 @@ Up to 3 snippets, each one or two short sentences. You get candidates from the t
 
 Selection rules (the code already enforces the hard ones; follow them anyway):
 - At most 3 trivia.
-- Candidates are sorted by how interesting IMDb users found them. Start from the top and only skip one for a good reason.
+- Candidates are sorted by how interesting IMDb users found them. Use that as the starting order, then move these up:
+  - things you can see or hear in the film itself (a design choice, a costume, a look, how something on screen was done), e.g. "In the 1984 film every Harkonnen had red hair; here they are all bald."
+  - filmmaking innovations and clever technical solutions (cameras, effects, sound, makeup, sets).
+- At most one trivia per person (actor, director, composer, crew member, or anyone else named). If two good items are about the same person, keep the stronger and take the next candidate about someone or something else.
 - Each trivia is at most 40 words.
 - The first sentence must not name the director.
 - Refer to cast members by surname only (Butler, not Austin Butler). The candidates already do this.
-- Prefer production stories, casting, filming locations, records and notable firsts.
+- After those, prefer production stories, casting, filming locations, records and notable firsts.
 - Never pick anything that spoils the plot, even if it isn't marked as a spoiler.
 - Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
 - Fewer is fine, zero is fine. Never add trivia that isn't in the candidates.
