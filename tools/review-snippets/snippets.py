@@ -70,6 +70,9 @@ class Config:
         # this only drops essays that can't be cut down without losing the point.
         self.trivia_max_source_words = int(env.get("SNIPPETS_TRIVIA_MAX_SOURCE_WORDS", "150"))
         self.trivia_max_links = int(env.get("SNIPPETS_TRIVIA_MAX_LINKS", "3"))
+        self.trivia_prominent_min = int(env.get("SNIPPETS_TRIVIA_PROMINENT_MIN", "3"))
+        self.trivia_prominent_share = float(env.get("SNIPPETS_TRIVIA_PROMINENT_SHARE", "0.08"))
+        self.trivia_prominent_boost = float(env.get("SNIPPETS_TRIVIA_PROMINENT_BOOST", "2.5"))
         self.trivia_on_screen_boost = float(env.get("SNIPPETS_TRIVIA_ON_SCREEN_BOOST", "2.5"))
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
@@ -335,8 +338,20 @@ def trivia_score(it: dict, cfg: Config) -> float:
     return score
 
 
+def prominent_people(items: list[dict], names: list[str], cfg: Config) -> list[str]:
+    """People who come up again and again in the trivia (e.g. the composer on
+    Dune). Their story is part of the film's story, so one trivia about them
+    gets a boost even if it is behind the scenes."""
+    if not items:
+        return []
+    counts = {n: sum(1 for it in items if mentions(it["text"], n)) for n in set(names)}
+    need = max(cfg.trivia_prominent_min, cfg.trivia_prominent_share * len(items))
+    ranked = sorted((c, n) for n, c in counts.items() if c >= need)
+    return [n for _, n in reversed(ranked)][:3]
+
+
 def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
-                  cast: list[str] = ()) -> list[dict]:
+                  cast: list[str] = (), crew: list[str] = ()) -> list[dict]:
     """Code-side selection rules. Claude picks the final <=3 from these.
 
     - no spoilers
@@ -345,6 +360,8 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
     - cast names shortened to surnames, then at most trivia_max_source_words
     - sorted by IMDb interest; more than trivia_max_links links scores low
     """
+    prominent = [p for p in prominent_people(items, list(cast) + list(crew), cfg)
+                 if p not in directors]
     out = []
     for it in items:
         if it["spoiler"]:
@@ -353,8 +370,12 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
         text = shorten_cast_names(it["text"], list(cast))
         if word_count(text) > cfg.trivia_max_source_words:
             continue
-        out.append({**it, "text": text, "score": trivia_score(it, cfg),
-                    "about_director": about_director})
+        score = trivia_score(it, cfg)
+        about = [p for p in prominent if mentions(first_sentence(it["text"]), p)]
+        if about:
+            score *= cfg.trivia_prominent_boost
+        out.append({**it, "text": text, "score": score,
+                    "about_director": about_director, "prominent_person": about[0] if about else None})
     out.sort(key=lambda it: it["score"], reverse=True)
     return out[: cfg.trivia_candidates]
 
@@ -433,7 +454,8 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
         "imdb_trivia_candidates": [
             {"text": t["text"], "words": word_count(t["text"]),
              "needs_shortening": word_count(t["text"]) > cfg.trivia_max_words,
-             "about_director": t.get("about_director", False)}
+             "about_director": t.get("about_director", False),
+             "prominent_person": t.get("prominent_person")}
             for t in trivia],
         "wikidata_awards": awards if awards is not None else "not available",
     }
@@ -543,8 +565,9 @@ def process(client, cfg: Config, item: dict, args) -> str:
     trivia, awards = [], None
     if imdb:
         try:
+            crew = [p for k in ("Composer", "Writer", "Producer") for p in people(item, k)]
             trivia = select_trivia(imdb_trivia(imdb), cfg, people(item, "Director"),
-                                   people(item, "Actor"))
+                                   people(item, "Actor"), crew)
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError) as e:
             log.warning("%s: IMDb trivia failed: %s", name, e)
         try:
@@ -577,6 +600,7 @@ def main() -> int:
                     help="only fetch and rank IMDb trivia for this id and print it (no Jellyfin, no API)")
     ap.add_argument("--director", action="append", default=[], help="with --test-trivia")
     ap.add_argument("--cast", default="", help="with --test-trivia: comma-separated names")
+    ap.add_argument("--crew", default="", help="with --test-trivia: comma-separated names (composer etc.)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -586,7 +610,8 @@ def main() -> int:
     if args.test_trivia:
         raw = imdb_trivia(args.test_trivia)
         cast = [c.strip() for c in args.cast.split(",") if c.strip()]
-        picked = select_trivia(raw, cfg, args.director, cast)
+        crew = [c.strip() for c in args.crew.split(",") if c.strip()]
+        picked = select_trivia(raw, cfg, args.director, cast, crew)
         print(json.dumps({"fetched": len(raw), "candidates": picked, "all": raw},
                          ensure_ascii=False, indent=2))
         return 0

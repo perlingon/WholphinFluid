@@ -34,6 +34,7 @@ Selection rules (the code already enforces the hard ones; follow them anyway):
 - Candidates are sorted by how interesting IMDb users found them. Use that as the starting order, then move these up:
   - things you can see or hear in the film itself (a design choice, a costume, a look, how something on screen was done), e.g. "In the 1984 film every Harkonnen had red hair; here they are all bald."
   - filmmaking innovations and clever technical solutions (cameras, effects, sound, makeup, sets).
+- A person who keeps coming up in the trivia (`prominent_person`, e.g. the composer on Dune) is part of the film's story. One trivia about them is welcome even if it is behind the scenes, and can beat an on-screen detail.
 - At most one trivia per person (actor, director, composer, crew member, or anyone else named). If two good items are about the same person, keep the stronger and take the next candidate about someone or something else.
 - Each trivia is at most 40 words. A highly rated candidate that is longer (`needs_shortening`) is not ruled out: cut it down to 40 words, keeping the core fact and dropping side details and quotes.
 - Director trivia (`about_director`: the first sentence names the director) is only allowed if it is NOT about: awards won, release details, casting, pre-production, or the director's other films. A director trivia about something on screen or how it was made is fine. When shortening any trivia, drop side mentions of the director's other films.
