@@ -29,7 +29,10 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import anthropic
+try:
+    import anthropic
+except ImportError:  # --test-trivia works without it
+    anthropic = None
 
 HERE = Path(__file__).resolve().parent
 BLOCK_TAG = "wholphinfluid"
