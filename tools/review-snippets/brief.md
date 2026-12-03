@@ -27,7 +27,7 @@ Selection rules (the code already enforces the hard ones; follow them anyway):
   - things you can see or hear in the film itself (a design choice, a costume, a look, how something on screen was done), e.g. "In the 1984 film every Harkonnen had red hair; here they are all bald."
   - filmmaking innovations and clever technical solutions (cameras, effects, sound, makeup, sets).
 - At most one trivia per person (actor, director, composer, crew member, or anyone else named). If two good items are about the same person, keep the stronger and take the next candidate about someone or something else.
-- Each trivia is at most 40 words.
+- Each trivia is at most 40 words. A highly rated candidate that is longer (`needs_shortening`) is not ruled out: cut it down to 40 words, keeping the core fact and dropping side details and quotes.
 - The first sentence must not name the director.
 - Refer to cast members by surname only (Butler, not Austin Butler). The candidates already do this.
 - After those, prefer production stories, casting, filming locations, records and notable firsts.

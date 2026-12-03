@@ -66,9 +66,9 @@ class Config:
         self.trivia_candidates = int(env.get("SNIPPETS_TRIVIA_CANDIDATES", "20"))
         self.trivia_min_interest = float(env.get("SNIPPETS_TRIVIA_MIN_INTEREST", "0.6"))
         self.trivia_max_words = int(env.get("SNIPPETS_TRIVIA_MAX_WORDS", "40"))
-        # Candidates may be a bit longer than the final limit: shortening
-        # cast names and Claude's rewrite bring them down.
-        self.trivia_max_source_words = int(env.get("SNIPPETS_TRIVIA_MAX_SOURCE_WORDS", "60"))
+        # Longer candidates are kept and shortened by Claude to trivia_max_words;
+        # this only drops essays that can't be cut down without losing the point.
+        self.trivia_max_source_words = int(env.get("SNIPPETS_TRIVIA_MAX_SOURCE_WORDS", "150"))
         self.trivia_max_links = int(env.get("SNIPPETS_TRIVIA_MAX_LINKS", "3"))
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
@@ -412,7 +412,10 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
         "ids": item.get("ProviderIds", {}),
         "director": people(item, "Director"),
         "cast": people(item, "Actor")[:15],
-        "imdb_trivia_candidates": [t["text"] for t in trivia],
+        "imdb_trivia_candidates": [
+            {"text": t["text"], "words": word_count(t["text"]),
+             "needs_shortening": word_count(t["text"]) > cfg.trivia_max_words}
+            for t in trivia],
         "wikidata_awards": awards if awards is not None else "not available",
     }
     prompt = (
