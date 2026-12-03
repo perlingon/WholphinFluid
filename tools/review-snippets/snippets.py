@@ -19,6 +19,7 @@ import datetime as dt
 import html
 import json
 import logging
+import math
 import os
 import re
 import sys
@@ -326,7 +327,8 @@ OFF_SCREEN_RE = re.compile(
 
 def trivia_score(it: dict, cfg: Config) -> float:
     """IMDb interest, boosted for on-screen/craft topics; many links scores low."""
-    score = float(it["interested"])
+    # Square root: more votes still count, but content boosts can catch up.
+    score = math.sqrt(it["interested"])
     if it["voted"]:
         score *= it["interested"] / it["voted"]
     if ON_SCREEN_RE.search(it["text"]):
