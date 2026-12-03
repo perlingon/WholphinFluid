@@ -74,6 +74,7 @@ class Config:
         self.trivia_prominent_min = int(env.get("SNIPPETS_TRIVIA_PROMINENT_MIN", "3"))
         self.trivia_prominent_share = float(env.get("SNIPPETS_TRIVIA_PROMINENT_SHARE", "0.08"))
         self.trivia_prominent_boost = float(env.get("SNIPPETS_TRIVIA_PROMINENT_BOOST", "2.5"))
+        self.trivia_vote_weight = float(env.get("SNIPPETS_TRIVIA_VOTE_WEIGHT", "0.6"))
         self.trivia_on_screen_boost = float(env.get("SNIPPETS_TRIVIA_ON_SCREEN_BOOST", "2.5"))
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
@@ -328,8 +329,9 @@ OFF_SCREEN_RE = re.compile(
 
 def trivia_score(it: dict, cfg: Config) -> float:
     """IMDb interest, boosted for on-screen/craft topics; many links scores low."""
-    # Square root: more votes still count, but content boosts can catch up.
-    score = math.sqrt(it["interested"])
+    # Votes ** 0.6: more votes still count, but content boosts can catch up
+    # (1.0 = votes count fully, 0.5 = square root).
+    score = it["interested"] ** cfg.trivia_vote_weight
     if it["voted"]:
         score *= it["interested"] / it["voted"]
     if ON_SCREEN_RE.search(it["text"]):
