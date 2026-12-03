@@ -21,7 +21,12 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 
 Up to 3 snippets, each one or two short sentences. You get candidates from the title's IMDb trivia page, already filtered. Pick the most interesting ones and rewrite them in your own words.
 
-Selection rules:
+Selection rules (the code already enforces the hard ones; follow them anyway):
+- At most 3 trivia.
+- Candidates are sorted by how interesting IMDb users found them. Start from the top and only skip one for a good reason.
+- Each trivia is at most 40 words.
+- The first sentence must not name the director.
+- Refer to cast members by surname only (Butler, not Austin Butler). The candidates already do this.
 - Prefer production stories, casting, filming locations, records and notable firsts.
 - Never pick anything that spoils the plot, even if it isn't marked as a spoiler.
 - Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
@@ -63,7 +68,7 @@ Heads-up: quieter on the surface than anything you've seen, and more horrifying 
 **Dune: Part Two** (2024)
 Consensus: Villeneuve finishes what Part One started, and goes bigger. Sandworm rides, an arena shot in eerie black-and-white infrared and Hans Zimmer's thundering score make it a true big-screen event. Austin Butler's Feyd-Rautha steals every scene he's in. Critics loved how it turns a hero's rise into something darker and more unsettling.
 Mood: Tense and gripping. Big screen, loud sound, full attention.
-Trivia: Austin Butler shaved off his eyebrows for Feyd-Rautha, and based his voice on Stellan Skarsgård's Baron. / The release was pushed from November 2023 to March 2024 because of the Hollywood actors' strike.
+Trivia: Butler shaved off his eyebrows for Feyd-Rautha, and based his voice on Skarsgård's Baron. / The release was pushed from November 2023 to March 2024 because of the Hollywood actors' strike.
 Awards: Won two Oscars, for Best Sound and Best Visual Effects, out of five nominations including Best Picture.
 
 **Adopt a Highway** (2019)

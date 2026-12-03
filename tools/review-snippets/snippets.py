@@ -62,7 +62,11 @@ class Config:
         self.retry_unknown_days = int(env.get("SNIPPETS_RETRY_UNKNOWN_DAYS", "30"))
         self.trivia_candidates = int(env.get("SNIPPETS_TRIVIA_CANDIDATES", "12"))
         self.trivia_min_interest = float(env.get("SNIPPETS_TRIVIA_MIN_INTEREST", "0.6"))
-        self.trivia_max_chars = int(env.get("SNIPPETS_TRIVIA_MAX_CHARS", "600"))
+        self.trivia_max_words = int(env.get("SNIPPETS_TRIVIA_MAX_WORDS", "40"))
+        # Candidates may be a bit longer than the final limit: shortening
+        # cast names and Claude's rewrite bring them down.
+        self.trivia_max_source_words = int(env.get("SNIPPETS_TRIVIA_MAX_SOURCE_WORDS", "60"))
+        self.trivia_max_links = int(env.get("SNIPPETS_TRIVIA_MAX_LINKS", "3"))
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
     def local_path(self, path: str) -> Path:
@@ -98,7 +102,7 @@ def jellyfin_items(cfg: Config, item_id: str | None = None) -> list[dict]:
     params = {
         "Recursive": "true",
         "IncludeItemTypes": "Movie,Series",
-        "Fields": "ProviderIds,Path,Overview,Genres,DateCreated",
+        "Fields": "ProviderIds,Path,Overview,Genres,DateCreated,People",
         "SortBy": "DateCreated",
         "SortOrder": "Descending",
     }
@@ -251,6 +255,7 @@ def imdb_trivia(imdb_id: str) -> list[dict]:
         text = _first_text(node)
         if not text:
             continue
+        links = len(re.findall(r"<a\b", json.dumps(node.get("text", node))))
         score = node.get("interestScore") or {}
         cat = node.get("category") or {}
         cat_id = (cat.get("id") or cat.get("text") or "") if isinstance(cat, dict) else str(cat)
@@ -261,23 +266,82 @@ def imdb_trivia(imdb_id: str) -> list[dict]:
             "voted": int(score.get("usersVoted") or 0),
             "spoiler": spoiler,
             "category": str(cat_id),
+            "links": links,
         })
     return list(items.values())
 
 
-def select_trivia(items: list[dict], cfg: Config) -> list[dict]:
-    """Code-side selection rules. Claude picks the final <=3 from these."""
+def people(item: dict, kind: str) -> list[str]:
+    return [p["Name"] for p in item.get("People") or [] if p.get("Type") == kind and p.get("Name")]
+
+
+def word_count(text: str) -> int:
+    return len(text.split())
+
+
+def first_sentence(text: str) -> str:
+    m = re.match(r"(.+?[.!?])(\s|$)", text)
+    return m.group(1) if m else text
+
+
+def mentions(text: str, name: str) -> bool:
+    parts = [name] + ([name.split()[-1]] if len(name.split()) > 1 else [])
+    return any(re.search(rf"\b{re.escape(p)}\b", text) for p in parts)
+
+
+def shorten_cast_names(text: str, cast: list[str]) -> str:
+    """Rule: refer to cast members by surname only ("Austin Butler" -> "Butler")."""
+    for name in sorted(cast, key=len, reverse=True):
+        words = name.split()
+        if len(words) > 1:
+            text = re.sub(rf"\b{re.escape(name)}\b", words[-1], text)
+    return text
+
+
+def trivia_score(it: dict, cfg: Config) -> float:
+    """High IMDb interest first; many links pushes an item to the bottom."""
+    score = float(it["interested"])
+    if it["voted"]:
+        score *= it["interested"] / it["voted"]
+    if it.get("links", 0) > cfg.trivia_max_links:
+        score *= 0.1
+    return score
+
+
+def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
+                  cast: list[str] = ()) -> list[dict]:
+    """Code-side selection rules. Claude picks the final <=3 from these.
+
+    - no spoilers
+    - the first sentence must not name the director
+    - cast names shortened to surnames, then at most trivia_max_source_words
+    - sorted by IMDb interest; more than trivia_max_links links scores low
+    """
     out = []
     for it in items:
         if it["spoiler"]:
             continue
-        if len(it["text"]) > cfg.trivia_max_chars:
+        if any(mentions(first_sentence(it["text"]), d) for d in directors):
             continue
-        if it["voted"] >= 5 and it["interested"] / it["voted"] < cfg.trivia_min_interest:
+        text = shorten_cast_names(it["text"], list(cast))
+        if word_count(text) > cfg.trivia_max_source_words:
             continue
-        out.append(it)
-    out.sort(key=lambda it: it["interested"], reverse=True)
+        out.append({**it, "text": text, "score": trivia_score(it, cfg)})
+    out.sort(key=lambda it: it["score"], reverse=True)
     return out[: cfg.trivia_candidates]
+
+
+def check_final_trivia(trivia: list[str], cfg: Config, directors: list[str]) -> list[str]:
+    """Enforce the hard rules on Claude's rewritten trivia."""
+    ok = []
+    for t in trivia:
+        t = t.strip()
+        if not t or word_count(t) > cfg.trivia_max_words:
+            continue
+        if any(mentions(first_sentence(t), d) for d in directors):
+            continue
+        ok.append(t)
+    return ok[:3]
 
 
 # --------------------------------------------------------------------------
@@ -343,6 +407,8 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
         "genres": item.get("Genres", []),
         "overview": item.get("Overview", ""),
         "ids": item.get("ProviderIds", {}),
+        "director": people(item, "Director"),
+        "cast": people(item, "Actor")[:15],
         "imdb_trivia_candidates": [t["text"] for t in trivia],
         "wikidata_awards": awards if awards is not None else "not available",
     }
@@ -383,7 +449,7 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
     if not texts:
         raise RuntimeError("no text in response")
     data = json.loads(texts[-1])
-    data["trivia"] = [t for t in data.get("trivia", []) if t.strip()][:3]
+    data["trivia"] = check_final_trivia(data.get("trivia", []), cfg, people(item, "Director"))
     data["model"] = resp.model
     for key in ("skip", "label", "headsup", "awards"):
         data[key] = data.get(key) or None
@@ -452,7 +518,8 @@ def process(client, cfg: Config, item: dict, args) -> str:
     trivia, awards = [], None
     if imdb:
         try:
-            trivia = select_trivia(imdb_trivia(imdb), cfg)
+            trivia = select_trivia(imdb_trivia(imdb), cfg, people(item, "Director"),
+                                   people(item, "Actor"))
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError) as e:
             log.warning("%s: IMDb trivia failed: %s", name, e)
         try:
@@ -481,12 +548,23 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the result, write nothing")
     ap.add_argument("--export", action="store_true",
                     help="rebuild the JSON files from existing nfo blocks, no API calls")
+    ap.add_argument("--test-trivia", metavar="IMDB_ID",
+                    help="only fetch and rank IMDb trivia for this id and print it (no Jellyfin, no API)")
+    ap.add_argument("--director", action="append", default=[], help="with --test-trivia")
+    ap.add_argument("--cast", default="", help="with --test-trivia: comma-separated names")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
 
     cfg = Config()
+    if args.test_trivia:
+        raw = imdb_trivia(args.test_trivia)
+        cast = [c.strip() for c in args.cast.split(",") if c.strip()]
+        picked = select_trivia(raw, cfg, args.director, cast)
+        print(json.dumps({"fetched": len(raw), "candidates": picked, "all": raw},
+                         ensure_ascii=False, indent=2))
+        return 0
     if not cfg.jellyfin_key:
         log.error("JELLYFIN_API_KEY is not set")
         return 2
