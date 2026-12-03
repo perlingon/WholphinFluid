@@ -63,13 +63,14 @@ class Config:
             tuple(p.split("=", 1)) for p in env.get("SNIPPETS_PATH_MAP", "").split(";") if "=" in p
         ]
         self.retry_unknown_days = int(env.get("SNIPPETS_RETRY_UNKNOWN_DAYS", "30"))
-        self.trivia_candidates = int(env.get("SNIPPETS_TRIVIA_CANDIDATES", "20"))
+        self.trivia_candidates = int(env.get("SNIPPETS_TRIVIA_CANDIDATES", "40"))
         self.trivia_min_interest = float(env.get("SNIPPETS_TRIVIA_MIN_INTEREST", "0.6"))
         self.trivia_max_words = int(env.get("SNIPPETS_TRIVIA_MAX_WORDS", "40"))
         # Longer candidates are kept and shortened by Claude to trivia_max_words;
         # this only drops essays that can't be cut down without losing the point.
         self.trivia_max_source_words = int(env.get("SNIPPETS_TRIVIA_MAX_SOURCE_WORDS", "150"))
         self.trivia_max_links = int(env.get("SNIPPETS_TRIVIA_MAX_LINKS", "3"))
+        self.trivia_on_screen_boost = float(env.get("SNIPPETS_TRIVIA_ON_SCREEN_BOOST", "2.5"))
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
     def local_path(self, path: str) -> Path:
@@ -306,11 +307,29 @@ def shorten_cast_names(text: str, cast: list[str]) -> str:
     return text
 
 
+# Words that suggest the trivia is about something you see or hear in the film,
+# or how it was made. A rough signal; Claude makes the real call (brief.md).
+ON_SCREEN_RE = re.compile(
+    r"\b(scene|shot|line|says|said to|replies|calls? (it|him|her)|dialogue|costume|outfit|"
+    r"wears?|dress|uniform|makeup|prosthetic|design(ed|s)?|inspired by|based on|modell?ed|"
+    r"prop|sound design|music|theme|camera|lens|effects?|practical|cgi|"
+    r"location|filmed|shot in|nod to|homage|reference|easter egg|same (word|line|game))\b",
+    re.I)
+# Words that suggest it's mostly about things outside the film.
+OFF_SCREEN_RE = re.compile(
+    r"\b(box office|budget|advance ticket|views on youtube|top 250|premiere|died|passed away|"
+    r"auditioned|was considered|turned down|in talks|interview)\b", re.I)
+
+
 def trivia_score(it: dict, cfg: Config) -> float:
-    """High IMDb interest first; many links pushes an item to the bottom."""
+    """IMDb interest, boosted for on-screen/craft topics; many links scores low."""
     score = float(it["interested"])
     if it["voted"]:
         score *= it["interested"] / it["voted"]
+    if ON_SCREEN_RE.search(it["text"]):
+        score *= cfg.trivia_on_screen_boost
+    if OFF_SCREEN_RE.search(it["text"]):
+        score *= 0.5
     if it.get("links", 0) > cfg.trivia_max_links:
         score *= 0.1
     return score

@@ -21,6 +21,13 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 
 Up to 3 snippets, each one or two short sentences. You get candidates from the title's IMDb trivia page, already filtered. Pick the most interesting ones and rewrite them in your own words.
 
+What makes a good trivia (weigh these above the IMDb rating):
+- It changes how you see the film: after reading it, you look at a scene, a costume, a prop or a line differently on the next watch.
+- It surprises: you couldn't have guessed it. Numbers, budgets, release dates, box office and lists of who auditioned don't count.
+- It has a person or a small story in it, not just a fact.
+- It is about the film itself. Skip trivia that is mostly about events outside the film (premieres, fans, the cast's private lives, marketing), however moving or popular.
+- The three together cover different things, e.g. one on design, one on a line or scene, one on how something was made.
+
 Selection rules (the code already enforces the hard ones; follow them anyway):
 - At most 3 trivia.
 - Candidates are sorted by how interesting IMDb users found them. Use that as the starting order, then move these up:
