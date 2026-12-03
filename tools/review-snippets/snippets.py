@@ -75,8 +75,9 @@ class Config:
         self.trivia_prominent_share = float(env.get("SNIPPETS_TRIVIA_PROMINENT_SHARE", "0.08"))
         self.trivia_prominent_boost = float(env.get("SNIPPETS_TRIVIA_PROMINENT_BOOST", "2.5"))
         self.trivia_vote_weight = float(env.get("SNIPPETS_TRIVIA_VOTE_WEIGHT", "0.6"))
-        self.trivia_hidden_detail_boost = float(env.get("SNIPPETS_TRIVIA_HIDDEN_DETAIL_BOOST", "4"))
-        self.trivia_on_screen_boost = float(env.get("SNIPPETS_TRIVIA_ON_SCREEN_BOOST", "2.5"))
+        # e.g. SNIPPETS_TRIVIA_KIND_BOOSTS='{"hidden_detail": 5}' to override some
+        self.trivia_kind_boosts = {**default_kind_boosts(),
+                                   **json.loads(env.get("SNIPPETS_TRIVIA_KIND_BOOSTS", "{}"))}
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
     def local_path(self, path: str) -> Path:
@@ -281,6 +282,31 @@ def imdb_trivia(imdb_id: str) -> list[dict]:
     return list(items.values())
 
 
+def parse_pasted_trivia(text: str) -> list[dict]:
+    """Trivia copied from the IMDb trivia page in a browser: each item is
+    followed by "Helpful", the up votes and the down votes. Markdown links
+    ([name](url)) are counted and stripped."""
+    def num(x: str) -> int:
+        x = x.strip().upper()
+        return int(float(x[:-1]) * 1000) if x.endswith("K") else int(float(x))
+    text = html.unescape(text)
+    parts = re.split(r"\n?\s*Helpful\s*\n?\s*•\s*\n?\s*([\d.]+K?)\s*\n+\s*([\d.]+K?)\s*\n?", text)
+    out = []
+    for i in range(0, len(parts) - 2, 3):
+        raw = parts[i].strip()
+        if not raw:
+            continue
+        out.append({
+            "text": re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", raw),
+            "interested": num(parts[i + 1]),
+            "voted": num(parts[i + 1]) + num(parts[i + 2]),
+            "spoiler": False,
+            "category": "",
+            "links": len(re.findall(r"\]\(https?://", raw)),
+        })
+    return out
+
+
 def people(item: dict, kind: str) -> list[str]:
     return [p["Name"] for p in item.get("People") or [] if p.get("Type") == kind and p.get("Name")]
 
@@ -313,40 +339,67 @@ def shorten_cast_names(text: str, cast: list[str]) -> str:
     return text
 
 
-# Words that suggest the trivia is about something you see or hear in the film,
-# or how it was made. A rough signal; Claude makes the real call (brief.md).
-ON_SCREEN_RE = re.compile(
-    r"\b(scene|shot|line|says|said to|replies|calls? (it|him|her)|dialogue|costume|outfit|"
-    r"wears?|dress|uniform|makeup|prosthetic|design(ed|s)?|inspired by|based on|modell?ed|"
-    r"prop|sound design|music|theme|camera|lens|effects?|practical|cgi|"
-    r"location|filmed|shot in|nod to|homage|reference|easter egg|same (word|line|game)|"
-    r"cameo|appears? (as|in)|played by|playing|on screen|in the film)\b",
-    re.I)
-# Hidden details you can spot yourself on the next watch.
-HIDDEN_DETAIL_RE = re.compile(
-    r"\b(hidden|secret(ly)?|morse|code|look(ing)? closely|close inspection|can be (seen|spotted|heard)|"
-    r"in the background|easter egg|blink|flash(es)?|spell(s|ed)? out|backwards|in-joke|inside joke)\b",
-    re.I)
+# What a trivia is about. Claude sorts every trivia into one of these before
+# ranking (classify_trivia); the boost says how much that kind is worth.
+TRIVIA_KINDS = {
+    "hidden_detail": "a hidden detail or easter egg you can look for yourself on the next watch "
+                     "(like the hidden drawings in Disney films)",
+    "theme": "says something about what the film is about, its themes or its world",
+    "on_screen": "something you see or hear in the film: a line, a costume, a design, a location, music",
+    "craft": "how something in the film was made: effects, sound, makeup, sets, camera, stunts",
+    "production": "a behind-the-scenes story from making the film",
+    "franchise": "lore or links to other films or episodes in the same franchise",
+    "off_screen": "outside the film: release, box office, marketing, awards, casting rumours, private lives",
+}
 
-# Words that suggest it's mostly about things outside the film.
-OFF_SCREEN_RE = re.compile(
-    r"\b(box office|budget|advance ticket|views on youtube|top 250|premiere|died|passed away|"
-    r"auditioned|was considered|turned down|in talks|interview)\b", re.I)
+
+def default_kind_boosts() -> dict[str, float]:
+    return {"hidden_detail": 4.0, "theme": 3.0, "on_screen": 2.5, "craft": 2.5,
+            "production": 1.0, "franchise": 0.6, "off_screen": 0.4}
+
+
+def classify_trivia(client, items: list[dict]) -> None:
+    """Set item["kind"] for every trivia with one cheap Claude call."""
+    if not items:
+        return
+    listing = "\n".join(f"{i}. {' '.join(it['text'].split()[:70])}" for i, it in enumerate(items))
+    kinds = "\n".join(f"- {k}: {v}" for k, v in TRIVIA_KINDS.items())
+    schema = {
+        "type": "object",
+        "properties": {"kinds": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"i": {"type": "integer"}, "kind": {"type": "string", "enum": list(TRIVIA_KINDS)}},
+            "required": ["i", "kind"], "additionalProperties": False}}},
+        "required": ["kinds"], "additionalProperties": False,
+    }
+    resp = client.beta.messages.create(
+        model=MODEL,
+        max_tokens=16000,
+        messages=[{"role": "user", "content":
+                   "Sort each film trivia below into exactly one kind. When several fit, "
+                   "pick the first that fits in this order:\n" + kinds +
+                   "\n\nTrivia:\n" + listing}],
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+    )
+    if resp.stop_reason in ("refusal", "max_tokens"):
+        log.warning("trivia classification stopped: %s", resp.stop_reason)
+        return
+    text = next((b.text for b in reversed(resp.content) if b.type == "text"), "")
+    for row in json.loads(text).get("kinds", []):
+        if 0 <= row["i"] < len(items):
+            items[row["i"]]["kind"] = row["kind"]
 
 
 def trivia_score(it: dict, cfg: Config) -> float:
-    """IMDb interest, boosted for on-screen/craft topics; many links scores low."""
+    """IMDb interest weighted by what the trivia is about; many links scores low."""
     # Votes ** 0.6: more votes still count, but content boosts can catch up
     # (1.0 = votes count fully, 0.5 = square root).
     score = it["interested"] ** cfg.trivia_vote_weight
     if it["voted"]:
         score *= it["interested"] / it["voted"]
-    if HIDDEN_DETAIL_RE.search(it["text"]):
-        score *= cfg.trivia_hidden_detail_boost
-    elif ON_SCREEN_RE.search(it["text"]):
-        score *= cfg.trivia_on_screen_boost
-    if OFF_SCREEN_RE.search(it["text"]):
-        score *= 0.5
+    score *= cfg.trivia_kind_boosts.get(it.get("kind") or "production", 1.0)
     if it.get("links", 0) > cfg.trivia_max_links:
         score *= 0.1
     return score
@@ -390,7 +443,7 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
         about = [p for p in prominent if mentions(first_sentence(it["text"]), p)]
         if about:
             score *= cfg.trivia_prominent_boost
-        out.append({**it, "text": text, "score": score,
+        out.append({**it, "text": text, "score": score, "kind": it.get("kind"),
                     "about_director": about_director, "director_also_acts": director_acts,
                     "prominent_person": about[0] if about else None})
     out.sort(key=lambda it: it["score"], reverse=True)
@@ -584,7 +637,12 @@ def process(client, cfg: Config, item: dict, args) -> str:
     if imdb:
         try:
             crew = [p for k in ("Composer", "Writer", "Producer") for p in people(item, k)]
-            trivia = select_trivia(imdb_trivia(imdb), cfg, people(item, "Director"),
+            raw = imdb_trivia(imdb)
+            try:
+                classify_trivia(client, raw)
+            except anthropic.APIError as e:
+                log.warning("%s: trivia classification failed, ranking on votes only: %s", name, e)
+            trivia = select_trivia(raw, cfg, people(item, "Director"),
                                    people(item, "Actor"), crew)
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError) as e:
             log.warning("%s: IMDb trivia failed: %s", name, e)
@@ -616,6 +674,10 @@ def main() -> int:
                     help="rebuild the JSON files from existing nfo blocks, no API calls")
     ap.add_argument("--test-trivia", metavar="IMDB_ID",
                     help="only fetch and rank IMDb trivia for this id and print it (no Jellyfin, no API)")
+    ap.add_argument("--trivia-file", metavar="PATH",
+                    help="like --test-trivia, but read trivia copied from the IMDb trivia page")
+    ap.add_argument("--classify", action="store_true",
+                    help="with --test-trivia/--trivia-file: let Claude sort the trivia by kind first")
     ap.add_argument("--director", action="append", default=[], help="with --test-trivia")
     ap.add_argument("--cast", default="", help="with --test-trivia: comma-separated names")
     ap.add_argument("--crew", default="", help="with --test-trivia: comma-separated names (composer etc.)")
@@ -625,8 +687,13 @@ def main() -> int:
                         format="%(asctime)s %(levelname)s %(message)s")
 
     cfg = Config()
-    if args.test_trivia:
-        raw = imdb_trivia(args.test_trivia)
+    if args.test_trivia or args.trivia_file:
+        if args.trivia_file:
+            raw = parse_pasted_trivia(Path(args.trivia_file).read_text(encoding="utf-8"))
+        else:
+            raw = imdb_trivia(args.test_trivia)
+        if args.classify:
+            classify_trivia(anthropic.Anthropic(), raw)
         cast = [c.strip() for c in args.cast.split(",") if c.strip()]
         crew = [c.strip() for c in args.crew.split(",") if c.strip()]
         picked = select_trivia(raw, cfg, args.director, cast, crew)

@@ -11,8 +11,9 @@ every title whose `.nfo` has no `<wholphinfluid>` block yet:
 
 1. **Trivia candidates** come from the title's IMDb trivia page (the approach
    of [gamontal/imdb-trivia](https://github.com/gamontal/imdb-trivia), updated
-   for the current site). Code-side rules drop spoilers, very long items and
-   items most voters found uninteresting, then keep the most liked. Claude picks
+   for the current site). Claude first sorts each trivia by kind (hidden
+   detail, theme, on screen, craft, production, franchise, off screen); the
+   ranking is votes ** 0.6 times a boost per kind (`SNIPPETS_TRIVIA_KIND_BOOSTS`). Claude picks
    at most 3 and rewrites them in its own words. Rules: `select_trivia()` in
    `snippets.py` and the *Trivia* section of `brief.md`.
 2. **Awards** come from Wikidata (wins and nominations, looked up by IMDb id).
@@ -91,6 +92,7 @@ The JSON is then at `http://<server>:8097/movie/<tmdb>.json`.
 | `--force` | Regenerate even if the nfo already has a block. |
 | `--dry-run` | Print the result instead of writing. |
 | `--export` | Rebuild all JSON files from the nfo blocks. No API calls. |
+| `--trivia-file PATH` | Rank trivia copied from an IMDb trivia page (text with "Helpful / up / down" after each item). Add `--classify` to let Claude sort them by kind first, and `--director`, `--cast`, `--crew` for the name rules. |
 
 ## Costs
 
