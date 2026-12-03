@@ -63,7 +63,7 @@ class Config:
             tuple(p.split("=", 1)) for p in env.get("SNIPPETS_PATH_MAP", "").split(";") if "=" in p
         ]
         self.retry_unknown_days = int(env.get("SNIPPETS_RETRY_UNKNOWN_DAYS", "30"))
-        self.trivia_candidates = int(env.get("SNIPPETS_TRIVIA_CANDIDATES", "12"))
+        self.trivia_candidates = int(env.get("SNIPPETS_TRIVIA_CANDIDATES", "20"))
         self.trivia_min_interest = float(env.get("SNIPPETS_TRIVIA_MIN_INTEREST", "0.6"))
         self.trivia_max_words = int(env.get("SNIPPETS_TRIVIA_MAX_WORDS", "40"))
         # Candidates may be a bit longer than the final limit: shortening
