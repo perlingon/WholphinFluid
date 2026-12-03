@@ -40,7 +40,14 @@ Selection rules (the code already enforces the hard ones; follow them anyway):
 - After those, prefer production stories, casting, filming locations, records and notable firsts.
 - Never pick anything that spoils the plot, even if it isn't marked as a spoiler.
 - Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
-- Fewer is fine, zero is fine. Never add trivia that isn't in the candidates.
+- Never add trivia that isn't in the candidates.
+
+How many (0–3):
+- Each trivia must pass a bar on its own: it is about the film itself AND it either changes how you see the film or genuinely surprises. A trivia that only fills a slot fails.
+- Take as many as pass, up to 3. One great trivia beats three ordinary ones. Zero is a normal outcome, especially for films with few candidates.
+- Never lower the bar to reach three, and never pick something weak just because the list is short.
+- When the votes are low (most candidates under ~50 votes), the rating says little: judge on content and use votes only to break ties.
+- Typical fails: an actor's last or first film, release dates, who dated whom, dubbing credits, the source novel's other books, the director's other films, links to other movies with no visible connection.
 
 ## Awards
 
