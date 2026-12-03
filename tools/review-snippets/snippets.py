@@ -316,7 +316,8 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
     """Code-side selection rules. Claude picks the final <=3 from these.
 
     - no spoilers
-    - the first sentence must not name the director
+    - items whose first sentence names the director are flagged; Claude
+      decides whether their topic is allowed (see brief.md)
     - cast names shortened to surnames, then at most trivia_max_source_words
     - sorted by IMDb interest; more than trivia_max_links links scores low
     """
@@ -324,26 +325,19 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
     for it in items:
         if it["spoiler"]:
             continue
-        if any(mentions(first_sentence(it["text"]), d) for d in directors):
-            continue
+        about_director = any(mentions(first_sentence(it["text"]), d) for d in directors)
         text = shorten_cast_names(it["text"], list(cast))
         if word_count(text) > cfg.trivia_max_source_words:
             continue
-        out.append({**it, "text": text, "score": trivia_score(it, cfg)})
+        out.append({**it, "text": text, "score": trivia_score(it, cfg),
+                    "about_director": about_director})
     out.sort(key=lambda it: it["score"], reverse=True)
     return out[: cfg.trivia_candidates]
 
 
-def check_final_trivia(trivia: list[str], cfg: Config, directors: list[str]) -> list[str]:
+def check_final_trivia(trivia: list[str], cfg: Config) -> list[str]:
     """Enforce the hard rules on Claude's rewritten trivia."""
-    ok = []
-    for t in trivia:
-        t = t.strip()
-        if not t or word_count(t) > cfg.trivia_max_words:
-            continue
-        if any(mentions(first_sentence(t), d) for d in directors):
-            continue
-        ok.append(t)
+    ok = [t.strip() for t in trivia if t.strip() and word_count(t) <= cfg.trivia_max_words]
     return ok[:3]
 
 
@@ -414,7 +408,8 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
         "cast": people(item, "Actor")[:15],
         "imdb_trivia_candidates": [
             {"text": t["text"], "words": word_count(t["text"]),
-             "needs_shortening": word_count(t["text"]) > cfg.trivia_max_words}
+             "needs_shortening": word_count(t["text"]) > cfg.trivia_max_words,
+             "about_director": t.get("about_director", False)}
             for t in trivia],
         "wikidata_awards": awards if awards is not None else "not available",
     }
@@ -455,7 +450,7 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
     if not texts:
         raise RuntimeError("no text in response")
     data = json.loads(texts[-1])
-    data["trivia"] = check_final_trivia(data.get("trivia", []), cfg, people(item, "Director"))
+    data["trivia"] = check_final_trivia(data.get("trivia", []), cfg)
     data["model"] = resp.model
     for key in ("skip", "label", "headsup", "awards"):
         data[key] = data.get(key) or None
