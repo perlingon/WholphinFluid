@@ -283,8 +283,13 @@ def word_count(text: str) -> int:
 
 
 def first_sentence(text: str) -> str:
-    m = re.match(r"(.+?[.!?])(\s|$)", text)
-    return m.group(1) if m else text
+    """Up to the first . ! or ? that ends a sentence (not initials like "J.J.")."""
+    for m in re.finditer(r"[.!?](?=\s+[A-Z\"'(]|\s*$)", text):
+        before = text[: m.start() + 1]
+        if re.search(r"(^|[\s.])[A-Z]\.$", before):  # an initial: "J." or "J.J."
+            continue
+        return before
+    return text
 
 
 def mentions(text: str, name: str) -> bool:
