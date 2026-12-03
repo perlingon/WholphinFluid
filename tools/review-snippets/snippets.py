@@ -237,7 +237,78 @@ def _walk(node):
             yield from _walk(v)
 
 
+TRIVIA_GQL = """
+query Trivia($id: ID!) {
+  title(id: $id) {
+    trivia(first: 100) {
+      edges {
+        node {
+          id
+          text { plaidHtml }
+          interestScore { usersInterested usersVoted }
+          isSpoiler
+          category { id text }
+        }
+      }
+    }
+  }
+}
+"""
+
+GQL_ENDPOINTS = ("https://caching.graphql.imdb.com/", "https://graphql.imdb.com/")
+
+
+def imdb_trivia_graphql(imdb_id: str) -> list[dict]:
+    """IMDb's own GraphQL API, which the website uses. Not behind the bot check
+    that answers plain page requests with an empty 202."""
+    body = {"query": TRIVIA_GQL, "operationName": "Trivia", "variables": {"id": imdb_id}}
+    headers = {"User-Agent": UA_BROWSER, "Accept": "application/json",
+               "x-imdb-user-country": "US", "x-imdb-user-language": "en-US"}
+    last: Exception | None = None
+    for url in GQL_ENDPOINTS:
+        try:
+            data = http_post_json(url, body, headers)
+        except (urllib.error.URLError, json.JSONDecodeError, TimeoutError) as e:
+            last = e
+            continue
+        if data.get("errors") and not data.get("data"):
+            last = RuntimeError(str(data["errors"])[:300])
+            continue
+        edges = (((data.get("data") or {}).get("title") or {}).get("trivia") or {}).get("edges") or []
+        out = []
+        for e in edges:
+            n = e.get("node") or {}
+            raw = ((n.get("text") or {}).get("plaidHtml")) or ""
+            text = _strip_html(raw)
+            if not text:
+                continue
+            score = n.get("interestScore") or {}
+            cat = n.get("category") or {}
+            out.append({
+                "text": text,
+                "interested": int(score.get("usersInterested") or 0),
+                "voted": int(score.get("usersVoted") or 0),
+                "spoiler": bool(n.get("isSpoiler")) or "spoiler" in str(cat.get("id", "")).lower(),
+                "category": str(cat.get("id") or ""),
+                "links": len(re.findall(r"<a\b", raw)),
+            })
+        return out
+    raise RuntimeError(f"IMDb GraphQL failed: {last}")
+
+
 def imdb_trivia(imdb_id: str) -> list[dict]:
+    """Trivia from GraphQL first, the trivia page as fallback."""
+    try:
+        items = imdb_trivia_graphql(imdb_id)
+        if items:
+            return items
+        log.info("IMDb GraphQL returned no trivia for %s; trying the page", imdb_id)
+    except RuntimeError as e:
+        log.warning("%s; trying the page", e)
+    return imdb_trivia_page(imdb_id)
+
+
+def imdb_trivia_page(imdb_id: str) -> list[dict]:
     """Trivia items as {text, interested, voted, spoiler, category}.
 
     Uses the data IMDb embeds in its trivia page (__NEXT_DATA__). The same
