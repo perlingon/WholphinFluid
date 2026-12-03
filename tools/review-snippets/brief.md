@@ -24,6 +24,7 @@ Up to 3 snippets, each one or two short sentences. You get candidates from the t
 What makes a good trivia (weigh these above the IMDb rating):
 - Most of all: it says something about what the film is about, its themes or its world (e.g. a heist film about surveillance, made while the FBI was really watching people). Look for this first.
 - It changes how you see the film: after reading it, you look at a scene, a costume, a prop or a line differently on the next watch.
+- It hides in plain sight: a detail you can look for yourself on the next watch (a code in the lights, a prop that is really something else, a name in the background). These are among the best trivia.
 - It surprises: you couldn't have guessed it. Numbers, budgets, release dates, box office and lists of who auditioned don't count.
 - It has a person or a small story in it, not just a fact.
 - It is about the film itself. Skip trivia that is mostly about events outside the film (premieres, fans, the cast's private lives, marketing), however moving or popular.

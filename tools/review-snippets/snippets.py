@@ -75,6 +75,7 @@ class Config:
         self.trivia_prominent_share = float(env.get("SNIPPETS_TRIVIA_PROMINENT_SHARE", "0.08"))
         self.trivia_prominent_boost = float(env.get("SNIPPETS_TRIVIA_PROMINENT_BOOST", "2.5"))
         self.trivia_vote_weight = float(env.get("SNIPPETS_TRIVIA_VOTE_WEIGHT", "0.6"))
+        self.trivia_hidden_detail_boost = float(env.get("SNIPPETS_TRIVIA_HIDDEN_DETAIL_BOOST", "4"))
         self.trivia_on_screen_boost = float(env.get("SNIPPETS_TRIVIA_ON_SCREEN_BOOST", "2.5"))
         self.effort = env.get("SNIPPETS_EFFORT", "medium")
 
@@ -321,6 +322,12 @@ ON_SCREEN_RE = re.compile(
     r"location|filmed|shot in|nod to|homage|reference|easter egg|same (word|line|game)|"
     r"cameo|appears? (as|in)|played by|playing|on screen|in the film)\b",
     re.I)
+# Hidden details you can spot yourself on the next watch.
+HIDDEN_DETAIL_RE = re.compile(
+    r"\b(hidden|secret(ly)?|morse|code|look(ing)? closely|close inspection|can be (seen|spotted|heard)|"
+    r"in the background|easter egg|blink|flash(es)?|spell(s|ed)? out|backwards|in-joke|inside joke)\b",
+    re.I)
+
 # Words that suggest it's mostly about things outside the film.
 OFF_SCREEN_RE = re.compile(
     r"\b(box office|budget|advance ticket|views on youtube|top 250|premiere|died|passed away|"
@@ -334,7 +341,9 @@ def trivia_score(it: dict, cfg: Config) -> float:
     score = it["interested"] ** cfg.trivia_vote_weight
     if it["voted"]:
         score *= it["interested"] / it["voted"]
-    if ON_SCREEN_RE.search(it["text"]):
+    if HIDDEN_DETAIL_RE.search(it["text"]):
+        score *= cfg.trivia_hidden_detail_boost
+    elif ON_SCREEN_RE.search(it["text"]):
         score *= cfg.trivia_on_screen_boost
     if OFF_SCREEN_RE.search(it["text"]):
         score *= 0.5
