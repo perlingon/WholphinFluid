@@ -39,6 +39,7 @@ Selection rules (the code already enforces the hard ones; follow them anyway):
 - At most one trivia per person (actor, director, composer, crew member, or anyone else named). If two good items are about the same person, keep the stronger and take the next candidate about someone or something else.
 - Each trivia is at most 40 words. A highly rated candidate that is longer (`needs_shortening`) is not ruled out: cut it down to 40 words, keeping the core fact and dropping side details and quotes.
 - Director trivia (`about_director`: the first sentence names the director) is only allowed if it is NOT about: awards won, release details, casting, pre-production, or the director's other films. A director trivia about something on screen or how it was made is fine. When shortening any trivia, drop side mentions of the director's other films.
+- If the director also acts in the film (`director_also_acts`), trivia about the acting role (the character, the performance, the costume) is not director trivia and the director rule doesn't apply to it.
 - Refer to cast members by surname only (Butler, not Austin Butler). The candidates already do this.
 - After those, prefer production stories, casting, filming locations, records and notable firsts.
 - Never pick anything that spoils the plot, even if it isn't marked as a spoiler.

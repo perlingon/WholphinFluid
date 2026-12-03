@@ -370,6 +370,8 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
         if it["spoiler"]:
             continue
         about_director = any(mentions(first_sentence(it["text"]), d) for d in directors)
+        # A director who also acts: Claude decides if it's about the acting role
+        director_acts = about_director and any(d in cast for d in directors)
         text = shorten_cast_names(it["text"], list(cast))
         if word_count(text) > cfg.trivia_max_source_words:
             continue
@@ -378,7 +380,8 @@ def select_trivia(items: list[dict], cfg: Config, directors: list[str] = (),
         if about:
             score *= cfg.trivia_prominent_boost
         out.append({**it, "text": text, "score": score,
-                    "about_director": about_director, "prominent_person": about[0] if about else None})
+                    "about_director": about_director, "director_also_acts": director_acts,
+                    "prominent_person": about[0] if about else None})
     out.sort(key=lambda it: it["score"], reverse=True)
     return out[: cfg.trivia_candidates]
 
@@ -458,6 +461,7 @@ def generate(client: anthropic.Anthropic, cfg: Config, item: dict, trivia: list[
             {"text": t["text"], "words": word_count(t["text"]),
              "needs_shortening": word_count(t["text"]) > cfg.trivia_max_words,
              "about_director": t.get("about_director", False),
+             "director_also_acts": t.get("director_also_acts", False),
              "prominent_person": t.get("prominent_person")}
             for t in trivia],
         "wikidata_awards": awards if awards is not None else "not available",
