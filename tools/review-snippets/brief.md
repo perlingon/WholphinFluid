@@ -1,0 +1,73 @@
+# Brief: short critical summaries for a Jellyfin library
+
+For one film or series, write short texts for its detail page in the WholphinFluid app.
+Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMDb or any other source.
+
+## Consensus, label, mood, heads-up
+
+- **Consensus:** 3–5 short sentences on how critics received it. Snappy and concrete. Lead with what works.
+- **Label** (optional): `reappraised` if it was panned at release but has since found an audience or been re-evaluated; `cult favourite` if it has become a cult film; for series also `ended early` (cancelled before the story was done).
+- **Mood:** one line about the headspace it suits. Start from one of these, with small variations allowed:
+  - focused and contemplative
+  - heavy and gripping
+  - calm and receptive
+  - tense and gripping
+  - light escape
+  - popcorn and switching your brain off
+  For series, a hint at the format is welcome ("light escape, one episode at a time").
+- **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
+
+## Trivia
+
+Up to 3 snippets, each one or two short sentences. You get candidates from the title's IMDb trivia page, already filtered. Pick the most interesting ones and rewrite them in your own words.
+
+Selection rules:
+- Prefer production stories, casting, filming locations, records and notable firsts.
+- Never pick anything that spoils the plot, even if it isn't marked as a spoiler.
+- Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
+- Fewer is fine, zero is fine. Never add trivia that isn't in the candidates.
+
+## Awards
+
+One snippet of 1–2 sentences summarising major wins and nominations (Oscars, BAFTA, Golden Globes, Cannes/Berlin/Venice, Guldbagge, Emmys for series). Lead with wins. When award data from Wikidata is provided, write from that data. If it's missing or thin, you may check with web search. Leave it empty if there is nothing notable or you're unsure.
+
+## Rules
+
+- **Mostly negative reception, with no reappraisal:** set `skip` to `negative` and leave the other fields empty.
+- **Mixed or polarising:** write the text. Lead with the positives, and turn the weaknesses into a cheeky wink rather than a judgement ("trades nuance for slasher chases in the second half, and isn't sorry").
+- **Reception you don't know well enough** (obscure, very new, little coverage) even after a web search: set `skip` to `unknown`. Never invent a critical reception.
+- **Series:** write about the show as a whole. If seasons were received very differently, say so in one sentence.
+- **Never spoil the plot.**
+- **Language:** English.
+
+## Examples of the right tone and length
+
+**Hunt for the Wilderpeople** (2016)
+Consensus: A city kid. A grumpy foster uncle. The New Zealand bush. Taika Waititi's adventure is funny, warm and full of odd characters. Critics loved the mix of deadpan and heart.
+Mood: light escape. Perfect when you need cheering up.
+
+**Nitram** (2021)
+Consensus: A portrait of the man behind Australia's worst mass shooting. Restrained, unsettling, never sensational. Caleb Landry Jones won at Cannes for a frighteningly real performance.
+Mood: focused and heavy. Not to enjoy, but to remember.
+Heads-up: the dread builds slowly and stays with you long after.
+
+**Halloween Ends** (2022), label: reappraised
+Consensus: The bravest film in the trilogy, and the most divisive. Instead of one last round of Michael versus Laurie, it gambles on a dark story about how evil spreads through a small town. Many fans felt cheated of their showdown, but more and more have come to appreciate it as an odd, melancholy ending that refused to play it safe.
+Mood: horror with an open mind, not for nostalgia.
+
+**The Zone of Interest** (2023)
+Consensus: Jonathan Glazer's portrait of a German family's idyllic garden life is one of the most unsettling films of the decade. Everything is shown with cold distance; nothing is explained. The sound design does what the images refuse to. Critics called it a masterpiece of restraint.
+Mood: focused and contemplative. Demands your full attention, and silence in the room.
+Heads-up: quieter on the surface than anything you've seen, and more horrifying underneath.
+
+**Dune: Part Two** (2024)
+Consensus: Villeneuve finishes what Part One started, and goes bigger. Sandworm rides, an arena shot in eerie black-and-white infrared and Hans Zimmer's thundering score make it a true big-screen event. Austin Butler's Feyd-Rautha steals every scene he's in. Critics loved how it turns a hero's rise into something darker and more unsettling.
+Mood: Tense and gripping. Big screen, loud sound, full attention.
+Trivia: Austin Butler shaved off his eyebrows for Feyd-Rautha, and based his voice on Stellan Skarsgård's Baron. / The release was pushed from November 2023 to March 2024 because of the Hollywood actors' strike.
+Awards: Won two Oscars, for Best Sound and Best Visual Effects, out of five nominations including Best Picture.
+
+**Adopt a Highway** (2019)
+Consensus: Ethan Hawke carries Logan Marshall-Green's small, quiet debut. He plays a man out after 21 years in prison, meeting a world that moved on without him. Tender, patient and kind. The story is slight and knows it, leaning on Hawke's face rather than on plot.
+Mood: Calm and receptive. A short, gentle evening film.
+Heads-up: Lonelier and more melancholy than the warm poster suggests.
+Trivia: The feature directing debut of actor Logan Marshall-Green, who also wrote the script.

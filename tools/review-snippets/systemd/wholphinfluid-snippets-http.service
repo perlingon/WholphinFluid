@@ -1,0 +1,11 @@
+[Unit]
+Description=Serve WholphinFluid review snippet JSON
+After=network-online.target
+
+[Service]
+User=jellyfin
+ExecStart=/usr/bin/python3 -m http.server 8097 --directory /srv/wholphinfluid-snippets
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Generate WholphinFluid review snippets for new Jellyfin titles
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Run as a user that can write the .nfo files (often the jellyfin user)
+User=jellyfin
+EnvironmentFile=/opt/wholphinfluid-snippets/snippets.env
+ExecStart=/opt/wholphinfluid-snippets/venv/bin/python /opt/wholphinfluid-snippets/snippets.py --limit 20
