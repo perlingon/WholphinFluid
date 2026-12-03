@@ -317,7 +317,8 @@ ON_SCREEN_RE = re.compile(
     r"\b(scene|shot|line|says|said to|replies|calls? (it|him|her)|dialogue|costume|outfit|"
     r"wears?|dress|uniform|makeup|prosthetic|design(ed|s)?|inspired by|based on|modell?ed|"
     r"prop|sound design|music|theme|camera|lens|effects?|practical|cgi|"
-    r"location|filmed|shot in|nod to|homage|reference|easter egg|same (word|line|game))\b",
+    r"location|filmed|shot in|nod to|homage|reference|easter egg|same (word|line|game)|"
+    r"cameo|appears? (as|in)|played by|playing|on screen|in the film)\b",
     re.I)
 # Words that suggest it's mostly about things outside the film.
 OFF_SCREEN_RE = re.compile(
