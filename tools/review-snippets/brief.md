@@ -22,6 +22,7 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 Up to 3 snippets, each one or two short sentences. You get candidates from the title's IMDb trivia page, already filtered. Pick the most interesting ones and rewrite them in your own words.
 
 What makes a good trivia (weigh these above the IMDb rating):
+- Most of all: it says something about what the film is about, its themes or its world (e.g. a heist film about surveillance, made while the FBI was really watching people). Look for this first.
 - It changes how you see the film: after reading it, you look at a scene, a costume, a prop or a line differently on the next watch.
 - It surprises: you couldn't have guessed it. Numbers, budgets, release dates, box office and lists of who auditioned don't count.
 - It has a person or a small story in it, not just a fact.
@@ -40,7 +41,7 @@ Selection rules (the code already enforces the hard ones; follow them anyway):
 - After those, prefer production stories, casting, filming locations, records and notable firsts.
 - Never pick anything that spoils the plot, even if it isn't marked as a spoiler.
 - Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
-- Never add trivia that isn't in the candidates.
+- Never add trivia that isn't in the candidates. You may combine two candidates into one trivia when together they make the point (e.g. a fact plus the release date that gives it weight).
 
 How many (0–3):
 - Each trivia must pass a bar on its own: it is about the film itself AND it either changes how you see the film or genuinely surprises. A trivia that only fills a slot fails.
