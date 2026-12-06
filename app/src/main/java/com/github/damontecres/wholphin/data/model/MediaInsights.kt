@@ -19,6 +19,10 @@ data class MediaInsights(
     @SerialName("consensus") val consensus: String? = null,
     /** About 20-25 words */
     @SerialName("consensusShort") val consensusShort: String? = null,
+    /** A short plot, OMDb style, in the asked language */
+    @SerialName("plotShort") val plotShort: String? = null,
+    /** The full plot */
+    @SerialName("plotLong") val plotLong: String? = null,
     @SerialName("mood") val mood: String? = null,
     @SerialName("headsup") val headsUp: String? = null,
     @SerialName("awards") val awards: String? = null,

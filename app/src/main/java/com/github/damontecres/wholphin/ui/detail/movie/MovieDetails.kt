@@ -184,8 +184,11 @@ fun MovieDetails(
                     )
                 },
                 overviewOnClick = {
+                    // The full plot from Media Insights when it has one
                     overviewDialog =
-                        ItemDetailsDialogInfo(movie)
+                        ItemDetailsDialogInfo(movie).let { info ->
+                            state.insights?.plotLong?.let { info.copy(overview = it) } ?: info
+                        }
                 },
                 moreOnClick = {
                     showContextMenu =
@@ -362,7 +365,8 @@ fun MovieDetailsContent(
                                 .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm),
                     )
                     // The plot, under the stream labels
-                    dto.overview?.let { overview ->
+                    // The short plot from Media Insights when it has one; the dialog shows the full one
+                    (state.insights?.plotShort ?: dto.overview)?.let { overview ->
                         MovieOverview(
                             overview = overview,
                             onClick = overviewOnClick,
