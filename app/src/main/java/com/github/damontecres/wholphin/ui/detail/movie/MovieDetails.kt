@@ -371,6 +371,8 @@ fun MovieDetailsContent(
     // Tuning value, kept local so Live Edit picks it up: when the logo, details and stream labels
     // are taller than this, the plot under them gets two lines instead of three
     val headerMaxHeight = 160.dp
+    // Space between the sections after the cast and crew rows (those keep the rows' spacing)
+    val sectionSpacing = Spacing.xl
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
@@ -586,89 +588,98 @@ fun MovieDetailsContent(
                                             .focusRequester(focusRequesters[CREW_ROW]),
                                 )
                             }
-                            state.chapters.letNotEmpty { chapters ->
-                                ChapterRow(
-                                    chapters = chapters,
-                                    onClick = {
-                                        position = CHAPTER_ROW
-                                        playOnClick.invoke(it.position)
-                                    },
-                                    onLongClick = {},
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequesters[CHAPTER_ROW]),
-                                )
-                            }
-                            state.extras.letNotEmpty { extras ->
-                                ExtrasRow(
-                                    extras = extras,
-                                    onClickItem = { index, item ->
-                                        position = EXTRAS_ROW
-                                        onClickExtra.invoke(index, item)
-                                    },
-                                    onLongClickItem = { _, _ -> },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequesters[EXTRAS_ROW]),
-                                )
-                            }
-                            // The collections it's in, below the cast and above similar titles
-                            InCollectionsRow(movie.id, Modifier.fillMaxWidth())
-                            state.similar.letNotEmpty { similar ->
-                                val imageHeight =
-                                    remember(movie.type) {
-                                        if (movie.type == BaseItemKind.MOVIE) {
-                                            Cards.height2x3
-                                        } else {
-                                            Cards.heightEpisode
+                            // The sections after the cast and crew, with more space between them
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = sectionSpacing - Spacing.md),
+                            ) {
+                                state.chapters.letNotEmpty { chapters ->
+                                    ChapterRow(
+                                        chapters = chapters,
+                                        onClick = {
+                                            position = CHAPTER_ROW
+                                            playOnClick.invoke(it.position)
+                                        },
+                                        onLongClick = {},
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequesters[CHAPTER_ROW]),
+                                    )
+                                }
+                                state.extras.letNotEmpty { extras ->
+                                    ExtrasRow(
+                                        extras = extras,
+                                        onClickItem = { index, item ->
+                                            position = EXTRAS_ROW
+                                            onClickExtra.invoke(index, item)
+                                        },
+                                        onLongClickItem = { _, _ -> },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequesters[EXTRAS_ROW]),
+                                    )
+                                }
+                                // The collections it's in, below the cast and above similar titles
+                                InCollectionsRow(movie.id, Modifier.fillMaxWidth())
+                                state.similar.letNotEmpty { similar ->
+                                    val imageHeight =
+                                        remember(movie.type) {
+                                            if (movie.type == BaseItemKind.MOVIE) {
+                                                Cards.height2x3
+                                            } else {
+                                                Cards.heightEpisode
+                                            }
                                         }
-                                    }
-                                ItemRow(
-                                    title = stringResource(R.string.more_like_this),
-                                    items = similar,
-                                    onClickItem = { index, item ->
-                                        position = SIMILAR_ROW
-                                        onClickItem.invoke(index, item)
-                                    },
-                                    onLongClickItem = { index, similar ->
-                                        position = SIMILAR_ROW
-                                        onLongClickSimilar.invoke(index, similar)
-                                    },
-                                    cardContent = { index, item, mod, onClick, onLongClick ->
-                                        SeasonCard(
-                                            item = item,
-                                            onClick = onClick,
-                                            onLongClick = onLongClick,
-                                            modifier = mod,
-                                            showImageOverlay = true,
-                                            imageHeight = imageHeight,
-                                            imageWidth = Dp.Unspecified,
-                                        )
-                                    },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequesters[SIMILAR_ROW]),
-                                )
-                            }
-                            state.discovered.letNotEmpty { discovered ->
-                                DiscoverRow(
-                                    row =
-                                        DiscoverRowData(
-                                            ResStringProvider(R.string.discover),
-                                            DataLoadingState.Success(discovered),
-                                            type = DiscoverRequestType.UNKNOWN,
-                                        ),
-                                    onClickItem = { index: Int, item: DiscoverItem ->
-                                        position = DISCOVER_ROW
-                                        onClickDiscover.invoke(index, item)
-                                    },
-                                    onLongClickItem = { _, _ -> },
-                                    onCardFocus = {},
-                                    focusRequester = focusRequesters[DISCOVER_ROW],
-                                )
+                                    ItemRow(
+                                        title = stringResource(R.string.more_like_this),
+                                        items = similar,
+                                        onClickItem = { index, item ->
+                                            position = SIMILAR_ROW
+                                            onClickItem.invoke(index, item)
+                                        },
+                                        onLongClickItem = { index, similar ->
+                                            position = SIMILAR_ROW
+                                            onLongClickSimilar.invoke(index, similar)
+                                        },
+                                        cardContent = { index, item, mod, onClick, onLongClick ->
+                                            SeasonCard(
+                                                item = item,
+                                                onClick = onClick,
+                                                onLongClick = onLongClick,
+                                                modifier = mod,
+                                                showImageOverlay = true,
+                                                imageHeight = imageHeight,
+                                                imageWidth = Dp.Unspecified,
+                                            )
+                                        },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequesters[SIMILAR_ROW]),
+                                    )
+                                }
+                                state.discovered.letNotEmpty { discovered ->
+                                    DiscoverRow(
+                                        row =
+                                            DiscoverRowData(
+                                                ResStringProvider(R.string.discover),
+                                                DataLoadingState.Success(discovered),
+                                                type = DiscoverRequestType.UNKNOWN,
+                                            ),
+                                        onClickItem = { index: Int, item: DiscoverItem ->
+                                            position = DISCOVER_ROW
+                                            onClickDiscover.invoke(index, item)
+                                        },
+                                        onLongClickItem = { _, _ -> },
+                                        onCardFocus = {},
+                                        focusRequester = focusRequesters[DISCOVER_ROW],
+                                    )
+                                }
                             }
                         }
                     }
