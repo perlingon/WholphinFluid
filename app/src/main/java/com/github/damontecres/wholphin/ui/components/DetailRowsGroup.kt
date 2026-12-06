@@ -37,9 +37,6 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 object BackdropImageAway {
     var away by mutableStateOf(false)
         internal set
-
-    /** How far the sharp image moves up besides, e.g. with the page when a movie's insights get focus */
-    var lift by mutableStateOf(0.dp)
 }
 
 /**

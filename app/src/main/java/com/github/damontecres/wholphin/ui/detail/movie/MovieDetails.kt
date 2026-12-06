@@ -24,8 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +61,6 @@ import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.PersonRow
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.cards.splitCastAndCrew
-import com.github.damontecres.wholphin.ui.components.BackdropImageAway
 import com.github.damontecres.wholphin.ui.components.ContextMenu
 import com.github.damontecres.wholphin.ui.components.ContextMenuActions
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
@@ -383,12 +380,6 @@ fun MovieDetailsContent(
     // How far the page moves up when the insights get focus, a hint that there is more below.
     // The poster starts 64 dp below the first screen, so keep this under that
     val insightsPeek = 16.dp
-    var insightsHaveFocus by remember { mutableStateOf(false) }
-    // The backdrop image moves up as much as the page
-    LaunchedEffect(insightsHaveFocus, insightsPeek) {
-        BackdropImageAway.lift = if (insightsHaveFocus) insightsPeek else 0.dp
-    }
-    DisposableEffect(Unit) { onDispose { BackdropImageAway.lift = 0.dp } }
     val density = LocalDensity.current
     // Moved on the GPU rather than scrolled, so the movement stays smooth
     val insightsLift = remember { Animatable(0.dp, Dp.VectorConverter) }
@@ -543,8 +534,6 @@ fun MovieDetailsContent(
                                             .pageStartPadding()
                                             // The row has sm padding inside for the focused card's scale
                                             .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.xl - Spacing.sm)
-                                            // The backdrop image moves up with the page meanwhile
-                                            .onFocusChanged { insightsHaveFocus = it.hasFocus }
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
                             }
