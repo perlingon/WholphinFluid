@@ -374,8 +374,9 @@ fun MovieDetailsContent(
     val headerMaxHeight = 160.dp
     // Space between the sections after the cast and crew rows (those keep the rows' spacing)
     val sectionSpacing = Spacing.xl
-    // How far the page scrolls up when the insights get focus
-    val insightsPeek = 48.dp
+    // How far the page scrolls up when the insights get focus. The poster starts 64 dp below the
+    // first screen, so keep this under that
+    val insightsPeek = 40.dp
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
