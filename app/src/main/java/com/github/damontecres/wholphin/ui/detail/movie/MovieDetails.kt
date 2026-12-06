@@ -573,6 +573,7 @@ fun MovieDetailsContent(
                                 PersonRow(
                                     people = people,
                                     title = R.string.cast_title,
+                                    showAppearances = true,
                                     onClick = {
                                         position = PEOPLE_ROW
                                         onClickPerson.invoke(it)

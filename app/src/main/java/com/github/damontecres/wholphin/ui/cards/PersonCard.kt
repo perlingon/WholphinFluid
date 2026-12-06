@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -59,11 +61,13 @@ fun PersonCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    showAppearances: Boolean = false,
 ) = PersonCard(
     name = person.name,
     role = person.role,
     imageUrl = person.imageUrl,
     favorite = person.favorite,
+    appearances = if (showAppearances) person.appearances else 0,
     onClick = onClick,
     onLongClick = onLongClick,
     modifier = modifier,
@@ -80,6 +84,8 @@ fun PersonCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    // How many titles in the library the person is in; a badge shows it from 2 up
+    appearances: Int = 0,
 ) {
     val hideOverlayDelay = 1_000L
 
@@ -105,64 +111,69 @@ fun PersonCard(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier,
     ) {
-        Card(
-            modifier = Modifier.size(personPhotoSize),
-            onClick = onClick,
-            onLongClick = onLongClick,
-            interactionSource = interactionSource,
-            shape = CardDefaults.shape(CircleShape),
-            border =
-                CardDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border =
-                                BorderStroke(
-                                    width = 3.dp,
-                                    color = MaterialTheme.colorScheme.border,
-                                ),
-                            shape = CircleShape,
-                        ),
-                ),
-            colors =
-                CardDefaults.colors(
-                    containerColor = Color.Transparent,
-                ),
-        ) {
-            ItemCardImage(
-                imageUrl = imageUrl,
-                name = name,
-                showOverlay = false,
-                favorite = favorite,
-                watched = false,
-                unwatchedCount = -1,
-                numberOfVersions = -1,
-                watchedPercent = null,
-                useFallbackText = true,
-                contentScale = ContentScale.Crop,
-                fallback = {
-                    Box(
-                        modifier =
-                            Modifier
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .fillMaxSize()
-                                .align(Alignment.Center),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.fa_user),
-                            fontFamily = FontAwesome,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 24.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-                },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(AspectRatios.SQUARE)
-                        .clip(CircleShape),
-            )
+        Box(modifier = Modifier.size(personPhotoSize)) {
+            Card(
+                modifier = Modifier.size(personPhotoSize),
+                onClick = onClick,
+                onLongClick = onLongClick,
+                interactionSource = interactionSource,
+                shape = CardDefaults.shape(CircleShape),
+                border =
+                    CardDefaults.border(
+                        focusedBorder =
+                            Border(
+                                border =
+                                    BorderStroke(
+                                        width = 3.dp,
+                                        color = MaterialTheme.colorScheme.border,
+                                    ),
+                                shape = CircleShape,
+                            ),
+                    ),
+                colors =
+                    CardDefaults.colors(
+                        containerColor = Color.Transparent,
+                    ),
+            ) {
+                ItemCardImage(
+                    imageUrl = imageUrl,
+                    name = name,
+                    showOverlay = false,
+                    favorite = favorite,
+                    watched = false,
+                    unwatchedCount = -1,
+                    numberOfVersions = -1,
+                    watchedPercent = null,
+                    useFallbackText = true,
+                    contentScale = ContentScale.Crop,
+                    fallback = {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .fillMaxSize()
+                                    .align(Alignment.Center),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fa_user),
+                                fontFamily = FontAwesome,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 24.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(AspectRatios.SQUARE)
+                            .clip(CircleShape),
+                )
+            }
+            if (appearances >= 2) {
+                AppearancesBadge(appearances, Modifier.align(Alignment.TopStart))
+            }
         }
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -189,6 +200,32 @@ fun PersonCard(
                 )
             }
         }
+    }
+}
+
+/** A small round badge with the number of titles in the library a person is in */
+@Composable
+private fun AppearancesBadge(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning value, kept local so Live Edit picks it up
+    val badgeSize = 18.dp
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .defaultMinSize(minWidth = badgeSize, minHeight = badgeSize)
+                .background(MaterialTheme.colorScheme.onSurface, CircleShape)
+                .padding(horizontal = Spacing.xs),
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            maxLines = 1,
+        )
     }
 }
 

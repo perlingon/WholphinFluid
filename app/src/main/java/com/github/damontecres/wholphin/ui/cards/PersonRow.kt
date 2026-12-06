@@ -40,6 +40,8 @@ fun PersonRow(
     modifier: Modifier = Modifier,
     @StringRes title: Int = R.string.people_title,
     onLongClick: ((Int, Person) -> Unit)? = null,
+    // A badge on each card with how many titles in the library the person is in
+    showAppearances: Boolean = false,
 ) {
     val firstFocus = remember { FocusRequester() }
     var position by rememberInt()
@@ -72,6 +74,7 @@ fun PersonRow(
             itemsIndexed(people) { index, person ->
                 PersonCard(
                     person = person,
+                    showAppearances = showAppearances,
                     onClick = {
                         position = index
                         onClick.invoke(person)
