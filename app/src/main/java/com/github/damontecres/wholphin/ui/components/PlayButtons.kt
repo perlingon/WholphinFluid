@@ -94,6 +94,8 @@ fun ExpandablePlayButtons(
     // False when the play button sits elsewhere, as on the movie page
     includePlay: Boolean = true,
     startPadding: Dp = HeaderUtils.startPadding,
+    // A long press on the play button, e.g. to show more choices when resuming
+    playOnLongClick: (() -> Unit)? = null,
 ) {
     val resources = LocalResources.current
     val firstFocus = remember { FocusRequester() }
@@ -130,6 +132,7 @@ fun ExpandablePlayButtons(
                     resume = resumePosition,
                     icon = Icons.Default.PlayArrow,
                     onClick = playOnClick,
+                    onLongClick = playOnLongClick,
                     modifier =
                         Modifier
                             .onFocusChanged(buttonOnFocusChanged)
@@ -261,6 +264,7 @@ fun ExpandablePlayButton(
     mirrorIcon: Boolean = false,
     enabled: Boolean = true,
     buttonSize: Dp = MinButtonSize,
+    onLongClick: (() -> Unit)? = null,
 ) = ExpandablePlayButton(
     title = title,
     resume = resume,
@@ -279,6 +283,7 @@ fun ExpandablePlayButton(
     interactionSource = interactionSource,
     enabled = enabled,
     buttonSize = buttonSize,
+    onLongClick = onLongClick,
 )
 
 @Composable
@@ -322,10 +327,12 @@ fun ExpandablePlayButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     enabled: Boolean = true,
     buttonSize: Dp = MinButtonSize,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val isFocused = interactionSource.collectIsFocusedAsState().value
     Button(
         onClick = { onClick.invoke(resume) },
+        onLongClick = onLongClick,
         enabled = enabled,
         modifier =
             modifier.requiredSizeIn(

@@ -91,6 +91,7 @@ fun MoviePlayRow(
     playOnClick: (Duration) -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     OnBackdropHeader {
         Row(
@@ -100,6 +101,7 @@ fun MoviePlayRow(
         ) {
             Button(
                 onClick = { playOnClick(resumePosition) },
+                onLongClick = onLongClick,
                 contentPadding =
                     PaddingValues(start = Spacing.xs, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xs),
                 modifier = Modifier.onFocusChanged(onFocusChanged),

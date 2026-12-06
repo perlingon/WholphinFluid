@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ExtrasItem
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -65,6 +66,8 @@ import com.github.damontecres.wholphin.ui.components.ContextMenu
 import com.github.damontecres.wholphin.ui.components.ContextMenuActions
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
 import com.github.damontecres.wholphin.ui.components.DetailRowsGroup
+import com.github.damontecres.wholphin.ui.components.DialogItem
+import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.ExpandablePlayButtons
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
@@ -224,6 +227,7 @@ fun MovieDetails(
                 watchOnClick = {
                     viewModel.setWatched(movie.id, !movie.played)
                 },
+                setPlayed = { viewModel.setWatched(movie.id, it) },
                 favoriteOnClick = {
                     viewModel.setFavorite(movie.id, !movie.favorite)
                 },
@@ -328,6 +332,8 @@ fun MovieDetailsContent(
     trailerOnClick: (Trailer) -> Unit,
     overviewOnClick: () -> Unit,
     watchOnClick: () -> Unit,
+    // Played (true) or reset to not started (false)
+    setPlayed: (Boolean) -> Unit,
     favoriteOnClick: () -> Unit,
     moreOnClick: () -> Unit,
     onClickItem: (Int, BaseItem) -> Unit,
@@ -420,6 +426,14 @@ fun MovieDetailsContent(
         }
     }
     var headerHeight by remember { mutableStateOf(0.dp) }
+    // A long press on the play button while resuming: reset or mark as played
+    var showResumeMenu by remember { mutableStateOf(false) }
+    val resumeLongClick: (() -> Unit)? =
+        if (resumePosition > Duration.ZERO) {
+            { showResumeMenu = true }
+        } else {
+            null
+        }
     val insightCards = rememberInsightCards(state.insights)
     var openInsight by remember { mutableStateOf<InsightCard?>(null) }
     // The full plot leads the dialog's cards, so left and right move between it and the insights
@@ -509,6 +523,7 @@ fun MovieDetailsContent(
                                         position = HEADER_ROW
                                         playOnClick.invoke(it)
                                     },
+                                    onLongClick = resumeLongClick,
                                     onFocusChanged = {
                                         if (it.isFocused) {
                                             position = HEADER_ROW
@@ -592,6 +607,7 @@ fun MovieDetailsContent(
                                         // the row's left edge, moved back so the button still lines up
                                         // with the text
                                         startPadding = Spacing.sm,
+                                        playOnLongClick = resumeLongClick,
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
@@ -741,6 +757,26 @@ fun MovieDetailsContent(
                     }
                 }
             }
+        }
+        if (showResumeMenu) {
+            DialogPopup(
+                showDialog = true,
+                title = movie.title ?: "",
+                dialogItems =
+                    listOf(
+                        DialogItem(
+                            headlineContent = { Text(stringResource(R.string.reset)) },
+                            onClick = { setPlayed(false) },
+                        ),
+                        DialogItem(
+                            headlineContent = { Text(stringResource(R.string.mark_watched)) },
+                            onClick = { setPlayed(true) },
+                        ),
+                    ),
+                onDismissRequest = { showResumeMenu = false },
+                dismissOnClick = true,
+                waitToLoad = true,
+            )
         }
         openInsight?.let { card ->
             InsightDialog(
