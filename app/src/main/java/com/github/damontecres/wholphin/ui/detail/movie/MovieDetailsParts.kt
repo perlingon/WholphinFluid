@@ -198,7 +198,7 @@ fun InsightsRow(
             ) {
                 OnBackdropHeader {
                     Text(
-                        text = card.heading,
+                        text = card.heading.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -350,7 +350,9 @@ fun MovieConsensusCard(
                 OnBackdropHeader {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text(
-                            text = insights.consensusLabel ?: resources.getString(R.string.insights_consensus),
+                            text =
+                                (insights.consensusLabel ?: resources.getString(R.string.insights_consensus))
+                                    .uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
