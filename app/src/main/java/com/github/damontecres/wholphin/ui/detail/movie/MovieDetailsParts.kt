@@ -147,6 +147,8 @@ data class InsightCard(
     val heading: String,
     val text: String,
     val fullText: String,
+    /** Shown in italics above the full text, such as the tagline above the plot */
+    val lead: String? = null,
 )
 
 /**
@@ -349,12 +351,24 @@ fun InsightDialog(
                     )
                 }
             }
-            Text(
-                text = card.fullText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 modifier = Modifier.verticalScroll(scrollState),
-            )
+            ) {
+                card.lead?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Text(
+                    text = card.fullText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

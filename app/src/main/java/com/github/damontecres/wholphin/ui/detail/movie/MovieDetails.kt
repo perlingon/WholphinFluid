@@ -378,9 +378,11 @@ fun MovieDetailsContent(
     // The full plot leads the dialog's cards, so left and right move between it and the insights
     val plotHeading = stringResource(R.string.insights_plot)
     val fullPlot = state.insights?.plotLong ?: dto.overview
+    // The translated tagline from Media Insights when it has one, else Jellyfin's
+    val tagline = state.insights?.tagline ?: dto.taglines?.firstOrNull()
     val dialogCards =
-        remember(insightCards, fullPlot, plotHeading) {
-            listOfNotNull(fullPlot?.let { InsightCard(plotHeading, it, it) }) + insightCards
+        remember(insightCards, fullPlot, plotHeading, tagline) {
+            listOfNotNull(fullPlot?.let { InsightCard(plotHeading, it, it, lead = tagline) }) + insightCards
         }
     val (cast, crew) = remember(state.people) { state.people.splitCastAndCrew() }
 
@@ -496,8 +498,8 @@ fun MovieDetailsContent(
                             MovieConsensusCard(
                                 movie = movie,
                                 insights = state.insights,
-                                // Above the consensus; the translated one from Media Insights when it has one
-                                tagline = state.insights?.tagline ?: dto.taglines?.firstOrNull(),
+                                // Above the consensus
+                                tagline = tagline,
                                 buttons = {
                                     ExpandablePlayButtons(
                                         title = movie.title ?: "",
