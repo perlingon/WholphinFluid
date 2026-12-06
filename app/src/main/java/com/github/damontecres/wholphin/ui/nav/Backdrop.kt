@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -272,6 +275,16 @@ fun Backdrop(
             val heightMax = vh * 1.8f
 
             val imageWidth = FluidLayout.backdropImageWidth()
+            // When the width changes (the movie page has a wider image than the carousels), the
+            // sharp image grows or shrinks to it smoothly. Drawn scaled, so nothing is laid out or
+            // loaded again on the way. Tuning value, kept local so Live Edit picks it up
+            val imageResizeDuration = 500 // ms
+            val shownImageWidth =
+                animateDpAsState(
+                    imageWidth,
+                    animationSpec = tween(imageResizeDuration, easing = FastOutSlowInEasing),
+                    label = "backdrop_image_width",
+                )
             // The image stops short of the screen's right edge by the right margin (see FluidLayout)
             val imageEdgeMargin = FluidLayout.rightMargin()
             val imageHeight = (imageWidth / imageAspect).coerceAtMost(heightMax)
@@ -1040,6 +1053,11 @@ fun Backdrop(
                         .size(imageWidth, imageHeight)
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
+                            // The size it is on its way to (see shownImageWidth), from its outer top corner
+                            val resize = shownImageWidth.value / imageWidth
+                            scaleX = resize
+                            scaleY = resize
+                            transformOrigin = TransformOrigin(if (isRtl) 0f else 1f, 0f)
                             // Out of the way while focus is in the rows below a details page's
                             // buttons: faded out and moved up. Development switch, see BackdropDebug
                             alpha = if (BackdropDebug.hideImage) 0f else 1f - imageAway.value
