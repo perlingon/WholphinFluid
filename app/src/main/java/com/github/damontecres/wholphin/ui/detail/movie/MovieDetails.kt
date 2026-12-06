@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.detail.movie
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -30,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -374,9 +378,16 @@ fun MovieDetailsContent(
     val headerMaxHeight = 160.dp
     // Space between the sections after the cast and crew rows (those keep the rows' spacing)
     val sectionSpacing = Spacing.xl
-    // How far the page scrolls up when the insights get focus. The poster starts 64 dp below the
-    // first screen, so keep this under that
-    val insightsPeek = 40.dp
+    // How far the page moves up when the insights get focus, a hint that there is more below.
+    // The poster starts 64 dp below the first screen, so keep this under that
+    val insightsPeek = 20.dp
+    var insightsHaveFocus by remember { mutableStateOf(false) }
+    // Moved on the GPU rather than scrolled, so the movement stays smooth
+    val insightsLift by animateDpAsState(
+        targetValue = if (insightsHaveFocus) insightsPeek else 0.dp,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "insightsLift",
+    )
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
@@ -402,7 +413,11 @@ fun MovieDetailsContent(
                 // The rows' dark background reaches the bottom of the screen
                 contentPadding = PaddingValues(bottom = 0.dp),
                 // Full width, so the row panel reaches the screen's edges
-                modifier = Modifier.fillMaxSize().bleedToScreenEdges(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .bleedToScreenEdges()
+                        .graphicsLayer { translationY = -insightsLift.toPx() },
             ) {
                 item {
                     // Rows and buttons inside scroll sideways the usual way
@@ -481,13 +496,7 @@ fun MovieDetailsContent(
                                     onFocusChanged = {
                                         if (it.isFocused) {
                                             position = INSIGHTS_ROW
-                                            // Scrolls up a little, a hint that there is more below
-                                            scope.launch(ExceptionHandler()) {
-                                                listState.animateScrollToItem(
-                                                    0,
-                                                    with(density) { insightsPeek.roundToPx() },
-                                                )
-                                            }
+                                            scrollToFirstScreen()
                                         }
                                     },
                                     modifier =
@@ -495,6 +504,8 @@ fun MovieDetailsContent(
                                             .pageStartPadding()
                                             // The row has sm padding inside for the focused card's scale
                                             .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.xl - Spacing.sm)
+                                            // The page moves up a little meanwhile (see insightsLift)
+                                            .onFocusChanged { insightsHaveFocus = it.hasFocus }
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
                             }
