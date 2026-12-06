@@ -1090,4 +1090,10 @@
     <string name="insights_awards"><![CDATA[Awards & nominations]]></string>
     <string name="insights_trivia">Trivia</string>
     <string name="insights_plot">Plot</string>
+    <string name="insights_tag_modern_classic">A modern classic</string>
+    <string name="insights_tag_fine_wine">Aged like fine wine</string>
+    <string name="insights_tag_cult_classic">A cult classic</string>
+    <string name="insights_tag_mind_bender">A mind-bender</string>
+    <string name="insights_tag_hidden_gem">A hidden gem</string>
+    <string name="insights_tag_cancelled_too_soon">Cancelled too soon</string>
 </resources>

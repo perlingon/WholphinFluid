@@ -469,8 +469,12 @@ fun MovieConsensusCard(
                 OnBackdropHeader {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text(
+                            // "Consensus", with the title's tag added after it when it has one
                             text =
-                                (insights.consensusLabel ?: resources.getString(R.string.insights_consensus))
+                                listOfNotNull(
+                                    resources.getString(R.string.insights_consensus),
+                                    insights.consensusLabel?.let { consensusTagName(resources, it) },
+                                ).joinToString(" – ")
                                     .uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -488,3 +492,21 @@ fun MovieConsensusCard(
         }
     }
 }
+
+/**
+ * The Media Insights tag (always English) in the app's language, or as it is when it isn't one of
+ * the known tags
+ */
+fun consensusTagName(
+    resources: android.content.res.Resources,
+    tag: String,
+): String =
+    when (tag.lowercase()) {
+        "a modern classic" -> resources.getString(R.string.insights_tag_modern_classic)
+        "aged like fine wine" -> resources.getString(R.string.insights_tag_fine_wine)
+        "a cult classic" -> resources.getString(R.string.insights_tag_cult_classic)
+        "a mind-bender" -> resources.getString(R.string.insights_tag_mind_bender)
+        "a hidden gem" -> resources.getString(R.string.insights_tag_hidden_gem)
+        "cancelled too soon" -> resources.getString(R.string.insights_tag_cancelled_too_soon)
+        else -> tag
+    }

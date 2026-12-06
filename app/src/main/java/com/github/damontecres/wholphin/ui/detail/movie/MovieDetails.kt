@@ -370,7 +370,7 @@ fun MovieDetailsContent(
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     // Tuning value, kept local so Live Edit picks it up: when the logo, details and stream labels
     // are taller than this, the plot under them gets two lines instead of three
-    val headerMaxHeight = 200.dp
+    val headerMaxHeight = 160.dp
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
@@ -546,7 +546,7 @@ fun MovieDetailsContent(
                                     Modifier
                                         .fillMaxWidth()
                                         // The poster lines up with the title
-                                        .padding(start = HeaderUtils.startPadding)
+                                        .padding(start = HeaderUtils.startPadding, top = Spacing.lg, bottom = Spacing.lg)
                                         .onFocusChanged { consensusHasFocus = it.hasFocus }
                                         .focusRequester(focusRequesters[OVERVIEW_ROW]),
                             )

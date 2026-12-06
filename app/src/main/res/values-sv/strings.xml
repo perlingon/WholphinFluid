@@ -754,4 +754,10 @@
     <string name="insights_awards"><![CDATA[Priser & nomineringar]]></string>
     <string name="insights_trivia">Kuriosa</string>
     <string name="insights_plot">Handling</string>
+    <string name="insights_tag_modern_classic">En modern klassiker</string>
+    <string name="insights_tag_fine_wine">Har åldrats som ett fint vin</string>
+    <string name="insights_tag_cult_classic">En kultklassiker</string>
+    <string name="insights_tag_mind_bender">En hjärnvridare</string>
+    <string name="insights_tag_hidden_gem">En dold pärla</string>
+    <string name="insights_tag_cancelled_too_soon">Nedlagd för tidigt</string>
 </resources>
