@@ -1,6 +1,9 @@
 package com.github.damontecres.wholphin.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -101,6 +104,9 @@ object FluidLayout {
      * Width of the sharp backdrop image: clamp(min, target, max), with the target tied to the
      * screen's height and min/max shares of the screen width
      */
+    /** True while a page that wants the wider backdrop image is shown (see backdropImageWidth) */
+    var wideBackdrop by mutableStateOf(false)
+
     @Composable
     fun backdropImageWidth(): Dp {
         val configuration = LocalConfiguration.current
@@ -108,7 +114,8 @@ object FluidLayout {
         val vh = configuration.screenHeightDp.dp
         val widthMin = vw * 0.3f
         val widthTarget = vh * 1.6f
-        val widthMax = vw * 0.78f
+        // The movie page allows a wider image than the rest of the app (home, libraries)
+        val widthMax = vw * if (wideBackdrop) 0.78f else 0.66f
         return widthTarget.coerceIn(widthMin, widthMax)
     }
 

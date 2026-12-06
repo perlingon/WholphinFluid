@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -426,6 +427,11 @@ fun MovieDetailsContent(
         }
     }
     var headerHeight by remember { mutableStateOf(0.dp) }
+    // This page has a wider backdrop image than the carousels
+    DisposableEffect(Unit) {
+        FluidLayout.wideBackdrop = true
+        onDispose { FluidLayout.wideBackdrop = false }
+    }
     // A long press on the play button while resuming: reset or mark as played
     var showResumeMenu by remember { mutableStateOf(false) }
     val resumeLongClick: (() -> Unit)? =
