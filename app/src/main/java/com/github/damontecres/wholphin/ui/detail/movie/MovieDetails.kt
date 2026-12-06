@@ -496,6 +496,8 @@ fun MovieDetailsContent(
                             MovieConsensusCard(
                                 movie = movie,
                                 insights = state.insights,
+                                // Above the consensus; the translated one from Media Insights when it has one
+                                tagline = state.insights?.tagline ?: dto.taglines?.firstOrNull(),
                                 buttons = {
                                     ExpandablePlayButtons(
                                         title = movie.title ?: "",

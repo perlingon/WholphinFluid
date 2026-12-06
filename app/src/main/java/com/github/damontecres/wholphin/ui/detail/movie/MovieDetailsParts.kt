@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -403,6 +404,7 @@ fun MovieOverview(
 fun MovieConsensusCard(
     movie: BaseItem,
     insights: MediaInsights?,
+    tagline: String?,
     buttons: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -438,6 +440,17 @@ fun MovieConsensusCard(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.weight(1f, fill = false).widthIn(max = textMaxWidth),
         ) {
+            tagline?.let {
+                OnBackdropHeader {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = Spacing.sm),
+                    )
+                }
+            }
             insights?.consensus?.let { consensus ->
                 OnBackdropHeader {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {

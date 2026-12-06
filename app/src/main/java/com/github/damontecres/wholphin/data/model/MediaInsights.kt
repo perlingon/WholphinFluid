@@ -23,6 +23,9 @@ data class MediaInsights(
     @SerialName("plotShort") val plotShort: String? = null,
     /** The full plot */
     @SerialName("plotLong") val plotLong: String? = null,
+    /** From TMDb in the asked language, or the English one when [taglineLanguage] says "en" */
+    @SerialName("tagline") val tagline: String? = null,
+    @SerialName("taglineLanguage") val taglineLanguage: String? = null,
     @SerialName("mood") val mood: String? = null,
     @SerialName("headsup") val headsUp: String? = null,
     @SerialName("awards") val awards: String? = null,
