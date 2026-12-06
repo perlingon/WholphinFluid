@@ -1,0 +1,40 @@
+package com.github.damontecres.wholphin.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * Critics' consensus, mood, heads-up, awards and trivia for a film or series, from the Media
+ * Insights server plugin (GET /MediaInsights/Items/{itemId}?language=xx). Texts come in the asked
+ * language when the plugin has them; every field is optional.
+ */
+@Serializable
+data class MediaInsights(
+    @SerialName("version") val version: Int = 1,
+    /** "unknown": no texts. "negative": no consensus, label, mood, heads-up or awards, but trivia. */
+    @SerialName("skip") val skip: String? = null,
+    /** A rare tag such as "A modern classic", shown as the consensus heading. English only */
+    @SerialName("consensusLabel") val consensusLabel: String? = null,
+    /** 3-5 sentences */
+    @SerialName("consensus") val consensus: String? = null,
+    /** About 20-25 words */
+    @SerialName("consensusShort") val consensusShort: String? = null,
+    @SerialName("mood") val mood: String? = null,
+    @SerialName("headsup") val headsUp: String? = null,
+    @SerialName("awards") val awards: String? = null,
+    @SerialName("trivia") val trivia: List<String> = emptyList(),
+    /** Wikipedia article the trivia comes from, credited under CC BY-SA */
+    @SerialName("triviaSource") val triviaSource: String? = null,
+    // Headings in the asked language
+    @SerialName("moodLabel") val moodLabel: String? = null,
+    @SerialName("headsupLabel") val headsUpLabel: String? = null,
+    @SerialName("awardsLabel") val awardsLabel: String? = null,
+    @SerialName("triviaLabel") val triviaLabel: String? = null,
+    @SerialName("language") val language: String? = null,
+) {
+    /** True when there is something to show. */
+    val hasTexts: Boolean
+        get() =
+            skip != "unknown" && skip != "none" &&
+                (consensus != null || mood != null || headsUp != null || awards != null || trivia.isNotEmpty())
+}

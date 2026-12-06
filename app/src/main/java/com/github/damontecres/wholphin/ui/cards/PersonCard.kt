@@ -7,10 +7,11 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -40,6 +42,7 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import kotlinx.coroutines.delay
@@ -96,12 +99,14 @@ fun PersonCard(
         focusedAfterDelay = false
     }
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs), // Fixed base spacing
+    // Round photo on the left, name and role beside it
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier,
     ) {
         Card(
-            modifier = Modifier,
+            modifier = Modifier.size(personPhotoSize),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
@@ -137,7 +142,7 @@ fun PersonCard(
                 fallback = {
                     Box(
                         modifier =
-                            modifier
+                            Modifier
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .fillMaxSize()
                                 .align(Alignment.Center),
@@ -146,13 +151,9 @@ fun PersonCard(
                             text = stringResource(R.string.fa_user),
                             fontFamily = FontAwesome,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 64.sp,
+                            fontSize = 24.sp,
                             textAlign = TextAlign.Center,
-                            modifier =
-                                Modifier
-                                    .padding(Spacing.sm)
-                                    .fillMaxWidth()
-                                    .align(Alignment.Center),
+                            modifier = Modifier.align(Alignment.Center),
                         )
                     }
                 },
@@ -163,36 +164,36 @@ fun PersonCard(
                         .clip(CircleShape),
             )
         }
-        SlidingCardText(focused) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.weight(1f),
+        ) {
             Text(
                 text = name ?: "",
                 maxLines = 1,
-                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.xs)
-                        .enableMarquee(focusedAfterDelay),
+                color = BackdropContrast.rowText(),
+                modifier = Modifier.enableMarquee(focusedAfterDelay),
             )
             role?.let {
                 Text(
                     text = role,
                     maxLines = 1,
-                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Normal,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.xs)
-                            .enableMarquee(focusedAfterDelay),
+                    color = BackdropContrast.rowText().copy(alpha = .75f),
+                    modifier = Modifier.enableMarquee(focusedAfterDelay),
                 )
             }
         }
     }
 }
+
+/** Size of the round photo on a person card */
+val personPhotoSize = 50.dp
 
 @PreviewTvSpec
 @Composable

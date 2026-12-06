@@ -76,6 +76,11 @@ fun Modifier.bleedToScreenEdges(): Modifier =
 fun Modifier.pageSidePadding(): Modifier = padding(start = PageStartPadding, end = PageEndPadding)
 
 /**
+ * Like [pageSidePadding], but only on the left, for content that runs to the screen's right edge
+ */
+fun Modifier.pageStartPadding(): Modifier = padding(start = PageStartPadding)
+
+/**
  * The rows below the buttons on a movie or series page, together on a see-through background
  * made from a darker copy of the backdrop's colours, the row panel. While focus is in them, the sharp backdrop image fades out and moves up.
  * It runs the full width of the screen when its list uses [bleedToScreenEdges]

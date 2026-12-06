@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -43,6 +42,7 @@ import com.github.damontecres.wholphin.ui.cards.ExtrasRow
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.PersonRow
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
+import com.github.damontecres.wholphin.ui.cards.splitCastAndCrew
 import com.github.damontecres.wholphin.ui.components.ContextMenu
 import com.github.damontecres.wholphin.ui.components.ContextMenuActions
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
@@ -56,6 +56,7 @@ import com.github.damontecres.wholphin.ui.components.Optional
 import com.github.damontecres.wholphin.ui.components.PersonContextActions
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.components.pageSidePadding
+import com.github.damontecres.wholphin.ui.components.pageStartPadding
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ChooseVersionParams
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
@@ -66,7 +67,6 @@ import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.rememberInt
-import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -286,8 +286,11 @@ fun MovieDetails(
 }
 
 private const val HEADER_ROW = 0
-private const val PEOPLE_ROW = HEADER_ROW + 1
-private const val TRAILER_ROW = PEOPLE_ROW + 1
+private const val INSIGHTS_ROW = HEADER_ROW + 1
+private const val OVERVIEW_ROW = INSIGHTS_ROW + 1
+private const val PEOPLE_ROW = OVERVIEW_ROW + 1
+private const val CREW_ROW = PEOPLE_ROW + 1
+private const val TRAILER_ROW = CREW_ROW + 1
 private const val CHAPTER_ROW = TRAILER_ROW + 1
 private const val EXTRAS_ROW = CHAPTER_ROW + 1
 private const val SIMILAR_ROW = EXTRAS_ROW + 1
@@ -323,6 +326,9 @@ fun MovieDetailsContent(
     val resumePosition = dto.userData?.playbackPositionTicks?.ticks ?: Duration.ZERO
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val insightCards = rememberInsightCards(state.insights)
+    var openInsight by remember { mutableStateOf<InsightCard?>(null) }
+    val (cast, crew) = remember(state.people) { state.people.splitCastAndCrew() }
 
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
 
@@ -335,42 +341,32 @@ fun MovieDetailsContent(
             modifier = Modifier.fillMaxSize().bleedToScreenEdges(),
         ) {
             item {
-                // Logo, details and buttons are never taller than the sharp backdrop image
+                // Logo, details, the play button and the insights
                 Column(
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .pageSidePadding()
-                            .heightIn(max = FluidLayout.backdropImageHeight())
                             .bringIntoViewRequester(bringIntoViewRequester),
                 ) {
                     MovieDetailsHeader(
                         preferences = preferences,
                         movie = movie,
                         chosenStreams = state.chosenStreams,
-                        bringIntoViewRequester = bringIntoViewRequester,
-                        overviewOnClick = overviewOnClick,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                // Gives way to the buttons when there isn't room for both
-                                .weight(1f, fill = false)
-                                .padding(top = HeaderUtils.topPadding, bottom = Spacing.md),
+                                .padding(top = HeaderUtils.topPadding, bottom = Spacing.xxl),
                     )
-                    ExpandablePlayButtons(
-                        title = movie.title ?: "",
+                    MoviePlayRow(
                         resumePosition = resumePosition,
-                        watched = dto.userData?.played ?: false,
-                        favorite = dto.userData?.isFavorite ?: false,
+                        runtime = dto.runTimeTicks?.ticks,
                         playOnClick = {
                             position = HEADER_ROW
                             playOnClick.invoke(it)
                         },
-                        moreOnClick = moreOnClick,
-                        watchOnClick = watchOnClick,
-                        favoriteOnClick = favoriteOnClick,
-                        buttonOnFocusChanged = {
+                        onFocusChanged = {
                             if (it.isFocused) {
                                 position = HEADER_ROW
                                 scope.launch(ExceptionHandler()) {
@@ -378,35 +374,87 @@ fun MovieDetailsContent(
                                 }
                             }
                         },
-                        trailers = state.trailers,
-                        trailerOnClick = {
-                            position = TRAILER_ROW
-                            trailerOnClick.invoke(it)
-                        },
-                        canDelete = canDelete,
-                        onConfirmDelete = onConfirmDelete,
-                        chooseVersionParams =
-                            remember(state.chosenStreams, movie, onChooseVersion) {
-                                ChooseVersionParams(
-                                    chosenStreams = state.chosenStreams,
-                                    mediaSources = movie.data.mediaSources.orEmpty(),
-                                    onChooseVersion = onChooseVersion,
-                                )
-                            },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = Spacing.md)
-                                .focusRequester(focusRequesters[HEADER_ROW]),
+                        modifier = Modifier.focusRequester(focusRequesters[HEADER_ROW]),
                     )
                 }
+            }
+            if (insightCards.isNotEmpty()) {
+                item {
+                    // Runs to the right edge of the screen, the first card level with the title
+                    InsightsRow(
+                        cards = insightCards,
+                        onClick = { openInsight = it },
+                        onFocusChanged = {
+                            if (it.isFocused) position = INSIGHTS_ROW
+                        },
+                        modifier =
+                            Modifier
+                                .pageStartPadding()
+                                .padding(top = Spacing.sm)
+                                .focusRequester(focusRequesters[INSIGHTS_ROW]),
+                    )
+                }
+            }
+            item {
+                MovieOverviewCard(
+                    movie = movie,
+                    overview = dto.overview,
+                    overviewOnClick = overviewOnClick,
+                    onFocusChanged = {
+                        if (it.isFocused) position = OVERVIEW_ROW
+                    },
+                    buttons = {
+                        ExpandablePlayButtons(
+                            title = movie.title ?: "",
+                            resumePosition = resumePosition,
+                            watched = dto.userData?.played ?: false,
+                            favorite = dto.userData?.isFavorite ?: false,
+                            playOnClick = {
+                                position = OVERVIEW_ROW
+                                playOnClick.invoke(it)
+                            },
+                            moreOnClick = moreOnClick,
+                            watchOnClick = watchOnClick,
+                            favoriteOnClick = favoriteOnClick,
+                            buttonOnFocusChanged = {
+                                if (it.isFocused) position = OVERVIEW_ROW
+                            },
+                            trailers = state.trailers,
+                            trailerOnClick = {
+                                position = TRAILER_ROW
+                                trailerOnClick.invoke(it)
+                            },
+                            canDelete = canDelete,
+                            onConfirmDelete = onConfirmDelete,
+                            chooseVersionParams =
+                                remember(state.chosenStreams, movie, onChooseVersion) {
+                                    ChooseVersionParams(
+                                        chosenStreams = state.chosenStreams,
+                                        mediaSources = movie.data.mediaSources.orEmpty(),
+                                        onChooseVersion = onChooseVersion,
+                                    )
+                                },
+                            includePlay = false,
+                            startPadding = 0.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .pageSidePadding()
+                            // The poster lines up with the title
+                            .padding(start = (HeaderUtils.startPadding - Spacing.md).coerceAtLeast(0.dp))
+                            .focusRequester(focusRequesters[OVERVIEW_ROW]),
+                )
             }
             // Everything below the buttons, together on a dark background
             item {
                 DetailRowsGroup {
-                    state.people.letNotEmpty { people ->
+                    cast.letNotEmpty { people ->
                         PersonRow(
                             people = people,
+                            title = R.string.cast_title,
                             onClick = {
                                 position = PEOPLE_ROW
                                 onClickPerson.invoke(it)
@@ -419,6 +467,24 @@ fun MovieDetailsContent(
                                 Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequesters[PEOPLE_ROW]),
+                        )
+                    }
+                    crew.letNotEmpty { people ->
+                        PersonRow(
+                            people = people,
+                            title = R.string.behind_the_camera,
+                            onClick = {
+                                position = CREW_ROW
+                                onClickPerson.invoke(it)
+                            },
+                            onLongClick = { index, person ->
+                                position = CREW_ROW
+                                onLongClickPerson.invoke(index, person)
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequesters[CREW_ROW]),
                         )
                     }
                     state.chapters.letNotEmpty { chapters ->
@@ -507,6 +573,9 @@ fun MovieDetailsContent(
                     }
                 }
             }
+        }
+        openInsight?.let { card ->
+            InsightDialog(card = card, onDismissRequest = { openInsight = null })
         }
     }
 }

@@ -91,6 +91,9 @@ fun ExpandablePlayButtons(
     chooseVersionParams: ChooseVersionParams?,
     buttonOnFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    // False when the play button sits elsewhere, as on the movie page
+    includePlay: Boolean = true,
+    startPadding: Dp = HeaderUtils.startPadding,
 ) {
     val resources = LocalResources.current
     val firstFocus = remember { FocusRequester() }
@@ -110,7 +113,7 @@ fun ExpandablePlayButtons(
         // The first button lines up with the title
         contentPadding =
             PaddingValues(
-                start = HeaderUtils.startPadding,
+                start = startPadding,
                 end = Spacing.sm,
                 top = Spacing.sm,
                 bottom = Spacing.sm,
@@ -120,17 +123,19 @@ fun ExpandablePlayButtons(
                 .focusGroup()
                 .focusRestorer(firstFocus),
     ) {
-        item("play") {
-            ExpandablePlayButton(
-                title = if (resumePosition > Duration.ZERO) R.string.resume else R.string.play,
-                resume = resumePosition,
-                icon = Icons.Default.PlayArrow,
-                onClick = playOnClick,
-                modifier =
-                    Modifier
-                        .onFocusChanged(buttonOnFocusChanged)
-                        .focusRequester(firstFocus),
-            )
+        if (includePlay) {
+            item("play") {
+                ExpandablePlayButton(
+                    title = if (resumePosition > Duration.ZERO) R.string.resume else R.string.play,
+                    resume = resumePosition,
+                    icon = Icons.Default.PlayArrow,
+                    onClick = playOnClick,
+                    modifier =
+                        Modifier
+                            .onFocusChanged(buttonOnFocusChanged)
+                            .focusRequester(firstFocus),
+                )
+            }
         }
         if (resumePosition > Duration.ZERO) {
             item("restart") {
@@ -176,7 +181,10 @@ fun ExpandablePlayButtons(
                 title = if (watched) R.string.mark_unwatched else R.string.mark_watched,
                 iconStringRes = if (watched) R.string.fa_eye else R.string.fa_eye_slash,
                 onClick = watchOnClick,
-                modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                modifier =
+                    Modifier
+                        .onFocusChanged(buttonOnFocusChanged)
+                        .ifElse(!includePlay, Modifier.focusRequester(firstFocus)),
             )
         }
 

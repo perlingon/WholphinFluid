@@ -1,0 +1,327 @@
+package com.github.damontecres.wholphin.ui.detail.movie
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.MediaInsights
+import com.github.damontecres.wholphin.ui.cards.ItemCardImage
+import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.HeaderUtils
+import com.github.damontecres.wholphin.ui.components.ScrollableDialog
+import com.github.damontecres.wholphin.ui.formatDuration
+import com.github.damontecres.wholphin.ui.formatTime
+import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
+import com.github.damontecres.wholphin.ui.roundMinutes
+import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.util.LocalClock
+import kotlin.time.Duration
+
+/**
+ * The movie page's play button with its label always showing, and beside it the time left and
+ * when the film would end if started now
+ */
+@Composable
+fun MoviePlayRow(
+    resumePosition: Duration,
+    runtime: Duration?,
+    playOnClick: (Duration) -> Unit,
+    onFocusChanged: (FocusState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OnBackdropHeader {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = modifier.padding(start = HeaderUtils.startPadding),
+        ) {
+            Button(
+                onClick = { playOnClick(resumePosition) },
+                contentPadding =
+                    PaddingValues(start = Spacing.xs, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xs),
+                modifier = Modifier.onFocusChanged(onFocusChanged),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                )
+                Spacer(Modifier.width(Spacing.xs))
+                Text(
+                    text = stringResource(if (resumePosition > Duration.ZERO) R.string.resume else R.string.play),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            val left = runtime?.let { it - resumePosition }?.takeIf { it > Duration.ZERO }
+            if (left != null) {
+                val context = LocalContext.current
+                val resources = LocalResources.current
+                val now by LocalClock.current.now
+                Column {
+                    if (resumePosition > Duration.ZERO) {
+                        Text(
+                            text = resources.getString(R.string.time_left, resources.formatDuration(left.roundMinutes)),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text =
+                            resources.getString(
+                                R.string.ends_at,
+                                formatTime(context, now.plusSeconds(left.inWholeSeconds)),
+                            ),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One card in the insights row: a heading, a short text, and the full text for the dialog */
+data class InsightCard(
+    val heading: String,
+    val text: String,
+    val fullText: String,
+)
+
+/**
+ * The cards to show for a title's insights, in order: the consensus (under its tag, if it has
+ * one), mood, heads-up, awards and trivia. Cards without a text are left out
+ */
+@Composable
+fun rememberInsightCards(insights: MediaInsights?): List<InsightCard> {
+    val resources = LocalResources.current
+    return remember(insights, resources) {
+        if (insights == null) return@remember emptyList()
+        buildList {
+            insights.consensus?.let { consensus ->
+                add(
+                    InsightCard(
+                        heading = insights.consensusLabel ?: resources.getString(R.string.insights_quick_take),
+                        text = insights.consensusShort ?: consensus,
+                        fullText = consensus,
+                    ),
+                )
+            }
+            insights.mood?.let {
+                add(InsightCard(insights.moodLabel ?: resources.getString(R.string.insights_mood), it, it))
+            }
+            insights.headsUp?.let {
+                add(InsightCard(insights.headsUpLabel ?: resources.getString(R.string.insights_heads_up), it, it))
+            }
+            insights.awards?.let {
+                add(InsightCard(insights.awardsLabel ?: resources.getString(R.string.insights_awards), it, it))
+            }
+            if (insights.trivia.isNotEmpty()) {
+                add(
+                    InsightCard(
+                        heading = insights.triviaLabel ?: resources.getString(R.string.insights_trivia),
+                        text = insights.trivia.first(),
+                        // Wikipedia's texts are CC BY-SA, so the source is credited
+                        fullText = insights.trivia.joinToString("\n\n") { "• $it" } + "\n\nSource: Wikipedia (CC BY-SA)",
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The insights cards in a row that scrolls sideways. Clicking a card opens its full text
+ */
+@Composable
+fun InsightsRow(
+    cards: List<InsightCard>,
+    onClick: (InsightCard) -> Unit,
+    onFocusChanged: (FocusState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val cardWidth = 256.dp
+    val textPadding = Spacing.md
+    val cardShape = RoundedCornerShape(8.dp)
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        // The first card lines up with the title; the rest scroll to the screen's edge
+        contentPadding = PaddingValues(start = HeaderUtils.startPadding, end = Spacing.md),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        items(cards) { card ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.width(cardWidth),
+            ) {
+                OnBackdropHeader {
+                    Text(
+                        text = card.heading,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    onClick = { onClick(card) },
+                    shape = ClickableSurfaceDefaults.shape(cardShape),
+                    colors =
+                        ClickableSurfaceDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                            focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged(onFocusChanged),
+                ) {
+                    Text(
+                        text = card.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(textPadding),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The full text of an insights card */
+@Composable
+fun InsightDialog(
+    card: InsightCard,
+    onDismissRequest: () -> Unit,
+) {
+    ScrollableDialog(onDismissRequest = onDismissRequest) {
+        item {
+            Text(
+                text = card.heading,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        item {
+            Text(
+                text = card.fullText,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/**
+ * The plot in a card with the poster beside it, and the movie's other buttons (restart, watched,
+ * favourite, trailer, more) under the text
+ */
+@Composable
+fun MovieOverviewCard(
+    movie: BaseItem,
+    overview: String?,
+    overviewOnClick: () -> Unit,
+    onFocusChanged: (FocusState) -> Unit,
+    buttons: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val posterWidth = 120.dp
+    val posterHeight = 180.dp
+    val shape = RoundedCornerShape(8.dp)
+    val density = LocalDensity.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+        modifier =
+            modifier
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f), shape)
+                .padding(Spacing.md),
+    ) {
+        ItemCardImage(
+            item = movie,
+            name = movie.title,
+            showOverlay = false,
+            favorite = false,
+            watched = false,
+            unwatchedCount = -1,
+            watchedPercent = null,
+            numberOfVersions = -1,
+            contentScale = ContentScale.Crop,
+            fillHeight = with(density) { posterHeight.roundToPx() },
+            modifier =
+                Modifier
+                    .size(posterWidth, posterHeight)
+                    .clip(shape),
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.weight(1f).height(posterHeight),
+        ) {
+            if (overview != null) {
+                Surface(
+                    onClick = overviewOnClick,
+                    shape = ClickableSurfaceDefaults.shape(shape),
+                    colors =
+                        ClickableSurfaceDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            focusedContainerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .4f),
+                            focusedContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    modifier =
+                        Modifier
+                            .weight(1f, fill = false)
+                            .onFocusChanged(onFocusChanged),
+                ) {
+                    Text(
+                        text = overview,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(Spacing.sm),
+                    )
+                }
+            }
+            buttons()
+        }
+    }
+}

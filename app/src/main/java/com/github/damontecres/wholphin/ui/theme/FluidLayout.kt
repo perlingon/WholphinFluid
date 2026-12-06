@@ -108,7 +108,7 @@ object FluidLayout {
         val vh = configuration.screenHeightDp.dp
         val widthMin = vw * 0.3f
         val widthTarget = vh * 1.6f
-        val widthMax = vw * 0.66f
+        val widthMax = vw * 0.78f
         return widthTarget.coerceIn(widthMin, widthMax)
     }
 

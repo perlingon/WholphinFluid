@@ -31,6 +31,7 @@ import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.rowHeadline
+import org.jellyfin.sdk.model.api.PersonKind
 
 @Composable
 fun PersonRow(
@@ -144,4 +145,28 @@ fun DiscoverPersonRow(
     }
 }
 
-val personRowCardWidth = 108.dp
+val personRowCardWidth = 170.dp
+
+/**
+ * Splits a title's people into its cast (actors, guest stars and people without a job) and the people behind the
+ * camera. Someone with several jobs behind the camera gets one card, with the jobs joined, such
+ * as "Director & Writer"
+ */
+fun List<Person>.splitCastAndCrew(): Pair<List<Person>, List<Person>> {
+    val (cast, crew) = partition { it.type == PersonKind.ACTOR || it.type == PersonKind.GUEST_STAR || it.type == PersonKind.UNKNOWN }
+    val mergedCrew =
+        crew
+            .groupBy { it.id }
+            .values
+            .map { jobs ->
+                jobs.first().copy(
+                    role =
+                        jobs
+                            .mapNotNull { it.role?.takeIf { role -> role.isNotBlank() } }
+                            .distinct()
+                            .joinToString(" & ")
+                            .ifBlank { null },
+                )
+            }
+    return cast to mergedCrew
+}

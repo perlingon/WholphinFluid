@@ -47,7 +47,7 @@ fun TitleOrLogo(
         var imageError by remember { mutableStateOf(false) }
         // The logo keeps its own shape within these two limits: a wide logo is stopped by the
         // width, a tall or square one by the height
-        val logoMaxWidth = 260.dp
+        val logoMaxWidth = 320.dp
         val logoMaxHeight = 85.dp
         // Width to height of the logo, known once it has loaded
         var logoAspect by remember(logoImageUrl) { mutableStateOf<Float?>(null) }

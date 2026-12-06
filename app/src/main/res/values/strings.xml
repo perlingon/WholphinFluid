@@ -1082,4 +1082,11 @@
     <string name="managed_by_server">Managed by server</string>
     <string name="error">Error</string>
     <string name="dolby_vision_invalid">Invalid Dolby Vision</string>
+    <string name="cast_title">Cast</string>
+    <string name="behind_the_camera">Behind the camera</string>
+    <string name="insights_quick_take">The quick take</string>
+    <string name="insights_mood">Mood</string>
+    <string name="insights_heads_up">Good to know</string>
+    <string name="insights_awards"><![CDATA[Awards & nominations]]></string>
+    <string name="insights_trivia">Trivia</string>
 </resources>
