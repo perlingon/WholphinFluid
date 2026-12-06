@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
+import com.github.damontecres.wholphin.ui.components.rememberShortPlot
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
@@ -591,7 +592,8 @@ fun HomePageHeader(
     HomePageHeader(
         title = title,
         subtitle = subtitle,
-        overview = item?.data?.overview,
+        // The short plot from Media Insights when it has one
+        overview = rememberShortPlot(item),
         overviewTwoLines = isEpisode,
         quickDetails = item?.ui?.quickDetails,
         timeRemaining = item?.timeRemainingOrRuntime,

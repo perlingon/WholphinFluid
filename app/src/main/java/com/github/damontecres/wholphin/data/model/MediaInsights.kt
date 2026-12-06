@@ -41,7 +41,8 @@ data class MediaInsights(
 ) {
     /** True when there is something to show. */
     val hasTexts: Boolean
-        get() =
-            skip != "unknown" && skip != "none" &&
-                (consensus != null || mood != null || headsUp != null || awards != null || trivia.isNotEmpty())
+        get() {
+            val anyText = listOf(consensus, mood, headsUp, awards, plotShort, plotLong).any { it != null }
+            return skip != "unknown" && skip != "none" && (anyText || trivia.isNotEmpty())
+        }
 }

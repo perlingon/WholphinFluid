@@ -77,6 +77,12 @@ class MediaInsightsService
             }?.takeIf { it.hasTexts }
         }
 
+        /** Whether [get] would answer straight from the cache, without asking the server */
+        fun isCached(itemId: UUID): Boolean = cache.get(itemId) != null
+
+        /** What [get] would return from the cache, or null when it isn't cached (see [isCached]) */
+        fun peek(itemId: UUID): MediaInsights? = cache.get(itemId)?.takeIf { it !== NONE && it.hasTexts }
+
         fun clear() = cache.evictAll()
 
         private companion object {
