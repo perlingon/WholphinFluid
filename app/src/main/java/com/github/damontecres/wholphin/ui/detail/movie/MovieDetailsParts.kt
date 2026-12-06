@@ -204,6 +204,8 @@ fun InsightsRow(
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val cardWidth = 256.dp
+    // The focused card grows a little
+    val focusedScale = 1.05f
     val textPadding = Spacing.md
     val cardShape = RoundedCornerShape(8.dp)
     val cardBackground =
@@ -211,7 +213,14 @@ fun InsightsRow(
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         // The first card lines up with the title; the rest scroll to the screen's edge
-        contentPadding = PaddingValues(start = HeaderUtils.startPadding, end = Spacing.md),
+        // Top and bottom padding keep the focused, larger card from being cut off
+        contentPadding =
+            PaddingValues(
+                start = HeaderUtils.startPadding,
+                end = Spacing.md,
+                top = Spacing.sm,
+                bottom = Spacing.sm,
+            ),
         modifier = modifier.fillMaxWidth(),
     ) {
         items(cards) { card ->
@@ -241,7 +250,7 @@ fun InsightsRow(
                             focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                             focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
                         ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
                     modifier =
                         Modifier
                             .fillMaxWidth()

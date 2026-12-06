@@ -374,6 +374,8 @@ fun MovieDetailsContent(
     val headerMaxHeight = 160.dp
     // Space between the sections after the cast and crew rows (those keep the rows' spacing)
     val sectionSpacing = Spacing.xl
+    // How far the page scrolls up when the insights get focus
+    val insightsPeek = 48.dp
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
@@ -478,13 +480,20 @@ fun MovieDetailsContent(
                                     onFocusChanged = {
                                         if (it.isFocused) {
                                             position = INSIGHTS_ROW
-                                            scrollToFirstScreen()
+                                            // Scrolls up a little, a hint that there is more below
+                                            scope.launch(ExceptionHandler()) {
+                                                listState.animateScrollToItem(
+                                                    0,
+                                                    with(density) { insightsPeek.roundToPx() },
+                                                )
+                                            }
                                         }
                                     },
                                     modifier =
                                         Modifier
                                             .pageStartPadding()
-                                            .padding(top = Spacing.xl, bottom = Spacing.xl)
+                                            // The row has sm padding inside for the focused card's scale
+                                            .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.xl - Spacing.sm)
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
                             }
