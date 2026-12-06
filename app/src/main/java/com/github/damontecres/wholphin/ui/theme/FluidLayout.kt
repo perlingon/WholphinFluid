@@ -100,13 +100,13 @@ object FluidLayout {
     @Composable
     fun rowStart(usual: Dp): Dp = maxOf(usual, headlineInset())
 
+    /** True while a page that wants the wider backdrop image is shown (see backdropImageWidth) */
+    var wideBackdrop by mutableStateOf(false)
+
     /**
      * Width of the sharp backdrop image: clamp(min, target, max), with the target tied to the
      * screen's height and min/max shares of the screen width
      */
-    /** True while a page that wants the wider backdrop image is shown (see backdropImageWidth) */
-    var wideBackdrop by mutableStateOf(false)
-
     @Composable
     fun backdropImageWidth(): Dp {
         val configuration = LocalConfiguration.current
