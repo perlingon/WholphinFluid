@@ -1,11 +1,13 @@
 package com.github.damontecres.wholphin.ui.detail.movie
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -372,9 +374,6 @@ fun MovieDetailsContent(
             }
         }
 
-    fun scrollToFirstScreen() {
-        scope.launch(ExceptionHandler()) { listState.animateScrollToItem(0) }
-    }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     // Tuning value, kept local so Live Edit picks it up: when the logo, details and stream labels
     // are taller than this, the plot under them gets two lines instead of three
@@ -390,13 +389,45 @@ fun MovieDetailsContent(
         BackdropImageAway.lift = if (insightsHaveFocus) insightsPeek else 0.dp
     }
     DisposableEffect(Unit) { onDispose { BackdropImageAway.lift = 0.dp } }
-    // Moved on the GPU rather than scrolled, so the movement stays smooth
-    val insightsLift by animateDpAsState(
-        targetValue = if (insightsHaveFocus) insightsPeek else 0.dp,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-        label = "insightsLift",
-    )
     val density = LocalDensity.current
+    // Moved on the GPU rather than scrolled, so the movement stays smooth
+    val insightsLift = remember { Animatable(0.dp, Dp.VectorConverter) }
+    val liftSpec = tween<Dp>(durationMillis = 300, easing = FastOutSlowInEasing)
+
+    // Back to the top of the page, the page no longer moved up
+    fun scrollToFirstScreen() {
+        scope.launch(ExceptionHandler()) { listState.animateScrollToItem(0) }
+        scope.launch(ExceptionHandler()) { insightsLift.animateTo(0.dp, liftSpec) }
+    }
+
+    // The insights got focus: the page moves up a little, a hint that there is more below
+    fun liftForInsights() {
+        scope.launch(ExceptionHandler()) {
+            val peekPx = with(density) { insightsPeek.roundToPx() }
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > peekPx) {
+                // Coming up from the consensus: scroll the whole way there, then swap the scroll
+                // for the lift in one frame, so the page moves in one direction only
+                listState.animateScrollToItem(0, peekPx)
+                insightsLift.snapTo(insightsPeek)
+                listState.scrollBy(-peekPx.toFloat())
+            } else {
+                insightsLift.animateTo(insightsPeek, liftSpec)
+            }
+        }
+    }
+
+    // Focus reached the consensus: the lift is swapped for the same scroll in one frame (nothing
+    // moves), then the page scrolls on to the poster, so the page moves in one direction only
+    fun scrollToConsensus() {
+        scope.launch(ExceptionHandler()) {
+            val lifted = insightsLift.value
+            if (lifted > 0.dp) {
+                insightsLift.snapTo(0.dp)
+                listState.scrollBy(with(density) { lifted.toPx() })
+            }
+            listState.animateScrollToItem(1)
+        }
+    }
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
     var openInsight by remember { mutableStateOf<InsightCard?>(null) }
@@ -425,7 +456,7 @@ fun MovieDetailsContent(
                     Modifier
                         .fillMaxSize()
                         .bleedToScreenEdges()
-                        .graphicsLayer { translationY = -insightsLift.toPx() },
+                        .graphicsLayer { translationY = -insightsLift.value.toPx() },
             ) {
                 item {
                     // Rows and buttons inside scroll sideways the usual way
@@ -504,7 +535,7 @@ fun MovieDetailsContent(
                                     onFocusChanged = {
                                         if (it.isFocused) {
                                             position = INSIGHTS_ROW
-                                            scrollToFirstScreen()
+                                            liftForInsights()
                                         }
                                     },
                                     modifier =
@@ -512,7 +543,7 @@ fun MovieDetailsContent(
                                             .pageStartPadding()
                                             // The row has sm padding inside for the focused card's scale
                                             .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.xl - Spacing.sm)
-                                            // The page moves up a little meanwhile (see insightsLift)
+                                            // The backdrop image moves up with the page meanwhile
                                             .onFocusChanged { insightsHaveFocus = it.hasFocus }
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
@@ -550,9 +581,7 @@ fun MovieDetailsContent(
                                                 position = OVERVIEW_ROW
                                                 // The top of the screen at the poster, with the row
                                                 // panel's top padding as air above it
-                                                scope.launch(ExceptionHandler()) {
-                                                    listState.animateScrollToItem(1)
-                                                }
+                                                scrollToConsensus()
                                             }
                                         },
                                         trailers = state.trailers,
