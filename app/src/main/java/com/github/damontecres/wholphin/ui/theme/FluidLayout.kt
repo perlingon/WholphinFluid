@@ -115,7 +115,7 @@ object FluidLayout {
         val widthMin = vw * 0.3f
         val widthTarget = vh * 1.6f
         // The movie page allows a wider image than the rest of the app (home, libraries)
-        val widthMax = vw * if (wideBackdrop) 0.78f else 0.6f
+        val widthMax = vw * if (wideBackdrop) 0.72f else 0.6f
         return widthTarget.coerceIn(widthMin, widthMax)
     }
 
