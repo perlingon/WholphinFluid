@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -23,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -69,6 +72,7 @@ import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -331,6 +335,8 @@ fun MovieDetailsContent(
     val resumePosition = dto.userData?.playbackPositionTicks?.ticks ?: Duration.ZERO
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val consensusBringIntoView = remember { BringIntoViewRequester() }
     val insightCards = rememberInsightCards(state.insights)
     var openInsight by remember { mutableStateOf<InsightCard?>(null) }
     val (cast, crew) = remember(state.people) { state.people.splitCastAndCrew() }
@@ -346,30 +352,61 @@ fun MovieDetailsContent(
             modifier = Modifier.fillMaxSize().bleedToScreenEdges(),
         ) {
             item {
-                // Logo, details, the play button and the insights
+                // The first screen: logo, details, plot and play button at the top, the insights
+                // at the bottom. Nothing scrolls until focus reaches the consensus below
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .pageSidePadding()
+                            .heightIn(min = screenHeight)
                             .bringIntoViewRequester(bringIntoViewRequester),
                 ) {
-                    MovieDetailsHeader(
-                        preferences = preferences,
-                        movie = movie,
-                        chosenStreams = state.chosenStreams,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm),
-                    )
-                    // The plot, under the stream labels
-                    // The short plot from Media Insights when it has one; the dialog shows the full one
-                    (state.insights?.plotShort ?: dto.overview)?.let { overview ->
-                        MovieOverview(
-                            overview = overview,
-                            onClick = overviewOnClick,
+                                .pageSidePadding(),
+                    ) {
+                        MovieDetailsHeader(
+                            preferences = preferences,
+                            movie = movie,
+                            chosenStreams = state.chosenStreams,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm),
+                        )
+                        // The plot, under the stream labels
+                        // The short plot from Media Insights when it has one; the dialog shows the full one
+                        (state.insights?.plotShort ?: dto.overview)?.let { overview ->
+                            MovieOverview(
+                                overview = overview,
+                                onClick = overviewOnClick,
+                                onFocusChanged = {
+                                    if (it.isFocused) {
+                                        position = HEADER_ROW
+                                        scope.launch(ExceptionHandler()) {
+                                            bringIntoViewRequester.bringIntoView()
+                                        }
+                                    }
+                                },
+                                modifier =
+                                    Modifier
+                                        .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
+                                        // As wide as the plot on the home screen's carousel
+                                        .widthIn(max = FluidLayout.headlineWidth()),
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.lg))
+                        MoviePlayRow(
+                            resumePosition = resumePosition,
+                            runtime = dto.runTimeTicks?.ticks,
+                            playOnClick = {
+                                position = HEADER_ROW
+                                playOnClick.invoke(it)
+                            },
                             onFocusChanged = {
                                 if (it.isFocused) {
                                     position = HEADER_ROW
@@ -378,101 +415,88 @@ fun MovieDetailsContent(
                                     }
                                 }
                             },
-                            modifier =
-                                Modifier
-                                    .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
-                                    .fillMaxWidth(.6f),
+                            modifier = Modifier.focusRequester(focusRequesters[HEADER_ROW]),
                         )
                     }
-                    Spacer(Modifier.height(Spacing.lg))
-                    MoviePlayRow(
-                        resumePosition = resumePosition,
-                        runtime = dto.runTimeTicks?.ticks,
-                        playOnClick = {
-                            position = HEADER_ROW
-                            playOnClick.invoke(it)
-                        },
-                        onFocusChanged = {
-                            if (it.isFocused) {
-                                position = HEADER_ROW
-                                scope.launch(ExceptionHandler()) {
-                                    bringIntoViewRequester.bringIntoView()
+                    if (insightCards.isNotEmpty()) {
+                        // Runs to the right edge of the screen, the first card level with the title
+                        InsightsRow(
+                            cards = insightCards,
+                            onClick = { openInsight = it },
+                            onFocusChanged = {
+                                if (it.isFocused) {
+                                    position = INSIGHTS_ROW
+                                    scope.launch(ExceptionHandler()) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier.focusRequester(focusRequesters[HEADER_ROW]),
-                    )
+                            },
+                            modifier =
+                                Modifier
+                                    .pageStartPadding()
+                                    .padding(top = Spacing.xl, bottom = Spacing.xl)
+                                    .focusRequester(focusRequesters[INSIGHTS_ROW]),
+                        )
+                    }
                 }
             }
-            if (insightCards.isNotEmpty()) {
-                item {
-                    // Runs to the right edge of the screen, the first card level with the title
-                    InsightsRow(
-                        cards = insightCards,
-                        onClick = { openInsight = it },
-                        onFocusChanged = {
-                            if (it.isFocused) position = INSIGHTS_ROW
+            // Everything from the consensus down, together on the row panel
+            item {
+                DetailRowsGroup {
+                    // The poster and the full consensus, with all the buttons. Focus here scrolls the
+                    // page and hides the backdrop image
+                    MovieConsensusCard(
+                        movie = movie,
+                        insights = state.insights,
+                        buttons = {
+                            ExpandablePlayButtons(
+                                title = movie.title ?: "",
+                                resumePosition = resumePosition,
+                                watched = dto.userData?.played ?: false,
+                                favorite = dto.userData?.isFavorite ?: false,
+                                playOnClick = {
+                                    position = OVERVIEW_ROW
+                                    playOnClick.invoke(it)
+                                },
+                                moreOnClick = moreOnClick,
+                                watchOnClick = watchOnClick,
+                                favoriteOnClick = favoriteOnClick,
+                                buttonOnFocusChanged = {
+                                    if (it.isFocused) {
+                                        position = OVERVIEW_ROW
+                                        // Show the whole card, not just the buttons
+                                        scope.launch(ExceptionHandler()) {
+                                            consensusBringIntoView.bringIntoView()
+                                        }
+                                    }
+                                },
+                                trailers = state.trailers,
+                                trailerOnClick = {
+                                    position = TRAILER_ROW
+                                    trailerOnClick.invoke(it)
+                                },
+                                canDelete = canDelete,
+                                onConfirmDelete = onConfirmDelete,
+                                chooseVersionParams =
+                                    remember(state.chosenStreams, movie, onChooseVersion) {
+                                        ChooseVersionParams(
+                                            chosenStreams = state.chosenStreams,
+                                            mediaSources = movie.data.mediaSources.orEmpty(),
+                                            onChooseVersion = onChooseVersion,
+                                        )
+                                    },
+                                startPadding = 0.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         },
                         modifier =
                             Modifier
-                                .pageStartPadding()
-                                .padding(top = Spacing.sm)
-                                .focusRequester(focusRequesters[INSIGHTS_ROW]),
+                                .fillMaxWidth()
+                                // The poster lines up with the title
+                                .padding(start = HeaderUtils.startPadding)
+                                .bringIntoViewRequester(consensusBringIntoView)
+                                .focusRequester(focusRequesters[OVERVIEW_ROW]),
                     )
-                }
-            }
-            item {
-                MovieConsensusCard(
-                    movie = movie,
-                    insights = state.insights,
-                    buttons = {
-                        ExpandablePlayButtons(
-                            title = movie.title ?: "",
-                            resumePosition = resumePosition,
-                            watched = dto.userData?.played ?: false,
-                            favorite = dto.userData?.isFavorite ?: false,
-                            playOnClick = {
-                                position = OVERVIEW_ROW
-                                playOnClick.invoke(it)
-                            },
-                            moreOnClick = moreOnClick,
-                            watchOnClick = watchOnClick,
-                            favoriteOnClick = favoriteOnClick,
-                            buttonOnFocusChanged = {
-                                if (it.isFocused) position = OVERVIEW_ROW
-                            },
-                            trailers = state.trailers,
-                            trailerOnClick = {
-                                position = TRAILER_ROW
-                                trailerOnClick.invoke(it)
-                            },
-                            canDelete = canDelete,
-                            onConfirmDelete = onConfirmDelete,
-                            chooseVersionParams =
-                                remember(state.chosenStreams, movie, onChooseVersion) {
-                                    ChooseVersionParams(
-                                        chosenStreams = state.chosenStreams,
-                                        mediaSources = movie.data.mediaSources.orEmpty(),
-                                        onChooseVersion = onChooseVersion,
-                                    )
-                                },
-                            includePlay = false,
-                            startPadding = 0.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .pageSidePadding()
-                            // The poster lines up with the title
-                            .padding(start = HeaderUtils.startPadding)
-                            .focusRequester(focusRequesters[OVERVIEW_ROW]),
-                )
-            }
-            // Everything below the buttons, together on a dark background
-            item {
-                DetailRowsGroup {
                     cast.letNotEmpty { people ->
                         PersonRow(
                             people = people,

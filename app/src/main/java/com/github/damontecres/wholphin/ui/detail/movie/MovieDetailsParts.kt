@@ -361,8 +361,6 @@ fun MovieConsensusCard(
                             text = consensus,
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 5,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
