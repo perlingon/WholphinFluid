@@ -199,11 +199,23 @@ private fun shortAudioCodec(
     profile: String?,
 ): String? =
     when {
-        profile?.contains("Atmos", true) == true -> "Atmos"
-        profile?.contains("DTS:X", true) == true || profile?.contains("DTS-X", true) == true -> "DTS:X"
-        profile?.contains("MA", false) == true && profile.contains("DTS", true) -> "DTS-HD MA"
-        profile?.contains("DTS-HD", true) == true -> "DTS-HD"
-        else ->
+        profile?.contains("Atmos", true) == true -> {
+            "Atmos"
+        }
+
+        profile?.contains("DTS:X", true) == true || profile?.contains("DTS-X", true) == true -> {
+            "DTS:X"
+        }
+
+        profile?.contains("MA", false) == true && profile.contains("DTS", true) -> {
+            "DTS-HD MA"
+        }
+
+        profile?.contains("DTS-HD", true) == true -> {
+            "DTS-HD"
+        }
+
+        else -> {
             when (codec?.lowercase()) {
                 null -> null
                 "ac3" -> "DD"
@@ -212,6 +224,7 @@ private fun shortAudioCodec(
                 "dca", "dts" -> "DTS"
                 else -> codec.uppercase()
             }
+        }
     }
 
 @Composable
