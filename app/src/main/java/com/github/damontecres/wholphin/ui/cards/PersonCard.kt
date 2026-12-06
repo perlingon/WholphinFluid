@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -118,6 +121,7 @@ fun PersonCard(
                 onLongClick = onLongClick,
                 interactionSource = interactionSource,
                 shape = CardDefaults.shape(CircleShape),
+                scale = CardDefaults.scale(focusedScale = FOCUSED_PHOTO_SCALE),
                 border =
                     CardDefaults.border(
                         focusedBorder =
@@ -139,7 +143,8 @@ fun PersonCard(
                     imageUrl = imageUrl,
                     name = name,
                     showOverlay = false,
-                    favorite = favorite,
+                    // Shown as a badge beside the photo instead (below)
+                    favorite = false,
                     watched = false,
                     unwatchedCount = -1,
                     numberOfVersions = -1,
@@ -171,8 +176,34 @@ fun PersonCard(
                             .clip(CircleShape),
                 )
             }
-            if (appearances >= 2) {
-                AppearancesBadge(appearances, Modifier.align(Alignment.TopStart))
+            // The badges grow with the focused photo and stay in front of it
+            val badgeScale by animateFloatAsState(if (focused) FOCUSED_PHOTO_SCALE else 1f, label = "person_badges")
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .zIndex(1f)
+                        .graphicsLayer {
+                            scaleX = badgeScale
+                            scaleY = badgeScale
+                        },
+            ) {
+                if (favorite) {
+                    PersonBadge(Modifier.align(Alignment.TopStart)) {
+                        FavoriteIndicator(fontSize = 9.sp)
+                    }
+                }
+                if (appearances >= 2) {
+                    PersonBadge(Modifier.align(Alignment.BottomStart)) {
+                        Text(
+                            text = appearances.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
         Column(
@@ -203,11 +234,17 @@ fun PersonCard(
     }
 }
 
-/** A small round badge with the number of titles in the library a person is in */
+/** How much the focused photo grows; its badges grow as much */
+private const val FOCUSED_PHOTO_SCALE = 1.1f
+
+/**
+ * A small round badge on a person's photo: the number of titles in the library they are in, or
+ * the favourite heart
+ */
 @Composable
-private fun AppearancesBadge(
-    count: Int,
+private fun PersonBadge(
     modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     // Tuning value, kept local so Live Edit picks it up
     val badgeSize = 18.dp
@@ -219,13 +256,7 @@ private fun AppearancesBadge(
                 .background(MaterialTheme.colorScheme.onSurface, CircleShape)
                 .padding(horizontal = Spacing.xs),
     ) {
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.inverseOnSurface,
-            maxLines = 1,
-        )
+        content()
     }
 }
 

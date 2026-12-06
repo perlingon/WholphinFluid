@@ -629,6 +629,7 @@ fun MovieDetailsContent(
                                 PersonRow(
                                     people = people,
                                     title = R.string.behind_the_camera,
+                                    showAppearances = true,
                                     onClick = {
                                         position = CREW_ROW
                                         onClickPerson.invoke(it)
