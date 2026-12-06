@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -1019,6 +1020,13 @@ fun Backdrop(
                     animationSpec = tween(imageAwayDuration, easing = androidx.compose.animation.core.EaseOut),
                     label = "backdrop_image_away",
                 )
+            // Moves up together with the page, e.g. when a movie's insights get focus (see MovieDetails)
+            val imageLift =
+                animateDpAsState(
+                    BackdropImageAway.lift,
+                    animationSpec = tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    label = "backdrop_image_lift",
+                )
             AsyncImage(
                 model =
                     ImageRequest
@@ -1043,7 +1051,8 @@ fun Backdrop(
                             // Out of the way while focus is in the rows below a details page's
                             // buttons: faded out and moved up. Development switch, see BackdropDebug
                             alpha = if (BackdropDebug.hideImage) 0f else 1f - imageAway.value
-                            translationY = -imageAway.value * size.height * imageAwayLiftShare.value
+                            translationY =
+                                -imageAway.value * size.height * imageAwayLiftShare.value - imageLift.value.toPx()
                         }.drawWithContent {
                             val start = if (isRtl) size.width else 0f
                             drawContent()
