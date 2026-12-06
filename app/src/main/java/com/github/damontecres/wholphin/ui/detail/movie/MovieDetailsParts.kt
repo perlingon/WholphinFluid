@@ -359,7 +359,7 @@ fun InsightDialog(
 }
 
 /**
- * The plot under the stream labels: three lines, and a click opens it in full
+ * The plot under the stream labels: three lines (or [maxLines]), and a click opens it in full
  */
 @Composable
 fun MovieOverview(
@@ -367,6 +367,7 @@ fun MovieOverview(
     onClick: () -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    maxLines: Int = 3,
 ) {
     OnBackdropHeader {
         Surface(
@@ -385,7 +386,7 @@ fun MovieOverview(
             Text(
                 text = overview,
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 3,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 // The text, not its focus background, lines up with the title
                 modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),

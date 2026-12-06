@@ -29,8 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -366,6 +368,11 @@ fun MovieDetailsContent(
         scope.launch(ExceptionHandler()) { listState.animateScrollToItem(0) }
     }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    // Tuning value, kept local so Live Edit picks it up: when the logo, details and stream labels
+    // are taller than this, the plot under them gets two lines instead of three
+    val headerMaxHeight = 200.dp
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
     var openInsight by remember { mutableStateOf<InsightCard?>(null) }
     val (cast, crew) = remember(state.people) { state.people.splitCastAndCrew() }
@@ -409,7 +416,8 @@ fun MovieDetailsContent(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm),
+                                            .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm)
+                                            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
                                 )
                                 // The plot, under the stream labels
                                 // The short plot from Media Insights when it has one; the dialog shows the full one
@@ -428,6 +436,9 @@ fun MovieDetailsContent(
                                                 .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
                                                 // As wide as the plot on the home screen's carousel
                                                 .widthIn(max = FluidLayout.headlineWidth()),
+                                        // A tall logo leaves room for two lines only, so the insights
+                                        // stay at the bottom of the first screen
+                                        maxLines = if (headerHeight > headerMaxHeight) 2 else 3,
                                     )
                                 }
                                 Spacer(Modifier.height(Spacing.lg))
