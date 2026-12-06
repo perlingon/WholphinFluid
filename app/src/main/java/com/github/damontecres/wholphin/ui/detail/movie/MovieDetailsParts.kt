@@ -1,16 +1,18 @@
 package com.github.damontecres.wholphin.ui.detail.movie
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -45,6 +49,7 @@ import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.ScrollableDialog
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
+import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -122,8 +127,8 @@ data class InsightCard(
 )
 
 /**
- * The cards to show for a title's insights, in order: the consensus (under its tag, if it has
- * one), mood, heads-up, awards and trivia. Cards without a text are left out
+ * The cards to show for a title's insights, in order: mood, heads-up, awards and trivia. Cards
+ * without a text are left out. The consensus is shown beside the poster instead
  */
 @Composable
 fun rememberInsightCards(insights: MediaInsights?): List<InsightCard> {
@@ -131,17 +136,16 @@ fun rememberInsightCards(insights: MediaInsights?): List<InsightCard> {
     return remember(insights, resources) {
         if (insights == null) return@remember emptyList()
         buildList {
-            insights.consensus?.let { consensus ->
+            insights.mood?.let { mood ->
+                // The full text adds the one-line consensus as its own paragraph
+                val short = insights.consensusShort
                 add(
                     InsightCard(
-                        heading = insights.consensusLabel ?: resources.getString(R.string.insights_quick_take),
-                        text = insights.consensusShort ?: consensus,
-                        fullText = consensus,
+                        heading = insights.moodLabel ?: resources.getString(R.string.insights_mood),
+                        text = mood,
+                        fullText = if (short != null) "$mood\n\n$short" else mood,
                     ),
                 )
-            }
-            insights.mood?.let {
-                add(InsightCard(insights.moodLabel ?: resources.getString(R.string.insights_mood), it, it))
             }
             insights.headsUp?.let {
                 add(InsightCard(insights.headsUpLabel ?: resources.getString(R.string.insights_heads_up), it, it))
@@ -177,6 +181,8 @@ fun InsightsRow(
     val cardWidth = 256.dp
     val textPadding = Spacing.md
     val cardShape = RoundedCornerShape(8.dp)
+    val cardBackground =
+        Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .48f), Color.Black.copy(alpha = .36f)))
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         // The first card lines up with the title; the rest scroll to the screen's edge
@@ -184,6 +190,8 @@ fun InsightsRow(
         modifier = modifier.fillMaxWidth(),
     ) {
         items(cards) { card ->
+            val interactionSource = remember { MutableInteractionSource() }
+            val focused by interactionSource.collectIsFocusedAsState()
             Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.width(cardWidth),
@@ -192,18 +200,19 @@ fun InsightsRow(
                     Text(
                         text = card.heading,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Surface(
                     onClick = { onClick(card) },
+                    interactionSource = interactionSource,
                     shape = ClickableSurfaceDefaults.shape(cardShape),
                     colors =
                         ClickableSurfaceDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            containerColor = Color.Transparent,
+                            contentColor = Color.White,
                             focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                             focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
                         ),
@@ -215,10 +224,18 @@ fun InsightsRow(
                 ) {
                     Text(
                         text = card.text,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
+                        // Always two lines tall, so every card is the same size
+                        minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(textPadding),
+                        modifier =
+                            Modifier
+                                // Dark and see-through, a little lighter towards the right;
+                                // the focused card turns light like the buttons
+                                .ifElse(!focused, Modifier.background(cardBackground, cardShape))
+                                .padding(textPadding)
+                                .fillMaxWidth(),
                     )
                 }
             }
@@ -251,29 +268,63 @@ fun InsightDialog(
 }
 
 /**
- * The plot in a card with the poster beside it, and the movie's other buttons (restart, watched,
- * favourite, trailer, more) under the text
+ * The plot under the stream labels: three lines, and a click opens it in full
  */
 @Composable
-fun MovieOverviewCard(
-    movie: BaseItem,
-    overview: String?,
-    overviewOnClick: () -> Unit,
+fun MovieOverview(
+    overview: String,
+    onClick: () -> Unit,
     onFocusChanged: (FocusState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OnBackdropHeader {
+        Surface(
+            onClick = onClick,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+            colors =
+                ClickableSurfaceDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .4f),
+                    focusedContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+            modifier = modifier.onFocusChanged(onFocusChanged),
+        ) {
+            Text(
+                text = overview,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                // The text, not its focus background, lines up with the title
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            )
+        }
+    }
+}
+
+/**
+ * The poster with the critics' consensus beside it, and the movie's other buttons (restart,
+ * watched, favourite, trailer, more) under the text
+ */
+@Composable
+fun MovieConsensusCard(
+    movie: BaseItem,
+    insights: MediaInsights?,
     buttons: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val posterWidth = 120.dp
     val posterHeight = 180.dp
+    // Lines stay short enough to read comfortably
+    val textMaxWidth = 584.dp
     val shape = RoundedCornerShape(8.dp)
     val density = LocalDensity.current
+    val resources = LocalResources.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
-        modifier =
-            modifier
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f), shape)
-                .padding(Spacing.md),
+        modifier = modifier,
     ) {
         ItemCardImage(
             item = movie,
@@ -292,33 +343,26 @@ fun MovieOverviewCard(
                     .clip(shape),
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            modifier = Modifier.weight(1f).height(posterHeight),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.weight(1f, fill = false).widthIn(max = textMaxWidth),
         ) {
-            if (overview != null) {
-                Surface(
-                    onClick = overviewOnClick,
-                    shape = ClickableSurfaceDefaults.shape(shape),
-                    colors =
-                        ClickableSurfaceDefaults.colors(
-                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            focusedContainerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .4f),
-                            focusedContentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                    modifier =
-                        Modifier
-                            .weight(1f, fill = false)
-                            .onFocusChanged(onFocusChanged),
-                ) {
-                    Text(
-                        text = overview,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(Spacing.sm),
-                    )
+            insights?.consensus?.let { consensus ->
+                OnBackdropHeader {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text(
+                            text = insights.consensusLabel ?: resources.getString(R.string.insights_consensus),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = consensus,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 5,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             buttons()

@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -357,8 +359,28 @@ fun MovieDetailsContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = HeaderUtils.topPadding, bottom = Spacing.xxl),
+                                .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm),
                     )
+                    // The plot, under the stream labels
+                    dto.overview?.let { overview ->
+                        MovieOverview(
+                            overview = overview,
+                            onClick = overviewOnClick,
+                            onFocusChanged = {
+                                if (it.isFocused) {
+                                    position = HEADER_ROW
+                                    scope.launch(ExceptionHandler()) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }
+                            },
+                            modifier =
+                                Modifier
+                                    .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
+                                    .fillMaxWidth(.6f),
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.lg))
                     MoviePlayRow(
                         resumePosition = resumePosition,
                         runtime = dto.runTimeTicks?.ticks,
@@ -396,13 +418,9 @@ fun MovieDetailsContent(
                 }
             }
             item {
-                MovieOverviewCard(
+                MovieConsensusCard(
                     movie = movie,
-                    overview = dto.overview,
-                    overviewOnClick = overviewOnClick,
-                    onFocusChanged = {
-                        if (it.isFocused) position = OVERVIEW_ROW
-                    },
+                    insights = state.insights,
                     buttons = {
                         ExpandablePlayButtons(
                             title = movie.title ?: "",
@@ -444,7 +462,7 @@ fun MovieDetailsContent(
                             .fillMaxWidth()
                             .pageSidePadding()
                             // The poster lines up with the title
-                            .padding(start = (HeaderUtils.startPadding - Spacing.md).coerceAtLeast(0.dp))
+                            .padding(start = HeaderUtils.startPadding)
                             .focusRequester(focusRequesters[OVERVIEW_ROW]),
                 )
             }
