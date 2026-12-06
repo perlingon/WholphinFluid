@@ -621,7 +621,11 @@ fun MovieDetailsContent(
             }
         }
         openInsight?.let { card ->
-            InsightDialog(card = card, onDismissRequest = { openInsight = null })
+            InsightDialog(
+                cards = insightCards,
+                startIndex = insightCards.indexOf(card),
+                onDismissRequest = { openInsight = null },
+            )
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.github.damontecres.wholphin.ui.detail.movie
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -9,25 +11,40 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -35,25 +52,30 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
-import com.github.damontecres.wholphin.ui.components.ScrollableDialog
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.LocalClock
+import com.github.damontecres.wholphin.util.ExceptionHandler
+import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 /**
@@ -243,25 +265,94 @@ fun InsightsRow(
     }
 }
 
-/** The full text of an insights card */
+/**
+ * The full text of an insights card. Left and right move to the previous and next card, up and
+ * down scroll a long text
+ */
 @Composable
 fun InsightDialog(
-    card: InsightCard,
+    cards: List<InsightCard>,
+    startIndex: Int,
     onDismissRequest: () -> Unit,
 ) {
-    ScrollableDialog(onDismissRequest = onDismissRequest) {
-        item {
-            Text(
-                text = card.heading,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        item {
+    // Tuning values, kept local so Live Edit picks them up
+    val dialogWidth = 600.dp
+    val dialogMaxHeight = 400.dp
+    val padding = Spacing.xl
+    val scrollStep = 100f
+    var index by remember(startIndex) { mutableIntStateOf(startIndex.coerceIn(0, (cards.size - 1).coerceAtLeast(0))) }
+    val card = cards.getOrNull(index) ?: return
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(index) { scrollState.scrollTo(0) }
+    LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier =
+                Modifier
+                    .width(dialogWidth)
+                    .heightIn(max = dialogMaxHeight)
+                    .shadow(elevation = 8.dp, shape = RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp), RoundedCornerShape(8.dp))
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    .onKeyEvent {
+                        if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        when (it.key) {
+                            Key.DirectionLeft -> {
+                                if (index > 0) index--
+                                true
+                            }
+
+                            Key.DirectionRight -> {
+                                if (index < cards.lastIndex) index++
+                                true
+                            }
+
+                            Key.DirectionDown -> {
+                                scope.launch(ExceptionHandler()) { scrollState.scrollBy(scrollStep) }
+                                true
+                            }
+
+                            Key.DirectionUp -> {
+                                scope.launch(ExceptionHandler()) { scrollState.scrollBy(-scrollStep) }
+                                true
+                            }
+
+                            else -> {
+                                false
+                            }
+                        }
+                    }.padding(padding),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = card.heading.uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (cards.size > 1) {
+                    // Where this card is among the others, with arrows where there are more
+                    Text(
+                        text =
+                            (if (index > 0) "‹  " else "   ") + "${index + 1} / ${cards.size}" +
+                                (if (index < cards.lastIndex) "  ›" else "   "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Text(
                 text = card.fullText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.verticalScroll(scrollState),
             )
         }
     }
