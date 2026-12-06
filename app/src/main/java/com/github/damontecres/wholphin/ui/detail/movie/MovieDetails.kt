@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -540,8 +541,14 @@ fun MovieDetailsContent(
                                                     onChooseVersion = onChooseVersion,
                                                 )
                                             },
-                                        startPadding = 0.dp,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        // Room for the focused button to grow without being cut off at
+                                        // the row's left edge, moved back so the button still lines up
+                                        // with the text
+                                        startPadding = Spacing.sm,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .offset(x = -Spacing.sm),
                                     )
                                 },
                                 modifier =
