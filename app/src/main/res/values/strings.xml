@@ -1089,4 +1089,5 @@
     <string name="insights_heads_up">Good to know</string>
     <string name="insights_awards"><![CDATA[Awards & nominations]]></string>
     <string name="insights_trivia">Trivia</string>
+    <string name="insights_plot">Plot</string>
 </resources>

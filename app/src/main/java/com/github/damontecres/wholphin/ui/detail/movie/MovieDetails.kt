@@ -375,6 +375,13 @@ fun MovieDetailsContent(
     var headerHeight by remember { mutableStateOf(0.dp) }
     val insightCards = rememberInsightCards(state.insights)
     var openInsight by remember { mutableStateOf<InsightCard?>(null) }
+    // The full plot leads the dialog's cards, so left and right move between it and the insights
+    val plotHeading = stringResource(R.string.insights_plot)
+    val fullPlot = state.insights?.plotLong ?: dto.overview
+    val dialogCards =
+        remember(insightCards, fullPlot, plotHeading) {
+            listOfNotNull(fullPlot?.let { InsightCard(plotHeading, it, it) }) + insightCards
+        }
     val (cast, crew) = remember(state.people) { state.people.splitCastAndCrew() }
 
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
@@ -424,7 +431,7 @@ fun MovieDetailsContent(
                                 (state.insights?.plotShort ?: dto.overview)?.let { overview ->
                                     MovieOverview(
                                         overview = overview,
-                                        onClick = overviewOnClick,
+                                        onClick = { openInsight = dialogCards.firstOrNull() },
                                         onFocusChanged = {
                                             if (it.isFocused) {
                                                 position = HEADER_ROW
@@ -666,8 +673,8 @@ fun MovieDetailsContent(
         }
         openInsight?.let { card ->
             InsightDialog(
-                cards = insightCards,
-                startIndex = insightCards.indexOf(card),
+                cards = dialogCards,
+                startIndex = dialogCards.indexOf(card),
                 onDismissRequest = { openInsight = null },
             )
         }
