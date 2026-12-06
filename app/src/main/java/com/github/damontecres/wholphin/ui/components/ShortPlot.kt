@@ -1,8 +1,9 @@
 package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.MediaInsightsService
@@ -10,7 +11,6 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 
@@ -37,17 +37,16 @@ fun rememberShortPlot(item: BaseItem?): String? {
         EntryPointAccessors
             .fromApplication(context.applicationContext, MediaInsightsEntryPoint::class.java)
             .mediaInsightsService()
-    val cached = service.isCached(item.id)
-    val plot by produceState(
-        initialValue = if (cached) service.peek(item.id)?.plotShort ?: overview else null,
-        item.id,
-        overview,
-    ) {
-        if (!service.isCached(item.id)) {
-            // Waits a moment, so moving quickly through a row doesn't ask for every title passed
-            delay(150)
-            value = withTimeoutOrNull(1_500) { service.get(item.id) }?.plotShort ?: overview
+
+    fun fromMemory() = if (service.isCached(item.id)) service.peek(item.id)?.plotShort ?: overview else null
+
+    // A new state per title, so the previous title's plot is never shown for this one
+    val plot = remember(item.id, overview) { mutableStateOf(fromMemory()) }
+    LaunchedEffect(item.id, overview) {
+        if (plot.value == null) {
+            // Not in memory: read from disk or the server (usually fetched ahead, see prefetch)
+            plot.value = withTimeoutOrNull(1_500) { service.get(item.id) }?.plotShort ?: overview
         }
     }
-    return plot
+    return plot.value
 }

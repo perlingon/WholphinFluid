@@ -16,6 +16,7 @@ import com.github.damontecres.wholphin.services.HomePageResolvedSettings
 import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LatestNextUpService
+import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -73,6 +74,7 @@ class HomeViewModel
         private val mediaManagementService: MediaManagementService,
         private val latestNextUpService: LatestNextUpService,
         private val imageUrlService: ImageUrlService,
+        private val mediaInsightsService: MediaInsightsService,
     ) : ViewModel() {
         private val _state = MutableStateFlow(HomeState.EMPTY)
         val state: StateFlow<HomeState> = _state
@@ -232,6 +234,10 @@ class HomeViewModel
                                 // start preparing each row's first backdrops as soon as it arrives
                                 if (!refresh && rowData is HomeRowLoadingState.Success) {
                                     BackdropPrebaker.requestFirst(rowData.items, imageUrlService)
+                                }
+                                // The short plots for the header, so they don't pop in on focus
+                                if (rowData is HomeRowLoadingState.Success) {
+                                    mediaInsightsService.prefetch(rowData.items)
                                 }
                                 rowData
                             }

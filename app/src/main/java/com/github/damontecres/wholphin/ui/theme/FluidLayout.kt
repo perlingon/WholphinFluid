@@ -108,14 +108,14 @@ object FluidLayout {
      * screen's height and min/max shares of the screen width
      */
     @Composable
-    fun backdropImageWidth(): Dp {
+    fun backdropImageWidth(wide: Boolean = wideBackdrop): Dp {
         val configuration = LocalConfiguration.current
         val vw = configuration.screenWidthDp.dp
         val vh = configuration.screenHeightDp.dp
         val widthMin = vw * 0.3f
         val widthTarget = vh * 1.6f
         // The movie page allows a wider image than the rest of the app (home, libraries)
-        val widthMax = vw * if (wideBackdrop) 0.72f else 0.6f
+        val widthMax = vw * if (wide) 0.72f else 0.6f
         return widthTarget.coerceIn(widthMin, widthMax)
     }
 
@@ -141,7 +141,8 @@ object FluidLayout {
         val reachIntoImage = 0.15f
         val widthMin = vw * 0.3f
         val widthMax = vw * 0.45f
-        val imageWidth = backdropImageWidth()
+        // Always the carousels' image width, so the text is as wide on the movie page as there
+        val imageWidth = backdropImageWidth(wide = false)
         val imageStart = vw - rightMargin() - imageWidth
         val target = imageStart + imageWidth * reachIntoImage - leftMargin()
         return target.coerceIn(widthMin, widthMax)
