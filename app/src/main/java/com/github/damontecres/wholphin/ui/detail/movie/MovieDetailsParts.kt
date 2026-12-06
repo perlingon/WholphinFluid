@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -432,8 +433,8 @@ fun MovieConsensusCard(
     modifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val posterWidth = 120.dp
-    val posterHeight = 180.dp
+    val posterWidth = 140.dp
+    val posterHeight = 210.dp
     // Lines stay short enough to read comfortably
     val textMaxWidth = 584.dp
     val shape = RoundedCornerShape(8.dp)
@@ -467,10 +468,11 @@ fun MovieConsensusCard(
                 OnBackdropHeader {
                     Text(
                         text = it,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Normal,
                         fontStyle = FontStyle.Italic,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = Spacing.sm),
+                        modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.md),
                     )
                 }
             }
