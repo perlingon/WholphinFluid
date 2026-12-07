@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +30,9 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import dagger.hilt.android.lifecycle.HiltViewModel
+import org.jellyfin.sdk.model.api.BaseItemKind
 import javax.inject.Inject
 
 // Top scrim configuration for text readability (clock, season tabs)
@@ -92,6 +95,10 @@ fun ApplicationContent(
         // The nav drawer stays in place around the pages, so changing pages only animates the page.
         // Full screen pages hide it
         val current = navigationManager.backStack.lastOrNull() ?: Destination.Home()
+        // The movie page has a wider backdrop image than the carousels. Set from the destination,
+        // so the image starts resizing as soon as the page changes, not when the old page is gone
+        val wideBackdrop = (current as? Destination.MediaItem)?.type == BaseItemKind.MOVIE
+        LaunchedEffect(wideBackdrop) { FluidLayout.wideBackdrop = wideBackdrop }
         NavDrawer(
             destination = current,
             preferences = preferences,
