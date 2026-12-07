@@ -28,16 +28,14 @@ class FranchiseService
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
     ) {
-        /** A franchise: its name when known (from a matching collection), and its movies in order */
+        /** A franchise: its movies in order */
         data class Franchise(
-            val name: String?,
             val movies: List<BaseItem>,
         )
 
-        // TMDb collection id -> movie ids and collection names, built once from the whole library
+        // TMDb collection id -> movie ids, built once from the whole library
         private data class Index(
             val movies: Map<String, List<UUID>>,
-            val names: Map<String, String>,
             val userId: UUID?,
             val builtAt: Long,
         )
@@ -64,7 +62,7 @@ class FranchiseService
                         ),
                     ).content.items
                     .map { BaseItem(it) }
-            return Franchise(index.names[collectionId], movies)
+            return Franchise(movies)
         }
 
         private suspend fun index(): Index =
@@ -86,30 +84,11 @@ class FranchiseService
                                 enableUserData = false,
                             ),
                         ).content.items
-                // Collections made from TMDb carry the same id as "Tmdb", and give the name
-                val collections =
-                    api.itemsApi
-                        .getItems(
-                            GetItemsRequest(
-                                userId = userId,
-                                includeItemTypes = listOf(BaseItemKind.BOX_SET),
-                                recursive = true,
-                                fields = listOf(ItemFields.PROVIDER_IDS),
-                                enableImages = false,
-                                enableUserData = false,
-                            ),
-                        ).content.items
                 Index(
                     movies =
                         movies
                             .mapNotNull { dto -> dto.providerIds?.get(TMDB_COLLECTION)?.let { it to dto.id } }
                             .groupBy({ it.first }, { it.second }),
-                    names =
-                        collections
-                            .mapNotNull { dto ->
-                                val id = dto.providerIds?.get("Tmdb") ?: return@mapNotNull null
-                                dto.name?.let { id to it }
-                            }.toMap(),
                     userId = userId,
                     builtAt = System.currentTimeMillis(),
                 ).also { index = it }

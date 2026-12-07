@@ -628,7 +628,7 @@ fun MovieDetailsContent(
                             // movie included; where the seasons go on a series page
                             state.franchise?.let { franchise ->
                                 ItemRow(
-                                    title = franchise.name ?: stringResource(R.string.same_franchise),
+                                    title = stringResource(R.string.same_franchise),
                                     items = franchise.movies,
                                     onClickItem = { index, item ->
                                         position = FRANCHISE_ROW
