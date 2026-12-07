@@ -557,8 +557,8 @@ fun FranchiseCarousel(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    // Runs to the screen's right edge, past the page's padding
-                    .bleedToScreenEnd()
+                    // Runs to the screen's right edge, past the page's padding (and the shift below)
+                    .bleedToScreenEnd(more = Spacing.sm)
                     .offset(x = -Spacing.sm)
                     .onFocusChanged(onFocusChanged),
         ) {

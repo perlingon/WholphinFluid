@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
@@ -74,9 +75,9 @@ fun Modifier.bleedToScreenEdges(): Modifier =
  * Runs on past the page's right padding to the screen's edge, for a row inside [pageSidePadding]
  * that should scroll out of the screen
  */
-fun Modifier.bleedToScreenEnd(): Modifier =
+fun Modifier.bleedToScreenEnd(more: Dp = 0.dp): Modifier =
     layout { measurable, constraints ->
-        val extra = PageEndPadding.roundToPx()
+        val extra = (PageEndPadding + more).roundToPx()
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
         val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
         layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
