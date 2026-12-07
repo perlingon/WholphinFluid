@@ -687,36 +687,6 @@ fun MovieDetailsContent(
                                             .focusRequester(focusRequesters[CREW_ROW]),
                                 )
                             }
-                            // The director's other movies, right below the cast and crew
-                            state.directorMovies.letNotEmpty { movies ->
-                                ItemRow(
-                                    title = stringResource(R.string.more_from_director, state.directorName ?: ""),
-                                    items = movies,
-                                    onClickItem = { index, item ->
-                                        position = DIRECTOR_ROW
-                                        onClickItem.invoke(index, item)
-                                    },
-                                    onLongClickItem = { index, item ->
-                                        position = DIRECTOR_ROW
-                                        onLongClickSimilar.invoke(index, item)
-                                    },
-                                    cardContent = { index, item, mod, onClick, onLongClick ->
-                                        SeasonCard(
-                                            item = item,
-                                            onClick = onClick,
-                                            onLongClick = onLongClick,
-                                            modifier = mod,
-                                            showImageOverlay = true,
-                                            imageHeight = Cards.height2x3,
-                                            imageWidth = Dp.Unspecified,
-                                        )
-                                    },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequesters[DIRECTOR_ROW]),
-                                )
-                            }
                             // The sections after the cast and crew, with more space between them
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(sectionSpacing),
@@ -737,6 +707,36 @@ fun MovieDetailsContent(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(focusRequesters[CHAPTER_ROW]),
+                                    )
+                                }
+                                // The director's other movies, below the chapters
+                                state.directorMovies.letNotEmpty { movies ->
+                                    ItemRow(
+                                        title = stringResource(R.string.more_from_director, state.directorName ?: ""),
+                                        items = movies,
+                                        onClickItem = { index, item ->
+                                            position = DIRECTOR_ROW
+                                            onClickItem.invoke(index, item)
+                                        },
+                                        onLongClickItem = { index, item ->
+                                            position = DIRECTOR_ROW
+                                            onLongClickSimilar.invoke(index, item)
+                                        },
+                                        cardContent = { index, item, mod, onClick, onLongClick ->
+                                            SeasonCard(
+                                                item = item,
+                                                onClick = onClick,
+                                                onLongClick = onLongClick,
+                                                modifier = mod,
+                                                showImageOverlay = true,
+                                                imageHeight = Cards.height2x3,
+                                                imageWidth = Dp.Unspecified,
+                                            )
+                                        },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequesters[DIRECTOR_ROW]),
                                     )
                                 }
                                 state.extras.letNotEmpty { extras ->

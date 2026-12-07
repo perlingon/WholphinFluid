@@ -448,8 +448,8 @@ fun MovieConsensusCard(
     // How the room beside the poster is shared between the text and the side content
     val textWeight = 1.4f
     val sideWeight = 1f
-    val posterWidth = 140.dp
-    val posterHeight = 210.dp
+    val posterWidth = 160.dp
+    val posterHeight = 240.dp
     // Lines stay short enough to read comfortably
     val textMaxWidth = 584.dp
     val shape = RoundedCornerShape(8.dp)
@@ -538,7 +538,7 @@ fun FranchiseCarousel(
     modifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val posterHeight = 146.dp
+    val posterHeight = 126.dp
     // Gap to the text beside it (on top of the row's own spacing)
     val startGap = Spacing.md
     Column(
