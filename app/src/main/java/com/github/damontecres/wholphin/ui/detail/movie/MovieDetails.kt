@@ -709,7 +709,21 @@ fun MovieDetailsContent(
                                                 .focusRequester(focusRequesters[CHAPTER_ROW]),
                                     )
                                 }
-                                // The director's other movies, below the chapters
+                                state.extras.letNotEmpty { extras ->
+                                    ExtrasRow(
+                                        extras = extras,
+                                        onClickItem = { index, item ->
+                                            position = EXTRAS_ROW
+                                            onClickExtra.invoke(index, item)
+                                        },
+                                        onLongClickItem = { _, _ -> },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequesters[EXTRAS_ROW]),
+                                    )
+                                }
+                                // The director's other movies, after the extras
                                 state.directorMovies.letNotEmpty { movies ->
                                     ItemRow(
                                         title = stringResource(R.string.more_from_director, state.directorName ?: ""),
@@ -737,20 +751,6 @@ fun MovieDetailsContent(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(focusRequesters[DIRECTOR_ROW]),
-                                    )
-                                }
-                                state.extras.letNotEmpty { extras ->
-                                    ExtrasRow(
-                                        extras = extras,
-                                        onClickItem = { index, item ->
-                                            position = EXTRAS_ROW
-                                            onClickExtra.invoke(index, item)
-                                        },
-                                        onLongClickItem = { _, _ -> },
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .focusRequester(focusRequesters[EXTRAS_ROW]),
                                     )
                                 }
                                 // The collections it's in, below the cast and above similar titles
