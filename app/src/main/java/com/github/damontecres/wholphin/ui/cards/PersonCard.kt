@@ -188,20 +188,26 @@ fun PersonCard(
                             scaleY = badgeScale
                         },
             ) {
-                if (favorite) {
-                    PersonBadge(Modifier.align(Alignment.TopStart)) {
-                        FavoriteIndicator(fontSize = 9.sp)
+                // Bottom left: the heart for a favourite, then the number of titles
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.align(Alignment.BottomStart),
+                ) {
+                    if (favorite) {
+                        PersonBadge(background = Color.White) {
+                            FavoriteIndicator(fontSize = 9.sp)
+                        }
                     }
-                }
-                if (appearances >= 2) {
-                    PersonBadge(Modifier.align(Alignment.BottomStart)) {
-                        Text(
-                            text = appearances.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            maxLines = 1,
-                        )
+                    if (appearances >= 2) {
+                        PersonBadge(background = Color.Black) {
+                            Text(
+                                text = appearances.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -243,6 +249,7 @@ private const val FOCUSED_PHOTO_SCALE = 1.1f
  */
 @Composable
 private fun PersonBadge(
+    background: Color,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -253,7 +260,7 @@ private fun PersonBadge(
         modifier =
             modifier
                 .defaultMinSize(minWidth = badgeSize, minHeight = badgeSize)
-                .background(MaterialTheme.colorScheme.onSurface, CircleShape)
+                .background(background, CircleShape)
                 .padding(horizontal = Spacing.xs),
     ) {
         content()
