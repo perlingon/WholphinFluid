@@ -616,6 +616,31 @@ fun MovieDetailsContent(
                                                 .offset(x = -Spacing.sm),
                                     )
                                 },
+                                // The whole franchise (trilogy, film series) in release order, this
+                                // movie included, beside the consensus
+                                side =
+                                    state.franchise?.movies?.let { movies ->
+                                        @Composable {
+                                            FranchiseCarousel(
+                                                movies = movies,
+                                                onClick = { index, item ->
+                                                    position = FRANCHISE_ROW
+                                                    if (item.id != movie.id) onClickItem.invoke(index, item)
+                                                },
+                                                onLongClick = { index, item ->
+                                                    position = FRANCHISE_ROW
+                                                    onLongClickSimilar.invoke(index, item)
+                                                },
+                                                onFocusChanged = {
+                                                    if (it.hasFocus) {
+                                                        position = FRANCHISE_ROW
+                                                        scrollToConsensus()
+                                                    }
+                                                },
+                                                modifier = Modifier.focusRequester(focusRequesters[FRANCHISE_ROW]),
+                                            )
+                                        }
+                                    },
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -624,37 +649,6 @@ fun MovieDetailsContent(
                                         .onFocusChanged { consensusHasFocus = it.hasFocus }
                                         .focusRequester(focusRequesters[OVERVIEW_ROW]),
                             )
-                            // The whole franchise (trilogy, film series) in release order, this
-                            // movie included; where the seasons go on a series page
-                            state.franchise?.let { franchise ->
-                                ItemRow(
-                                    title = stringResource(R.string.same_franchise),
-                                    items = franchise.movies,
-                                    onClickItem = { index, item ->
-                                        position = FRANCHISE_ROW
-                                        if (item.id != movie.id) onClickItem.invoke(index, item)
-                                    },
-                                    onLongClickItem = { index, item ->
-                                        position = FRANCHISE_ROW
-                                        onLongClickSimilar.invoke(index, item)
-                                    },
-                                    cardContent = { index, item, mod, onClick, onLongClick ->
-                                        SeasonCard(
-                                            item = item,
-                                            onClick = onClick,
-                                            onLongClick = onLongClick,
-                                            modifier = mod,
-                                            showImageOverlay = true,
-                                            imageHeight = Cards.height2x3,
-                                            imageWidth = Dp.Unspecified,
-                                        )
-                                    },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequesters[FRANCHISE_ROW]),
-                                )
-                            }
                             cast.letNotEmpty { people ->
                                 PersonRow(
                                     people = people,

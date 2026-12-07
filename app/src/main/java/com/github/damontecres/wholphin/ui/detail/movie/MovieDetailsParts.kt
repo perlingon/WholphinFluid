@@ -6,18 +6,21 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -66,14 +70,17 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
+import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.theme.rowHeadline
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.LocalClock
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -433,8 +440,13 @@ fun MovieConsensusCard(
     tagline: String?,
     buttons: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    // Beside the text, such as the other movies of the franchise
+    side: (@Composable () -> Unit)? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
+    // How the room beside the poster is shared between the text and the side content
+    val textWeight = 1.4f
+    val sideWeight = 1f
     val posterWidth = 140.dp
     val posterHeight = 210.dp
     // Lines stay short enough to read comfortably
@@ -464,7 +476,10 @@ fun MovieConsensusCard(
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            modifier = Modifier.weight(1f, fill = false).widthIn(max = textMaxWidth),
+            modifier =
+                Modifier
+                    .weight(if (side != null) textWeight else 1f, fill = side != null)
+                    .widthIn(max = textMaxWidth),
         ) {
             tagline?.let {
                 OnBackdropHeader {
@@ -502,6 +517,58 @@ fun MovieConsensusCard(
                 }
             }
             buttons()
+        }
+        if (side != null) {
+            Box(modifier = Modifier.weight(sideWeight)) { side() }
+        }
+    }
+}
+
+/**
+ * The movies of a franchise in a sideways carousel beside the consensus, in release order: a
+ * heading and small posters that run to the edge
+ */
+@Composable
+fun FranchiseCarousel(
+    movies: List<BaseItem>,
+    onClick: (Int, BaseItem) -> Unit,
+    onLongClick: (Int, BaseItem) -> Unit,
+    onFocusChanged: (FocusState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val posterHeight = 146.dp
+    // Gap to the text beside it (on top of the row's own spacing)
+    val startGap = Spacing.md
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        modifier = modifier.padding(start = startGap),
+    ) {
+        Text(
+            text = stringResource(R.string.same_franchise),
+            style = MaterialTheme.typography.rowHeadline,
+            color = BackdropContrast.rowText(),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            // Room for the focused card to grow
+            contentPadding = PaddingValues(vertical = Spacing.sm, horizontal = Spacing.sm),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .offset(x = -Spacing.sm)
+                    .onFocusChanged(onFocusChanged),
+        ) {
+            itemsIndexed(movies) { index, item ->
+                SeasonCard(
+                    item = item,
+                    onClick = { onClick(index, item) },
+                    onLongClick = { onLongClick(index, item) },
+                    imageHeight = posterHeight,
+                    imageWidth = Dp.Unspecified,
+                    showImageOverlay = true,
+                )
+            }
         }
     }
 }
