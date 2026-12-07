@@ -322,6 +322,7 @@ private const val EXTRAS_ROW = CHAPTER_ROW + 1
 private const val SIMILAR_ROW = EXTRAS_ROW + 1
 private const val DISCOVER_ROW = SIMILAR_ROW + 1
 private const val DIRECTOR_ROW = DISCOVER_ROW + 1
+private const val FRANCHISE_ROW = DIRECTOR_ROW + 1
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -351,7 +352,7 @@ fun MovieDetailsContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var position by rememberInt(0)
-    val focusRequesters = remember { List(DIRECTOR_ROW + 1) { FocusRequester() } }
+    val focusRequesters = remember { List(FRANCHISE_ROW + 1) { FocusRequester() } }
     val dto = movie.data
     val resumePosition = dto.userData?.playbackPositionTicks?.ticks ?: Duration.ZERO
 
@@ -623,6 +624,37 @@ fun MovieDetailsContent(
                                         .onFocusChanged { consensusHasFocus = it.hasFocus }
                                         .focusRequester(focusRequesters[OVERVIEW_ROW]),
                             )
+                            // The whole franchise (trilogy, film series) in release order, this
+                            // movie included; where the seasons go on a series page
+                            state.franchise?.let { franchise ->
+                                ItemRow(
+                                    title = franchise.name ?: stringResource(R.string.same_franchise),
+                                    items = franchise.movies,
+                                    onClickItem = { index, item ->
+                                        position = FRANCHISE_ROW
+                                        if (item.id != movie.id) onClickItem.invoke(index, item)
+                                    },
+                                    onLongClickItem = { index, item ->
+                                        position = FRANCHISE_ROW
+                                        onLongClickSimilar.invoke(index, item)
+                                    },
+                                    cardContent = { index, item, mod, onClick, onLongClick ->
+                                        SeasonCard(
+                                            item = item,
+                                            onClick = onClick,
+                                            onLongClick = onLongClick,
+                                            modifier = mod,
+                                            showImageOverlay = true,
+                                            imageHeight = Cards.height2x3,
+                                            imageWidth = Dp.Unspecified,
+                                        )
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequesters[FRANCHISE_ROW]),
+                                )
+                            }
                             cast.letNotEmpty { people ->
                                 PersonRow(
                                     people = people,

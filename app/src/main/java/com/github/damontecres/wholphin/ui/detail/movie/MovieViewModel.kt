@@ -17,6 +17,7 @@ import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
+import com.github.damontecres.wholphin.services.FranchiseService
 import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -73,6 +74,7 @@ class MovieViewModel
         private val themeSongPlayer: ThemeSongPlayer,
         private val favoriteWatchManager: FavoriteWatchManager,
         private val peopleFavorites: PeopleFavorites,
+        private val franchiseService: FranchiseService,
         private val trailerService: TrailerService,
         private val extrasService: ExtrasService,
         private val userPreferencesService: UserPreferencesService,
@@ -173,6 +175,12 @@ class MovieViewModel
                     }
                 }
 
+                viewModelScope.launchIO {
+                    // The other movies in the same franchise (TMDb collection), in release order
+                    franchiseService.franchiseOf(movie)?.let { franchise ->
+                        _state.update { it.copy(franchise = franchise) }
+                    }
+                }
                 viewModelScope.launchIO {
                     // The director's other movies, when the library has at least three by them
                     val director =
@@ -339,6 +347,8 @@ data class MovieState(
     val chapters: List<Chapter> = emptyList(),
     val extras: List<ExtrasItem> = emptyList(),
     val similar: List<BaseItem> = emptyList(),
+    // The movies of the franchise this one belongs to, this one included
+    val franchise: FranchiseService.Franchise? = null,
     // The director's other movies in the library, when there are at least three in all
     val directorName: String? = null,
     val directorMovies: List<BaseItem> = emptyList(),
