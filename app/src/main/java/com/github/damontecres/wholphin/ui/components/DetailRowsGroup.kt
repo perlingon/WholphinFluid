@@ -71,6 +71,18 @@ fun Modifier.bleedToScreenEdges(): Modifier =
     }
 
 /**
+ * Runs on past the page's right padding to the screen's edge, for a row inside [pageSidePadding]
+ * that should scroll out of the screen
+ */
+fun Modifier.bleedToScreenEnd(): Modifier =
+    layout { measurable, constraints ->
+        val extra = PageEndPadding.roundToPx()
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+/**
  * Puts back the page's side padding inside a list made with [bleedToScreenEdges]
  */
 fun Modifier.pageSidePadding(): Modifier = padding(start = PageStartPadding, end = PageEndPadding)

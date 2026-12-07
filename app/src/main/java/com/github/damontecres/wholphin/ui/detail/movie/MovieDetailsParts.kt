@@ -73,6 +73,7 @@ import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
+import com.github.damontecres.wholphin.ui.components.bleedToScreenEnd
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.ifElse
@@ -556,6 +557,8 @@ fun FranchiseCarousel(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    // Runs to the screen's right edge, past the page's padding
+                    .bleedToScreenEnd()
                     .offset(x = -Spacing.sm)
                     .onFocusChanged(onFocusChanged),
         ) {
