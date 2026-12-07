@@ -321,6 +321,7 @@ private const val CHAPTER_ROW = TRAILER_ROW + 1
 private const val EXTRAS_ROW = CHAPTER_ROW + 1
 private const val SIMILAR_ROW = EXTRAS_ROW + 1
 private const val DISCOVER_ROW = SIMILAR_ROW + 1
+private const val DIRECTOR_ROW = DISCOVER_ROW + 1
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -350,7 +351,7 @@ fun MovieDetailsContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var position by rememberInt(0)
-    val focusRequesters = remember { List(DISCOVER_ROW + 1) { FocusRequester() } }
+    val focusRequesters = remember { List(DIRECTOR_ROW + 1) { FocusRequester() } }
     val dto = movie.data
     val resumePosition = dto.userData?.playbackPositionTicks?.ticks ?: Duration.ZERO
 
@@ -658,6 +659,36 @@ fun MovieDetailsContent(
                                         Modifier
                                             .fillMaxWidth()
                                             .focusRequester(focusRequesters[CREW_ROW]),
+                                )
+                            }
+                            // The director's other movies, right below the cast and crew
+                            state.directorMovies.letNotEmpty { movies ->
+                                ItemRow(
+                                    title = stringResource(R.string.more_from_director, state.directorName ?: ""),
+                                    items = movies,
+                                    onClickItem = { index, item ->
+                                        position = DIRECTOR_ROW
+                                        onClickItem.invoke(index, item)
+                                    },
+                                    onLongClickItem = { index, item ->
+                                        position = DIRECTOR_ROW
+                                        onLongClickSimilar.invoke(index, item)
+                                    },
+                                    cardContent = { index, item, mod, onClick, onLongClick ->
+                                        SeasonCard(
+                                            item = item,
+                                            onClick = onClick,
+                                            onLongClick = onLongClick,
+                                            modifier = mod,
+                                            showImageOverlay = true,
+                                            imageHeight = Cards.height2x3,
+                                            imageWidth = Dp.Unspecified,
+                                        )
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequesters[DIRECTOR_ROW]),
                                 )
                             }
                             // The sections after the cast and crew, with more space between them

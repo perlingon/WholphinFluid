@@ -1084,6 +1084,7 @@
     <string name="dolby_vision_invalid">Invalid Dolby Vision</string>
     <string name="cast_title">Cast</string>
     <string name="behind_the_camera">Behind the camera</string>
+    <string name="more_from_director">More from %1$s</string>
     <string name="insights_consensus">Consensus</string>
     <string name="insights_mood">Mood</string>
     <string name="insights_heads_up">Good to know</string>

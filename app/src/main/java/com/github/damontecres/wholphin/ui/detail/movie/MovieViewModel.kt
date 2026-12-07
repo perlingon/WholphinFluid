@@ -46,8 +46,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaStreamType
+import org.jellyfin.sdk.model.api.PersonKind
+import org.jellyfin.sdk.model.api.SortOrder
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -164,6 +170,31 @@ class MovieViewModel
                         it.copy(
                             discovered = results,
                         )
+                    }
+                }
+
+                viewModelScope.launchIO {
+                    // The director's other movies, when the library has at least three by them
+                    val director =
+                        movie.data.people?.firstOrNull { it.type == PersonKind.DIRECTOR }
+                            ?: return@launchIO
+                    val byDirector =
+                        api.itemsApi
+                            .getItems(
+                                GetItemsRequest(
+                                    userId = serverRepository.currentUser?.id,
+                                    personIds = listOf(director.id),
+                                    personTypes = listOf("Director"),
+                                    includeItemTypes = listOf(BaseItemKind.MOVIE),
+                                    recursive = true,
+                                    fields = ItemRowFields,
+                                    sortBy = listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.PRODUCTION_YEAR),
+                                    sortOrder = listOf(SortOrder.DESCENDING, SortOrder.DESCENDING),
+                                ),
+                            ).content.items
+                    if (byDirector.size >= MIN_DIRECTOR_MOVIES) {
+                        val others = byDirector.filter { it.id != movie.id }.map { BaseItem(it) }
+                        _state.update { it.copy(directorName = director.name, directorMovies = others) }
                     }
                 }
 
@@ -298,6 +329,9 @@ class MovieViewModel
         }
     }
 
+// How many movies by the director the library needs (this one included) for their row
+private const val MIN_DIRECTOR_MOVIES = 3
+
 data class MovieState(
     val loading: DataLoadingState<BaseItem> = DataLoadingState.Pending,
     val trailers: List<Trailer> = emptyList(),
@@ -305,6 +339,9 @@ data class MovieState(
     val chapters: List<Chapter> = emptyList(),
     val extras: List<ExtrasItem> = emptyList(),
     val similar: List<BaseItem> = emptyList(),
+    // The director's other movies in the library, when there are at least three in all
+    val directorName: String? = null,
+    val directorMovies: List<BaseItem> = emptyList(),
     val discovered: List<DiscoverItem> = emptyList(),
     val chosenStreams: ChosenStreams? = null,
     val canDelete: Boolean = false,
