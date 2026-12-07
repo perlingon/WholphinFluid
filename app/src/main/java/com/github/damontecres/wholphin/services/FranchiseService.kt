@@ -6,7 +6,7 @@ import com.github.damontecres.wholphin.ui.ItemRowFields
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -50,7 +50,7 @@ class FranchiseService
             val ids = index.movies[collectionId].orEmpty()
             if (ids.size < 2) return null
             val movies =
-                api.itemsApi
+                api.libraryApi
                     .getItems(
                         GetItemsRequest(
                             userId = serverRepository.currentUser?.id,
@@ -73,7 +73,7 @@ class FranchiseService
                     ?.let { return it }
                 // Only the provider ids are needed, so the list stays small
                 val movies =
-                    api.itemsApi
+                    api.libraryApi
                         .getItems(
                             GetItemsRequest(
                                 userId = userId,

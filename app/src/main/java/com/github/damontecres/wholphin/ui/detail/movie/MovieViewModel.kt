@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -187,7 +186,7 @@ class MovieViewModel
                         movie.data.people?.firstOrNull { it.type == PersonKind.DIRECTOR }
                             ?: return@launchIO
                     val byDirector =
-                        api.itemsApi
+                        api.libraryApi
                             .getItems(
                                 GetItemsRequest(
                                     userId = serverRepository.currentUser?.id,
