@@ -195,8 +195,9 @@ class MovieViewModel
                                     includeItemTypes = listOf(BaseItemKind.MOVIE),
                                     recursive = true,
                                     fields = ItemRowFields,
-                                    sortBy = listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.PRODUCTION_YEAR),
-                                    sortOrder = listOf(SortOrder.DESCENDING, SortOrder.DESCENDING),
+                                    // Oldest first
+                                    sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
+                                    sortOrder = listOf(SortOrder.ASCENDING, SortOrder.ASCENDING, SortOrder.ASCENDING),
                                 ),
                             ).content.items
                     if (byDirector.size >= MIN_DIRECTOR_MOVIES) {
