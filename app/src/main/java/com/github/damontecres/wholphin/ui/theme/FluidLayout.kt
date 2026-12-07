@@ -147,4 +147,15 @@ object FluidLayout {
         val target = imageStart + imageWidth * reachIntoImage - leftMargin()
         return target.coerceIn(widthMin, widthMax)
     }
+
+    /**
+     * Max width of the short plot, the same in the carousels and on the movie page: a share of the
+     * headline block, so the lines stay short enough to read comfortably
+     */
+    @Composable
+    fun plotWidth(): Dp {
+        // Tuning value: the share of the headline block's width
+        val plotWidthShare = 0.85f
+        return headlineWidth() * plotWidthShare
+    }
 }

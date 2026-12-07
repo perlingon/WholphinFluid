@@ -649,7 +649,7 @@ fun HomePageHeader(
                         .padding(0.dp)
                         .height(48.dp + if (!overviewTwoLines) 12.dp else 0.dp)
                         .fillMaxWidth()
-                        .widthIn(max = overviewMaxWidth)
+                        .widthIn(max = minOf(overviewMaxWidth, FluidLayout.plotWidth()))
                 if (overview.isNotNullOrBlank()) {
                     Text(
                         text = overview,

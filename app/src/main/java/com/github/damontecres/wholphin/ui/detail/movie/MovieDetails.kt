@@ -509,7 +509,7 @@ fun MovieDetailsContent(
                                             Modifier
                                                 .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
                                                 // As wide as the plot on the home screen's carousel
-                                                .widthIn(max = FluidLayout.headlineWidth()),
+                                                .widthIn(max = FluidLayout.plotWidth()),
                                         // A tall logo leaves room for two lines only, so the insights
                                         // stay at the bottom of the first screen
                                         maxLines = if (headerHeight > headerMaxHeight) 2 else 3,
