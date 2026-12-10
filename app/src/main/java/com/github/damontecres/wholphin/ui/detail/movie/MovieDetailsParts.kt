@@ -100,12 +100,13 @@ fun MoviePlayRow(
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    startPadding: Dp = HeaderUtils.startPadding,
 ) {
     OnBackdropHeader {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-            modifier = modifier.padding(start = HeaderUtils.startPadding),
+            modifier = modifier.padding(start = startPadding),
         ) {
             Button(
                 onClick = { playOnClick(resumePosition) },

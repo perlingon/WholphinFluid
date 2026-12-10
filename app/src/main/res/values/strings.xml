@@ -1098,4 +1098,16 @@
     <string name="insights_tag_mind_bender">A mind-bender</string>
     <string name="insights_tag_hidden_gem">A hidden gem</string>
     <string name="insights_tag_cancelled_too_soon">Cancelled too soon</string>
+    <string name="start_watching">Start watching</string>
+    <string name="series_overview_tab">Overview</string>
+    <string name="episode_n">Episode %1$d</string>
+    <string name="play_episode_n">Play episode %1$d</string>
+    <plurals name="episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="season_count">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
 </resources>

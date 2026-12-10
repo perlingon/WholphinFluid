@@ -38,6 +38,8 @@ data class MediaInsights(
     @SerialName("awardsLabel") val awardsLabel: String? = null,
     @SerialName("triviaLabel") val triviaLabel: String? = null,
     @SerialName("language") val language: String? = null,
+    /** For a series, TMDb's type, such as "Miniseries" or "Scripted" */
+    @SerialName("seriesType") val seriesType: String? = null,
 ) {
     /** True when there is something to show. */
     val hasTexts: Boolean

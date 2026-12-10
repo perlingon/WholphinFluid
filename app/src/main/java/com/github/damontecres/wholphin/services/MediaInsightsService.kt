@@ -128,6 +128,67 @@ class MediaInsightsService
             }
         }
 
+        /**
+         * TMDb's type for a series, such as "Miniseries" or "Scripted", or null when unknown. The
+         * plugin knows it also for series without insights, so it has its own request when the
+         * insights don't carry it. Kept on disk like the insights
+         */
+        suspend fun seriesType(itemId: UUID): String? {
+            cache.get(itemId)?.seriesType?.let { return it }
+            seriesTypes[itemId]?.let { return it.ifEmpty { null } }
+            return withContext(WholphinDispatchers.IO) {
+                val file = File(diskDir, "${itemId}_type.txt")
+                val stored =
+                    try {
+                        file.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() <= DISK_MAX_AGE_MS }?.readText()
+                    } catch (ex: Exception) {
+                        null
+                    }
+                val type =
+                    stored ?: fetchSeriesType(itemId)?.also { found ->
+                        try {
+                            diskDir.mkdirs()
+                            file.writeText(found)
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "Media Insights: could not store the type of %s", itemId)
+                        }
+                    }
+                type?.also { seriesTypes[itemId] = it }?.ifEmpty { null }
+            }
+        }
+
+        private val seriesTypes = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+
+        /** The type, "" when the plugin doesn't know it, or null when the request failed */
+        private fun fetchSeriesType(itemId: UUID): String? {
+            val base = api.baseUrl ?: return null
+            val url =
+                base.trimEnd('/') + "/MediaInsights/Items/" + itemId.toString().replace("-", "") + "/SeriesType"
+            return try {
+                okHttpClient.newCall(Request(url.toHttpUrl())).execute().use { res ->
+                    when {
+                        res.code == 200 -> {
+                            json.decodeFromString<SeriesTypeAnswer>(res.body.string()).seriesType.orEmpty()
+                        }
+
+                        // Unknown, not a series, or no plugin (or an older one) on the server
+                        res.code == 204 || res.code == 404 -> {
+                            ""
+                        }
+
+                        else -> {
+                            null
+                        }
+                    }
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Media Insights: series type request failed for %s", itemId)
+                null
+            }
+        }
+
         private fun diskFile(
             itemId: UUID,
             language: String,
@@ -189,3 +250,8 @@ class MediaInsightsService
             const val DISK_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
         }
     }
+
+@kotlinx.serialization.Serializable
+private data class SeriesTypeAnswer(
+    @kotlinx.serialization.SerialName("seriesType") val seriesType: String? = null,
+)
