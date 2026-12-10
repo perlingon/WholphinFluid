@@ -229,6 +229,8 @@ fun SeriesDetails(
                 insights = state.insights,
                 nextUp = state.nextUp,
                 renewal = state.renewal,
+                peopleInEpisode = state.peopleInEpisode,
+                onEpisodeChosen = viewModel::lookupPeopleInEpisode,
                 initialSeasonEpisode = initialSeasonEpisode,
                 miniseries = state.isMiniseries,
                 played = played,
@@ -375,6 +377,9 @@ fun SeriesDetailsContent(
     insights: MediaInsights?,
     nextUp: BaseItem?,
     renewal: SeriesRenewal?,
+    // The chosen episode's own cast and crew, once loaded
+    peopleInEpisode: PeopleInItem,
+    onEpisodeChosen: suspend (BaseItem) -> Unit,
     initialSeasonEpisode: SeasonEpisodeIds?,
     miniseries: Boolean,
     played: Boolean,
@@ -450,7 +455,6 @@ fun SeriesDetailsContent(
         remember(insightCards, fullPlot, plotHeading, tagline) {
             listOfNotNull(fullPlot?.let { InsightCard(plotHeading, it, it, lead = tagline) }) + insightCards
         }
-    val (cast, crew) = remember(people) { people.splitCastAndCrew() }
 
     // Some of the series is watched, so the play buttons read "Continue"
     val started =
@@ -512,6 +516,23 @@ fun SeriesDetailsContent(
     var focusedEpisode by remember(episodeList?.seasonId) { mutableIntStateOf(episodeList?.initialEpisodeIndex ?: 0) }
     // In a miniseries: an episode was chosen in the row, so its plot shows below
     var miniEpisodeChosen by remember { mutableStateOf(false) }
+    // The chosen episode's cast and crew while an episode is chosen, else the series'
+    val chosenEpisode =
+        (episodes as? EpisodeList.Success)
+            ?.episodes
+            ?.getOrNull(focusedEpisode)
+            ?.takeIf { if (miniseries) miniEpisodeChosen else selectedTab > 0 }
+    val episodePeople =
+        peopleInEpisode
+            .takeIf { chosenEpisode != null && it.itemId == chosenEpisode.id && it.people.isNotEmpty() }
+            ?.people
+    val shownPeople = episodePeople ?: people
+    val (cast, crew) = remember(shownPeople) { shownPeople.splitCastAndCrew() }
+    LaunchedEffect(chosenEpisode?.id) {
+        // Only once focus has stayed on the episode a moment
+        delay(300)
+        chosenEpisode?.let { onEpisodeChosen(it) }
+    }
     // A season was chosen on the root view: focus moves to its episodes once they are there
     LaunchedEffect(episodeList?.seasonId, focusEpisodesWhenLoaded) {
         val wanted = if (miniseries) episodeList?.seasonId else seasons.getOrNull(selectedTab - 1)?.id
@@ -937,7 +958,7 @@ fun SeriesDetailsContent(
                             cast.letNotEmpty { list ->
                                 PersonRow(
                                     people = list,
-                                    title = R.string.cast_title,
+                                    title = if (episodePeople != null) R.string.cast_in_episode_title else R.string.cast_title,
                                     showAppearances = true,
                                     onClick = {
                                         position = PEOPLE_ROW
@@ -956,7 +977,14 @@ fun SeriesDetailsContent(
                             crew.letNotEmpty { list ->
                                 PersonRow(
                                     people = list,
-                                    title = R.string.behind_the_camera,
+                                    title =
+                                        if (episodePeople !=
+                                            null
+                                        ) {
+                                            R.string.behind_the_camera_in_episode
+                                        } else {
+                                            R.string.behind_the_camera
+                                        },
                                     showAppearances = true,
                                     onClick = {
                                         position = CREW_ROW

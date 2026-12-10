@@ -756,12 +756,11 @@ class SeriesViewModel
                     peopleInEpisodeCache
                         .get(item.id) {
                             viewModelScope.async(WholphinDispatchers.IO) {
+                                // With favourites and how many titles each is in, as the series' cast
                                 val list =
-                                    api.libraryApi
-                                        .getItem(item.id)
-                                        .content.people
-                                        ?.map { Person.fromDto(context, it, api) }
-                                        .orEmpty()
+                                    peopleFavorites.getPeopleFor(
+                                        BaseItem(api.libraryApi.getItem(item.id).content),
+                                    )
 
                                 PeopleInItem(item.id, list)
                             }
