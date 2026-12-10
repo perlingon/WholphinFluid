@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -185,6 +186,8 @@ fun SeasonTabs(
     onSelect: (Int) -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    // Right from the last tab moves focus here (the episodes below) instead of stopping
+    afterLast: FocusRequester? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val bandHeight = 61.dp
@@ -237,7 +240,12 @@ fun SeasonTabs(
                             contentColor = if (active) underlineColor else otherTabColor,
                             focusedContentColor = Color.White,
                         ),
-                    modifier = Modifier.onFocusChanged { if (it.isFocused && !active) onSelect(index) },
+                    modifier =
+                        Modifier
+                            .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
+                            .focusProperties {
+                                if (index == labels.lastIndex && afterLast != null) right = afterLast
+                            },
                 ) {
                     Column(
                         modifier =

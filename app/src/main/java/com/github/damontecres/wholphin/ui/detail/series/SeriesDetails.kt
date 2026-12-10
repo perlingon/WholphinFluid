@@ -801,6 +801,8 @@ fun SeriesDetailsContent(
                                             scrollToTopBlock()
                                         }
                                     },
+                                    // The last season's episodes are right below
+                                    afterLast = focusRequesters[SEASONS_ROW].takeIf { selectedTab > 0 },
                                     modifier = Modifier.focusRequester(focusRequesters[TABS_ROW]),
                                 )
                                 if (selectedTab == 0) {
