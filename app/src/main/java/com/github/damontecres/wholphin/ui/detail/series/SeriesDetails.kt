@@ -128,10 +128,12 @@ fun SeriesDetails(
     preferences: UserPreferences,
     destination: Destination.MediaItem,
     modifier: Modifier = Modifier,
+    // Opened for an episode or season: the page starts scrolled to it
+    initialSeasonEpisode: SeasonEpisodeIds? = null,
     viewModel: SeriesViewModel =
         hiltViewModel<SeriesViewModel, SeriesViewModel.Factory>(
             creationCallback = {
-                it.create(destination.itemId, null, SeriesPageType.DETAILS)
+                it.create(destination.itemId, initialSeasonEpisode, SeriesPageType.DETAILS)
             },
         ),
     playlistViewModel: AddPlaylistViewModel = hiltViewModel(),
@@ -226,6 +228,7 @@ fun SeriesDetails(
                 insights = state.insights,
                 nextUp = state.nextUp,
                 renewal = state.renewal,
+                initialSeasonEpisode = initialSeasonEpisode,
                 miniseries = state.isMiniseries,
                 played = played,
                 favorite = series.data.userData?.isFavorite ?: false,
@@ -369,6 +372,7 @@ fun SeriesDetailsContent(
     insights: MediaInsights?,
     nextUp: BaseItem?,
     renewal: SeriesRenewal?,
+    initialSeasonEpisode: SeasonEpisodeIds?,
     miniseries: Boolean,
     played: Boolean,
     favorite: Boolean,
@@ -456,6 +460,26 @@ fun SeriesDetailsContent(
     // posters beside it. Choosing a season switches to the tabs, and Back returns
     var seasonMode by rememberSaveable { mutableStateOf(false) }
     var focusEpisodesWhenLoaded by remember { mutableStateOf(false) }
+    // Opened for an episode or season: straight to its season's tab (or a miniseries' episodes),
+    // with the episode in focus
+    var openedForEpisode by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(initialSeasonEpisode, miniseries) {
+        val target = initialSeasonEpisode ?: return@LaunchedEffect
+        if (openedForEpisode) return@LaunchedEffect
+        openedForEpisode = true
+        if (!miniseries) {
+            val index =
+                seasons
+                    .indexOfFirst { it?.id == target.seasonId }
+                    .takeIf { it >= 0 }
+                    ?: seasons.indexOfFirst { it?.indexNumber != null && it.indexNumber == target.seasonNumber }
+            if (index >= 0) {
+                selectedTab = index + 1
+                seasonMode = true
+            }
+        }
+        focusEpisodesWhenLoaded = true
+    }
     BackHandler(enabled = seasonMode && !miniseries) {
         seasonMode = false
         selectedTab = 0
@@ -476,7 +500,7 @@ fun SeriesDetailsContent(
     var focusedEpisode by remember(episodeList?.seasonId) { mutableIntStateOf(episodeList?.initialEpisodeIndex ?: 0) }
     // A season was chosen on the root view: focus moves to its episodes once they are there
     LaunchedEffect(episodeList?.seasonId, focusEpisodesWhenLoaded) {
-        val wanted = seasons.getOrNull(selectedTab - 1)?.id
+        val wanted = if (miniseries) episodeList?.seasonId else seasons.getOrNull(selectedTab - 1)?.id
         if (focusEpisodesWhenLoaded && episodeList != null && episodeList.seasonId == wanted) {
             focusEpisodesWhenLoaded = false
             delay(50)

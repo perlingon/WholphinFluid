@@ -3,8 +3,11 @@ package com.github.damontecres.wholphin.ui.detail.series
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -19,19 +22,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -59,6 +69,11 @@ import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+
+// Episode card sizes: the usual card, and the larger focused or current one
+private val EpisodeCardWidth = 198.dp
+private val EpisodeCardLargeWidth = 320.dp
+private val EpisodeCardLargeImageHeight = 171.dp
 
 // The gold of the focused episode's frame
 private val EpisodeFocusColor = Color(0xFFC9A24A)
@@ -339,11 +354,10 @@ fun SeriesEpisodeCard(
     current: Boolean = false,
     onFocusChanged: (FocusState) -> Unit = {},
 ) {
-    // Tuning values, kept local so Live Edit picks them up
-    val width = 198.dp
+    val width = EpisodeCardWidth
     val imageHeight = 111.dp
-    val largeWidth = 320.dp
-    val largeImageHeight = 171.dp
+    val largeWidth = EpisodeCardLargeWidth
+    val largeImageHeight = EpisodeCardLargeImageHeight
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val large = growOnFocus && (focused || current)
@@ -414,6 +428,7 @@ fun SeriesEpisodeCard(
  * A row of episodes that runs to the right edge of the screen, the cards lined up at the bottom
  * so a larger focused one grows upwards. [leading] comes first, such as the series' info card
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SeriesEpisodeRow(
     episodes: List<BaseItem?>,
@@ -425,27 +440,58 @@ fun SeriesEpisodeRow(
     currentIndex: Int = -1,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
-        verticalAlignment = Alignment.Bottom,
-        contentPadding = PaddingValues(start = HeaderUtils.startPadding, end = Spacing.xl, top = Spacing.sm, bottom = Spacing.sm),
-        modifier =
-            modifier
-                .bleedToScreenEnd()
-                .focusRestorer(),
-    ) {
-        if (leading != null) {
-            item { leading() }
+    // Tuning value, kept local so Live Edit picks it up: as tall as the large card with its
+    // texts, so the row keeps its height while cards grow
+    val growingRowHeight = 248.dp
+    val density = LocalDensity.current
+    val startPadding = HeaderUtils.startPadding
+    // Room after the last episode, so it too can move to the left and the row visibly ends
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val endPadding = (screenWidth - startPadding - EpisodeCardLargeWidth).coerceAtLeast(Spacing.xl)
+    val offset = if (leading != null) 1 else 0
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex + offset).coerceAtLeast(0))
+    val currentRequester = remember { FocusRequester() }
+    // The focused episode sits as far left as it can, level with the title
+    val leftAligned =
+        remember(startPadding, density) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float = offset - with(density) { startPadding.toPx() }
+            }
         }
-        itemsIndexed(episodes) { index, episode ->
-            SeriesEpisodeCard(
-                episode = episode,
-                growOnFocus = growOnFocus,
-                current = index == currentIndex,
-                onClick = { episode?.let { onClick(index, it) } },
-                onLongClick = { episode?.let { onLongClick(index, it) } },
-                onFocusChanged = { if (it.isFocused) onFocusEpisode(index) },
-            )
+    CompositionLocalProvider(LocalBringIntoViewSpec provides leftAligned) {
+        LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+            verticalAlignment = Alignment.Bottom,
+            contentPadding =
+                PaddingValues(start = startPadding, end = endPadding, top = Spacing.sm, bottom = Spacing.sm),
+            modifier =
+                modifier
+                    .bleedToScreenEnd()
+                    .then(if (growOnFocus) Modifier.height(growingRowHeight) else Modifier)
+                    // Focus coming in goes to the current episode
+                    .focusRestorer(currentRequester),
+        ) {
+            if (leading != null) {
+                item { leading() }
+            }
+            itemsIndexed(episodes) { index, episode ->
+                SeriesEpisodeCard(
+                    episode = episode,
+                    growOnFocus = growOnFocus,
+                    current = index == currentIndex,
+                    onClick = { episode?.let { onClick(index, it) } },
+                    onLongClick = { episode?.let { onLongClick(index, it) } },
+                    onFocusChanged = {
+                        if (it.isFocused) onFocusEpisode(index)
+                    },
+                    modifier = if (index == currentIndex.coerceAtLeast(0)) Modifier.focusRequester(currentRequester) else Modifier,
+                )
+            }
         }
     }
 }

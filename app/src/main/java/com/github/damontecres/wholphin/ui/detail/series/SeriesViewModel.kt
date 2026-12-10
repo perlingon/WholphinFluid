@@ -189,7 +189,11 @@ class SeriesViewModel
                                 .await()
                                 .takeIf { it.size == 1 }
                                 ?.firstOrNull()
-                                ?.let { loadEpisodesInternal(it.id, it.indexNumber, null, null) }
+                                ?.let { season ->
+                                    // The episode the page was opened for, when it's in this season
+                                    val opened = seasonEpisodeIds?.takeIf { it.seasonId == season.id }
+                                    loadEpisodesInternal(season.id, season.indexNumber, opened?.episodeId, opened?.episodeNumber)
+                                }
                                 ?: EpisodeList.Loading
                         }
                     }
@@ -483,7 +487,9 @@ class SeriesViewModel
             viewModelScope.launchIO(ExceptionHandler(true)) {
                 val episodes =
                     try {
-                        loadEpisodesInternal(seasonId, seasonNum, null, null)
+                        // The episode the page was opened for, when it's in this season
+                        val opened = seasonEpisodeIds?.takeIf { it.seasonId == seasonId }
+                        loadEpisodesInternal(seasonId, seasonNum, opened?.episodeId, opened?.episodeNumber)
                     } catch (e: Exception) {
                         Timber.e(e, "Error loading episodes for $seriesId for season $seasonId")
                         EpisodeList.Error(e)
