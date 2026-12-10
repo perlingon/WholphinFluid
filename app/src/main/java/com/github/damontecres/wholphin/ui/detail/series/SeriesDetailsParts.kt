@@ -545,6 +545,8 @@ fun SeriesTextBlock(
     text: String?,
     buttons: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    // Under the text, above the buttons, such as the renewal line
+    below: (@Composable () -> Unit)? = null,
 ) {
     // Lines stay short enough to read comfortably
     val textMaxWidth = 584.dp
@@ -574,6 +576,7 @@ fun SeriesTextBlock(
                 }
             }
         }
+        below?.invoke()
         buttons()
     }
 }

@@ -807,6 +807,16 @@ fun SeriesDetailsContent(
                                                 buttons = {
                                                     ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
                                                 },
+                                                // What is known about the next season, also under the consensus
+                                                below =
+                                                    renewal?.let {
+                                                        {
+                                                            SeriesRenewalLine(
+                                                                renewal = it,
+                                                                modifier = Modifier.padding(top = Spacing.sm),
+                                                            )
+                                                        }
+                                                    },
                                                 modifier = Modifier.focusRequester(focusRequesters[OVERVIEW_ROW]),
                                             )
                                             FranchiseCarousel(
