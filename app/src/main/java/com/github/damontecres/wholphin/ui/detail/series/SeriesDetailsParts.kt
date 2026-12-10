@@ -33,12 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -193,7 +198,24 @@ fun SeasonTabs(
         LazyRow(
             verticalAlignment = Alignment.Bottom,
             contentPadding = PaddingValues(start = (HeaderUtils.startPadding - Spacing.lg).coerceAtLeast(0.dp)),
-            modifier = Modifier.fillMaxWidth().focusRestorer(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    // The tabs fade out towards both ends of the row, as the gradient in the design
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush =
+                                Brush.horizontalGradient(
+                                    0.01f to Color.Transparent,
+                                    0.06f to Color.Black,
+                                    0.76f to Color.Black,
+                                    0.95f to Color.Transparent,
+                                ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }.focusRestorer(),
         ) {
             itemsIndexed(labels) { index, label ->
                 val active = index == selected
