@@ -695,11 +695,17 @@ fun SeriesDetailsContent(
                             ) {
                                 SeriesDetailsHeader(
                                     series = series,
-                                    // On a season's tab, that season's own description when it has one
+                                    // With an episode to continue with: its season's own description,
+                                    // when the season has one
                                     overview =
-                                        seasons
-                                            .getOrNull(selectedTab - 1)
-                                            ?.data
+                                        nextUp
+                                            ?.takeIf { started }
+                                            ?.let { episode ->
+                                                allSeasons.firstOrNull {
+                                                    it?.id == episode.data.seasonId ||
+                                                        (it?.indexNumber != null && it.indexNumber == episode.data.parentIndexNumber)
+                                                }
+                                            }?.data
                                             ?.overview
                                             ?.takeIf { it.isNotBlank() }
                                             ?: insights?.plotShort
