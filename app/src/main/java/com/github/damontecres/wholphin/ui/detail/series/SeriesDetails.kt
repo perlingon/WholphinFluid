@@ -864,9 +864,10 @@ fun SeriesDetailsContent(
                                         modifier = Modifier.focusRequester(focusRequesters[TABS_ROW]),
                                     )
                                     if (selectedTab == 0) {
-                                        // The root page: the consensus and the buttons, with the seasons' posters beside them
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+                                        // The root page: the consensus and the buttons, with the seasons' posters under them
+                                        Column(
+                                            // A small gap between the buttons and the seasons
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
@@ -894,6 +895,7 @@ fun SeriesDetailsContent(
                                                 movies = seasons,
                                                 title = stringResource(R.string.tv_seasons) + " (${seasons.size})",
                                                 posterHeight = 146.dp,
+                                                startGap = 0.dp,
                                                 onClick = { index, _ ->
                                                     // Over to this season's tab, its episodes in focus
                                                     selectedTab = index + 1
@@ -909,10 +911,7 @@ fun SeriesDetailsContent(
                                                         scrollToTopBlock()
                                                     }
                                                 },
-                                                modifier =
-                                                    Modifier
-                                                        .weight(1f)
-                                                        .focusRequester(focusRequesters[SEASONS_ROW]),
+                                                modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
                                             )
                                         }
                                     } else {

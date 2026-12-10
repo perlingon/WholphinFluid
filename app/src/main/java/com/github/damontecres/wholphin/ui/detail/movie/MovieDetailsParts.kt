@@ -554,10 +554,9 @@ fun FranchiseCarousel(
     // Also used for a series' seasons
     title: String = stringResource(R.string.same_franchise),
     posterHeight: Dp = 126.dp,
+    // Gap to the text beside it (on top of the row's own spacing); none when placed under it
+    startGap: Dp = Spacing.md,
 ) {
-    // Tuning values, kept local so Live Edit picks them up
-    // Gap to the text beside it (on top of the row's own spacing)
-    val startGap = Spacing.md
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier.padding(start = startGap),
