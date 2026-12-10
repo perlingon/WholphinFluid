@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
 import android.content.res.Resources
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -349,6 +350,7 @@ fun SeriesDetails(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SeriesDetailsContent(
     preferences: UserPreferences,
