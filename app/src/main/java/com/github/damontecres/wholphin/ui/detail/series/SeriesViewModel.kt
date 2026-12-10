@@ -338,8 +338,18 @@ class SeriesViewModel
             }
         }
 
+        /** Back to the series' own backdrop, such as on the series page's overview tab */
+        fun showSeriesBackdrop() {
+            if (currentSeasonNumber == null) return
+            currentSeasonNumber = null
+            state.value.series.successValue?.let { series ->
+                viewModelScope.launchDefault { submitBackdrop(series) }
+            }
+        }
+
         private suspend fun submitBackdrop(series: BaseItem) {
-            if (seriesPageType == SeriesPageType.OVERVIEW) {
+            // The season page, or a season's tab on the series page: the season's backdrop
+            if (seriesPageType == SeriesPageType.OVERVIEW || currentSeasonNumber != null) {
                 // The season's own backdrop if it has one, otherwise one of the series'
                 val season =
                     state.value.seasons

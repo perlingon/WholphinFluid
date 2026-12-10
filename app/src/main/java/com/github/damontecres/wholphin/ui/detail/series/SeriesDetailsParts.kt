@@ -38,7 +38,6 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -189,15 +188,7 @@ fun SeasonTabs(
             modifier
                 .fillMaxWidth()
                 .height(bandHeight)
-                // A black band behind the tabs that fades out at both ends
-                .background(
-                    Brush.horizontalGradient(
-                        0.01f to Color.Transparent,
-                        0.06f to Color.Black,
-                        0.76f to Color.Black,
-                        0.95f to Color.Transparent,
-                    ),
-                ).onFocusChanged(onFocusChanged),
+                .onFocusChanged(onFocusChanged),
     ) {
         LazyRow(
             verticalAlignment = Alignment.Bottom,
