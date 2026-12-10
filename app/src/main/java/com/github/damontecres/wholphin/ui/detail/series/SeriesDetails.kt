@@ -750,6 +750,13 @@ fun SeriesDetailsContent(
                                     )
                                 } else if (!seasonMode) {
                                     // The root view: the consensus and the buttons, with the seasons' posters beside them
+                                    // What is known about the next season, above it all as on the season view
+                                    renewal?.let {
+                                        SeriesRenewalLine(
+                                            renewal = it,
+                                            modifier = Modifier.padding(start = HeaderUtils.startPadding, top = Spacing.lg),
+                                        )
+                                    }
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
                                         modifier =
