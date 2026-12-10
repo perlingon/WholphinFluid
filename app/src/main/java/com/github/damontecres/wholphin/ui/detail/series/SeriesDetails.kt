@@ -496,10 +496,11 @@ fun SeriesDetailsContent(
         // Waits a moment, so moving quickly across the tabs doesn't load every season
         delay(200)
         val season = seasons.getOrNull(selectedTab - 1)
-        // The overview tab shows the series' backdrop again
+        // The overview tab, once focus is down at the tabs, shows the series' backdrop. At the top
+        // of the page the season to continue in sets it instead
         if (season != null) {
             onSelectSeason(season)
-        } else if (!miniseries) {
+        } else if (!miniseries && topBlockHasFocus) {
             onShowOverview()
         }
     }
