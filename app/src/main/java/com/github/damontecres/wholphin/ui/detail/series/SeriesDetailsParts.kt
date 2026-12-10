@@ -33,12 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -238,12 +241,24 @@ fun SeasonTabs(
                 ) {
                     Column(
                         modifier =
-                            Modifier.padding(
-                                start = Spacing.lg,
-                                end = Spacing.lg,
-                                top = if (active) Spacing.md else Spacing.sm,
-                                bottom = Spacing.sm,
-                            ),
+                            Modifier
+                                // The active tab has a white line along its bottom edge, the
+                                // whole width of the tab
+                                .drawBehind {
+                                    if (active) {
+                                        val line = 2.dp.toPx()
+                                        drawRect(
+                                            color = underlineColor,
+                                            topLeft = Offset(0f, size.height - line),
+                                            size = Size(size.width, line),
+                                        )
+                                    }
+                                }.padding(
+                                    start = Spacing.lg,
+                                    end = Spacing.lg,
+                                    top = if (active) Spacing.md else Spacing.sm,
+                                    bottom = Spacing.sm,
+                                ),
                     ) {
                         Text(
                             text = label,
@@ -251,15 +266,6 @@ fun SeasonTabs(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                         )
-                        if (active) {
-                            Box(
-                                Modifier
-                                    .padding(top = Spacing.xs)
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(underlineColor),
-                            )
-                        }
                     }
                 }
             }
