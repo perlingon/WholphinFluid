@@ -273,7 +273,11 @@ class SeriesViewModel
                         val insights = mediaInsightsService.get(seriesId)
                         _state.update { it.copy(insights = insights) }
                     }
-                    viewModelScope.launchIO { loadNextUp() }
+                    viewModelScope.launchIO {
+                        loadNextUp()
+                        // Opened for the series itself: the season to continue in sets the backdrop
+                        if (seasonEpisodeIds == null) showDefaultBackdrop()
+                    }
                     viewModelScope.launchIO {
                         // The plugin's answer, else TMDB's own (when the app has a TMDB key)
                         val type = mediaInsightsService.seriesType(seriesId) ?: tmdbService.seriesType(series)
@@ -338,10 +342,19 @@ class SeriesViewModel
             }
         }
 
-        /** Back to the series' own backdrop, such as on the series page's overview tab */
-        fun showSeriesBackdrop() {
-            if (currentSeasonNumber == null) return
-            currentSeasonNumber = null
+        // The season of the episode to continue with (next up or in progress), or null when the
+        // series isn't started
+        @Volatile
+        private var continueSeasonNumber: Int? = null
+
+        /**
+         * The series page's own backdrop: the season to continue in when there is one, else the
+         * series'. Used at the top of the page and on the overview tab
+         */
+        fun showDefaultBackdrop() {
+            val target = continueSeasonNumber
+            if (currentSeasonNumber == target) return
+            currentSeasonNumber = target
             state.value.series.successValue?.let { series ->
                 viewModelScope.launchDefault { submitBackdrop(series) }
             }
@@ -628,7 +641,7 @@ class SeriesViewModel
                     ItemFields.MEDIA_SOURCES,
                 )
             try {
-                val nextUp =
+                val continueWith =
                     api.showApi
                         .getNextUp(
                             GetNextUpRequest(
@@ -642,6 +655,10 @@ class SeriesViewModel
                             ),
                         ).content.items
                         .firstOrNull()
+                // Next up or in progress: the series is being watched
+                continueSeasonNumber = continueWith?.parentIndexNumber
+                val nextUp =
+                    continueWith
                         ?: api.showApi
                             .getEpisodes(
                                 GetEpisodesRequest(

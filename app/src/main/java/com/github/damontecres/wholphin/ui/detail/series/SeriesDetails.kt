@@ -280,7 +280,7 @@ fun SeriesDetails(
                     viewModel.setWatched(episode.id, !(episode.data.userData?.played ?: false), index)
                 },
                 onSelectSeason = { viewModel.loadEpisodes(it.id, it.indexNumber) },
-                onShowOverview = viewModel::showSeriesBackdrop,
+                onShowOverview = viewModel::showDefaultBackdrop,
                 watchOnClick = { showWatchConfirmation = true },
                 favoriteOnClick = {
                     val favorite = series.data.userData?.isFavorite ?: false
@@ -636,7 +636,11 @@ fun SeriesDetailsContent(
                                 Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = screenHeight)
-                                    .onFocusChanged { firstScreenHasFocus = it.hasFocus },
+                                    .onFocusChanged {
+                                        // Back up from the seasons and episodes: the page's own backdrop again
+                                        if (it.hasFocus && !firstScreenHasFocus) onShowOverview()
+                                        firstScreenHasFocus = it.hasFocus
+                                    },
                         ) {
                             Column(
                                 modifier =
