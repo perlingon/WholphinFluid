@@ -2,15 +2,19 @@ package com.github.damontecres.wholphin.services
 
 import android.content.Context
 import android.util.LruCache
+import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.SeriesRenewal
+import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.MediaInsightsPreferences
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -39,7 +43,35 @@ class MediaInsightsService
         @param:ApplicationContext private val context: Context,
         @param:AuthOkHttpClient private val okHttpClient: OkHttpClient,
         private val api: ApiClient,
+        private val preferences: DataStore<AppPreferences>,
     ) {
+        // The user's Media Insights settings as last read, for the calls that can't wait for them
+        @Volatile
+        private var latestSettings: MediaInsightsPreferences = MediaInsightsPreferences.getDefaultInstance()
+
+        private suspend fun settings(): MediaInsightsPreferences =
+            preferences.data
+                .first()
+                .mediaInsightsPreferences
+                .also { latestSettings = it }
+
+        /** Whether the carousels may show the short plot from Media Insights */
+        val carouselPlotsEnabled: Boolean
+            get() = latestSettings.let { !it.disabled && !it.hideCarouselPlots }
+
+        /** Leaves out what the user chose not to see */
+        private fun MediaInsights.forDisplay(settings: MediaInsightsPreferences): MediaInsights =
+            copy(
+                consensus = consensus.takeUnless { settings.hideConsensus },
+                consensusShort = consensusShort.takeUnless { settings.hideConsensus },
+                consensusLabel = consensusLabel.takeUnless { settings.hideConsensus },
+                mood = mood.takeUnless { settings.hideMood },
+                headsUp = headsUp.takeUnless { settings.hideHeadsup },
+                awards = awards.takeUnless { settings.hideAwards },
+                trivia = if (settings.hideTrivia) emptyList() else trivia,
+                renewal = renewal.takeUnless { settings.hideRenewal },
+            )
+
         private val json get() = HomeSettingsService.jsonParser
 
         // Item id -> insights; a title without any (or a server without the
@@ -53,11 +85,23 @@ class MediaInsightsService
         private val prefetchScope = CoroutineScope(SupervisorJob() + WholphinDispatchers.IO)
         private val prefetchPermits = Semaphore(3)
 
+        init {
+            prefetchScope.launch {
+                preferences.data.collect { latestSettings = it.mediaInsightsPreferences }
+            }
+        }
+
         /**
          * Insights for a film or series (an episode or season gives its series'),
          * or null when there are none.
          */
         suspend fun get(itemId: UUID): MediaInsights? {
+            val settings = settings()
+            if (settings.disabled) return null
+            return getStored(itemId)?.forDisplay(settings)
+        }
+
+        private suspend fun getStored(itemId: UUID): MediaInsights? {
             cache.get(itemId)?.let { return it.takeIf { it !== NONE && it.hasTexts } }
             val language = Locale.getDefault().language
             return withContext(WholphinDispatchers.IO) {
@@ -74,6 +118,7 @@ class MediaInsightsService
          * are ready when one gets focus (the short plot in the carousels)
          */
         fun prefetch(items: List<BaseItem?>) {
+            if (latestSettings.disabled) return
             val ids =
                 items
                     .filter { it?.type == BaseItemKind.MOVIE || it?.type == BaseItemKind.SERIES }
@@ -83,7 +128,7 @@ class MediaInsightsService
             ids.forEach { id ->
                 prefetchScope.launch {
                     prefetchPermits.withPermit {
-                        if (cache.get(id) == null) get(id)
+                        if (cache.get(id) == null) getStored(id)
                     }
                 }
             }
@@ -135,6 +180,7 @@ class MediaInsightsService
          * insights don't carry it. Kept on disk like the insights
          */
         suspend fun seriesType(itemId: UUID): String? {
+            if (settings().disabled) return null
             cache.get(itemId)?.seriesType?.let { return it }
             seriesTypes[itemId]?.let { return it.ifEmpty { null } }
             return withContext(WholphinDispatchers.IO) {
@@ -165,6 +211,7 @@ class MediaInsightsService
          * the insights when they carry it, otherwise asked for on its own
          */
         suspend fun renewal(itemId: UUID): SeriesRenewal? {
+            settings().let { if (it.disabled || it.hideRenewal) return null }
             cache.get(itemId)?.takeIf { it !== NONE }?.let { return it.renewal?.takeIf { r -> r.line != null } }
             val base = api.baseUrl ?: return null
             val language = Locale.getDefault().language
@@ -259,7 +306,39 @@ class MediaInsightsService
         fun isCached(itemId: UUID): Boolean = cache.get(itemId) != null
 
         /** What [get] would return from memory, or null when it isn't there (see [isCached]) */
-        fun peek(itemId: UUID): MediaInsights? = cache.get(itemId)?.takeIf { it !== NONE && it.hasTexts }
+        fun peek(itemId: UUID): MediaInsights? =
+            cache
+                .get(itemId)
+                ?.takeIf { it !== NONE && it.hasTexts && !latestSettings.disabled }
+                ?.forDisplay(latestSettings)
+
+        /**
+         * Whether the plugin is installed on the server, and its version. Reading the server's
+         * plugin list needs an administrator account
+         */
+        suspend fun pluginStatus(): PluginStatus {
+            val base = api.baseUrl ?: return PluginStatus.Unknown
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request((base.trimEnd('/') + "/Plugins").toHttpUrl())).execute().use { res ->
+                        if (!res.isSuccessful) {
+                            PluginStatus.Unknown
+                        } else {
+                            json
+                                .decodeFromString<List<ServerPlugin>>(res.body.string())
+                                .firstOrNull { it.name.equals("Media Insights", ignoreCase = true) }
+                                ?.let { PluginStatus.Found(it.version, it.status) }
+                                ?: PluginStatus.NotFound
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: could not read the server's plugins")
+                    PluginStatus.Unknown
+                }
+            }
+        }
 
         fun clear() {
             cache.evictAll()
@@ -284,4 +363,24 @@ class MediaInsightsService
 @kotlinx.serialization.Serializable
 private data class SeriesTypeAnswer(
     @kotlinx.serialization.SerialName("seriesType") val seriesType: String? = null,
+)
+
+sealed interface PluginStatus {
+    data class Found(
+        val version: String?,
+        // Jellyfin's state for it, such as "Active"
+        val state: String?,
+    ) : PluginStatus
+
+    data object NotFound : PluginStatus
+
+    // The plugin list could not be read, usually because the user is not an administrator
+    data object Unknown : PluginStatus
+}
+
+@kotlinx.serialization.Serializable
+private data class ServerPlugin(
+    @kotlinx.serialization.SerialName("Name") val name: String? = null,
+    @kotlinx.serialization.SerialName("Version") val version: String? = null,
+    @kotlinx.serialization.SerialName("Status") val status: String? = null,
 )

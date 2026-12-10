@@ -775,4 +775,21 @@
         <item quantity="other">%1$d säsonger</item>
     </plurals>
     <string name="tmdb_attribution">Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB.</string>
+    <string name="media_insights_summary">Consensus, stämning, trivia med mera från serverns plugin</string>
+    <string name="media_insights_status">Plugin på servern</string>
+    <string name="media_insights_status_checking">Kontrollerar…</string>
+    <string name="media_insights_status_found">Installerat, version %1$s</string>
+    <string name="media_insights_status_not_found">Inte installerat</string>
+    <string name="media_insights_status_unknown">Kan inte kontrollera utan administratörskonto</string>
+    <string name="media_insights_use">Använd Media Insights</string>
+    <string name="media_insights_use_on">På</string>
+    <string name="media_insights_use_off">Av: bara Jellyfins egen information</string>
+    <string name="media_insights_show">Visa</string>
+    <string name="media_insights_show_consensus">Kritikernas consensus</string>
+    <string name="media_insights_show_mood">Stämning</string>
+    <string name="media_insights_show_headsup">Bra att veta</string>
+    <string name="media_insights_show_trivia">Trivia</string>
+    <string name="media_insights_show_awards">Priser</string>
+    <string name="media_insights_show_renewal">Nyheter om nästa säsong</string>
+    <string name="media_insights_show_carousel_plots">Korta handlingar i karuseller</string>
 </resources>

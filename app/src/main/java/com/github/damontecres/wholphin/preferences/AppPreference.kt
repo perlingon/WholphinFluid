@@ -1253,6 +1253,7 @@ val basicPreferences =
                     AppPreference.ThemeColors,
                     AppPreference.HighlightColor,
                     AppPreference.ScreensaverSettings,
+                    MediaInsightsPreference.Screen,
                 ),
         ),
         PreferenceGroup(

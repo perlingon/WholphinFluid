@@ -37,6 +37,8 @@ fun rememberShortPlot(item: BaseItem?): String? {
         EntryPointAccessors
             .fromApplication(context.applicationContext, MediaInsightsEntryPoint::class.java)
             .mediaInsightsService()
+    // Turned off in the settings: Jellyfin's own overview
+    if (!service.carouselPlotsEnabled) return overview
 
     fun fromMemory() = if (service.isCached(item.id)) service.peek(item.id)?.plotShort ?: overview else null
 
