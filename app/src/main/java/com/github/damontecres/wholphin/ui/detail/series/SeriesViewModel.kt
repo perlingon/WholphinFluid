@@ -425,6 +425,8 @@ class SeriesViewModel
                                 listOf(
                                     ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
                                     ItemFields.CAN_DELETE,
+                                    // A miniseries' tab reads "6 episodes"
+                                    ItemFields.CHILD_COUNT,
                                 )
                             } else {
                                 listOf(
