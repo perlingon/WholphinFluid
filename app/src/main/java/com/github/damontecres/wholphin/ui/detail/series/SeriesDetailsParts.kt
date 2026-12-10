@@ -442,15 +442,27 @@ fun SeriesEpisodeRow(
     val offset = if (leading != null) 1 else 0
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex + offset).coerceAtLeast(0))
     val currentRequester = remember { FocusRequester() }
+    // Moving right, the large card being left behind shrinks while the page scrolls, which pulls
+    // everything after it to the left. The scroll leaves out that shrink, so the two movements
+    // add up to one smooth glide instead of overshooting and snapping back
+    val shrinkBefore = remember { BooleanArray(1) }
     // The focused episode sits as far left as it can, level with the title
     val leftAligned =
-        remember(startPadding, density) {
+        remember(startPadding, density, growOnFocus) {
             object : BringIntoViewSpec {
                 override fun calculateScrollDistance(
                     offset: Float,
                     size: Float,
                     containerSize: Float,
-                ): Float = offset - with(density) { startPadding.toPx() }
+                ): Float {
+                    val shrink =
+                        if (growOnFocus && shrinkBefore[0]) {
+                            with(density) { (EpisodeCardLargeWidth - EpisodeCardWidth).toPx() }
+                        } else {
+                            0f
+                        }
+                    return offset - shrink - with(density) { startPadding.toPx() }
+                }
             }
         }
     CompositionLocalProvider(LocalBringIntoViewSpec provides leftAligned) {
@@ -478,7 +490,11 @@ fun SeriesEpisodeRow(
                     onClick = { episode?.let { onClick(index, it) } },
                     onLongClick = { episode?.let { onLongClick(index, it) } },
                     onFocusChanged = {
-                        if (it.isFocused) onFocusEpisode(index)
+                        if (it.isFocused) {
+                            // The large card so far is before this one, and is about to shrink
+                            shrinkBefore[0] = currentIndex in 0 until index
+                            onFocusEpisode(index)
+                        }
                     },
                     modifier = if (index == currentIndex.coerceAtLeast(0)) Modifier.focusRequester(currentRequester) else Modifier,
                 )
