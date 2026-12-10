@@ -487,8 +487,11 @@ fun SeriesEpisodeRow(
                     size: Float,
                     containerSize: Float,
                 ): Float {
+                    // Only for the scroll right after the focus moved: the row asks again once
+                    // the cards have changed size, and then the shrink has already happened
                     val shrink =
                         if (growOnFocus && shrinkBefore[0]) {
+                            shrinkBefore[0] = false
                             with(density) { (EpisodeCardLargeWidth - EpisodeCardWidth).toPx() }
                         } else {
                             0f
