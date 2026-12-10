@@ -715,7 +715,8 @@ fun SeriesDetailsContent(
                                     )
                                     SeriesTextBlock(
                                         heading = insights?.consensus?.let { consensusHeading(insights) },
-                                        text = insights?.consensus,
+                                        // Without Media Insights, the series' own overview
+                                        text = insights?.consensus ?: series.data.overview,
                                         buttons = {
                                             ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
                                         },

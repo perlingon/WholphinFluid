@@ -495,6 +495,20 @@ fun MovieConsensusCard(
                     )
                 }
             }
+            // Without Media Insights (no plugin, or nothing written for this title), the plot instead
+            if (insights?.consensus == null) {
+                (insights?.plotLong ?: movie.data.overview)?.let { plot ->
+                    OnBackdropHeader {
+                        Text(
+                            text = plot,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             insights?.consensus?.let { consensus ->
                 OnBackdropHeader {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
