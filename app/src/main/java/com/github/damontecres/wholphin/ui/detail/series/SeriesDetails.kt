@@ -645,6 +645,7 @@ fun SeriesDetailsContent(
                                 SeriesDetailsHeader(
                                     series = series,
                                     overview = insights?.plotShort ?: series.data.overview,
+                                    renewal = renewal,
                                     showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                                     overviewOnClick = { dialogCards.firstOrNull()?.let { openInsight = it } ?: overviewOnClick() },
                                     onFocusChanged = {
@@ -779,12 +780,6 @@ fun SeriesDetailsContent(
                                                 .focusRequester(focusRequesters[OVERVIEW_ROW]),
                                     )
                                 } else {
-                                    renewal?.let {
-                                        SeriesRenewalLine(
-                                            renewal = it,
-                                            modifier = Modifier.padding(start = HeaderUtils.startPadding, top = Spacing.lg),
-                                        )
-                                    }
                                     SeasonTabs(
                                         labels = tabLabels,
                                         selected = selectedTab,
@@ -1038,6 +1033,8 @@ private const val DISCOVER_ROW = SIMILAR_ROW + 1
 fun SeriesDetailsHeader(
     series: BaseItem,
     overview: String?,
+    // What is known about the next season, right under the plot
+    renewal: SeriesRenewal?,
     showLogo: Boolean,
     overviewOnClick: () -> Unit,
     onFocusChanged: (FocusState) -> Unit,
@@ -1069,7 +1066,8 @@ fun SeriesDetailsHeader(
                 overview?.let {
                     OverviewText(
                         overview = it,
-                        maxLines = 3,
+                        // Shorter when the renewal line sits under it
+                        maxLines = if (renewal?.line != null) 2 else 3,
                         onClick = overviewOnClick,
                         textBoxHeight = Dp.Unspecified,
                         // The text (not its focus background) lines up with the title, and stops
@@ -1081,6 +1079,7 @@ fun SeriesDetailsHeader(
                                 .onFocusChanged(onFocusChanged),
                     )
                 }
+                renewal?.let { SeriesRenewalLine(renewal = it) }
             }
         }
     }
