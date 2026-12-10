@@ -546,14 +546,16 @@ fun MovieConsensusCard(
  */
 @Composable
 fun FranchiseCarousel(
-    movies: List<BaseItem>,
+    movies: List<BaseItem?>,
     onClick: (Int, BaseItem) -> Unit,
     onLongClick: (Int, BaseItem) -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    // Also used for a series' seasons
+    title: String = stringResource(R.string.same_franchise),
+    posterHeight: Dp = 126.dp,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val posterHeight = 126.dp
     // Gap to the text beside it (on top of the row's own spacing)
     val startGap = Spacing.md
     Column(
@@ -561,7 +563,7 @@ fun FranchiseCarousel(
         modifier = modifier.padding(start = startGap),
     ) {
         Text(
-            text = stringResource(R.string.same_franchise),
+            text = title,
             style = MaterialTheme.typography.rowHeadline,
             color = BackdropContrast.rowText(),
         )
@@ -580,8 +582,8 @@ fun FranchiseCarousel(
             itemsIndexed(movies) { index, item ->
                 SeasonCard(
                     item = item,
-                    onClick = { onClick(index, item) },
-                    onLongClick = { onLongClick(index, item) },
+                    onClick = { item?.let { onClick(index, it) } },
+                    onLongClick = { item?.let { onLongClick(index, it) } },
                     imageHeight = posterHeight,
                     imageWidth = Dp.Unspecified,
                     showImageOverlay = true,

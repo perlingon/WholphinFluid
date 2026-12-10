@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
 import android.content.res.Resources
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -97,6 +98,7 @@ import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
 import com.github.damontecres.wholphin.ui.detail.PlaylistDialog
+import com.github.damontecres.wholphin.ui.detail.movie.FranchiseCarousel
 import com.github.damontecres.wholphin.ui.detail.movie.InsightCard
 import com.github.damontecres.wholphin.ui.detail.movie.InsightDialog
 import com.github.damontecres.wholphin.ui.detail.movie.InsightsRow
@@ -109,6 +111,7 @@ import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.DiscoverRequestType
@@ -449,6 +452,16 @@ fun SeriesDetailsContent(
 
     // 0 is the overview tab, then one per season
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // A series with several seasons starts on its root view: the consensus with the seasons'
+    // posters beside it. Choosing a season switches to the tabs, and Back returns
+    var seasonMode by rememberSaveable { mutableStateOf(false) }
+    var focusEpisodesWhenLoaded by remember { mutableStateOf(false) }
+    BackHandler(enabled = seasonMode && !miniseries) {
+        seasonMode = false
+        selectedTab = 0
+        position = OVERVIEW_ROW
+        scrollToTopBlock()
+    }
     val tabLabels =
         remember(seasons, resources) {
             listOf(resources.getString(R.string.series_overview_tab)) +
@@ -461,6 +474,16 @@ fun SeriesDetailsContent(
     }
     val episodeList = (episodes as? EpisodeList.Success)
     var focusedEpisode by remember(episodeList?.seasonId) { mutableIntStateOf(episodeList?.initialEpisodeIndex ?: 0) }
+    // A season was chosen on the root view: focus moves to its episodes once they are there
+    LaunchedEffect(episodeList?.seasonId, focusEpisodesWhenLoaded) {
+        val wanted = seasons.getOrNull(selectedTab - 1)?.id
+        if (focusEpisodesWhenLoaded && episodeList != null && episodeList.seasonId == wanted) {
+            focusEpisodesWhenLoaded = false
+            delay(50)
+            position = SEASONS_ROW
+            focusRequesters[SEASONS_ROW].tryRequestFocus()
+        }
+    }
     // A miniseries lists its episodes straight away, also when it has a specials season
     LaunchedEffect(miniseries, seasons) {
         if (miniseries && episodeList == null) {
@@ -725,6 +748,49 @@ fun SeriesDetailsContent(
                                                 .padding(start = HeaderUtils.startPadding)
                                                 .focusRequester(focusRequesters[OVERVIEW_ROW]),
                                     )
+                                } else if (!seasonMode) {
+                                    // The root view: the consensus and the buttons, with the seasons' posters beside them
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = HeaderUtils.startPadding, top = Spacing.lg),
+                                    ) {
+                                        SeriesTextBlock(
+                                            heading = insights?.consensus?.let { consensusHeading(insights) },
+                                            text = insights?.consensus ?: series.data.overview,
+                                            buttons = {
+                                                ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
+                                            },
+                                            modifier = Modifier.focusRequester(focusRequesters[OVERVIEW_ROW]),
+                                        )
+                                        FranchiseCarousel(
+                                            movies = seasons,
+                                            title = stringResource(R.string.tv_seasons) + " (${seasons.size})",
+                                            posterHeight = 146.dp,
+                                            onClick = { index, _ ->
+                                                // Over to the tabs, on this season
+                                                selectedTab = index + 1
+                                                seasonMode = true
+                                                focusEpisodesWhenLoaded = true
+                                            },
+                                            onLongClick = { index, season ->
+                                                position = SEASONS_ROW
+                                                onLongClickItem(index, season)
+                                            },
+                                            onFocusChanged = {
+                                                if (it.hasFocus) {
+                                                    position = SEASONS_ROW
+                                                    scrollToTopBlock()
+                                                }
+                                            },
+                                            modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .focusRequester(focusRequesters[SEASONS_ROW]),
+                                        )
+                                    }
                                 } else {
                                     renewal?.let {
                                         SeriesRenewalLine(
