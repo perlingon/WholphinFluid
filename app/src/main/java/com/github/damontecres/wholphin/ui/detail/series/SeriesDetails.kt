@@ -471,18 +471,22 @@ fun SeriesDetailsContent(
     // Opened for an episode or season: straight to its season's tab (or a miniseries' episodes),
     // with the episode in focus
     var openedForEpisode by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(initialSeasonEpisode, miniseries) {
+    // Runs again as the seasons arrive: they are often not loaded yet when the page opens
+    LaunchedEffect(initialSeasonEpisode, miniseries, seasons) {
         val target = initialSeasonEpisode ?: return@LaunchedEffect
         if (openedForEpisode) return@LaunchedEffect
-        openedForEpisode = true
         if (!miniseries) {
+            if (seasons.isEmpty()) return@LaunchedEffect
             val index =
                 seasons
                     .indexOfFirst { it?.id == target.seasonId }
                     .takeIf { it >= 0 }
                     ?: seasons.indexOfFirst { it?.indexNumber != null && it.indexNumber == target.seasonNumber }
+            // Not among the seasons loaded so far: wait for the rest
+            if (index < 0 && seasons.any { it == null }) return@LaunchedEffect
             if (index >= 0) selectedTab = index + 1
         }
+        openedForEpisode = true
         focusEpisodesWhenLoaded = true
     }
     // Back from a season's tab goes to the overview tab first
