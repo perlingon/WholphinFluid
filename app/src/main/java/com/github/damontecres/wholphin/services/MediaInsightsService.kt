@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.LruCache
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
+import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -158,6 +159,35 @@ class MediaInsightsService
         }
 
         private val seriesTypes = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+
+        /**
+         * What is known about a series' next season, or null when there is nothing to show. From
+         * the insights when they carry it, otherwise asked for on its own
+         */
+        suspend fun renewal(itemId: UUID): SeriesRenewal? {
+            cache.get(itemId)?.takeIf { it !== NONE }?.let { return it.renewal?.takeIf { r -> r.line != null } }
+            val base = api.baseUrl ?: return null
+            val language = Locale.getDefault().language
+            val url =
+                base.trimEnd('/') + "/MediaInsights/Items/" + itemId.toString().replace("-", "") +
+                    "/Renewal?language=" + language
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url.toHttpUrl())).execute().use { res ->
+                        if (res.code == 200) {
+                            json.decodeFromString<SeriesRenewal>(res.body.string()).takeIf { it.line != null }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: renewal request failed for %s", itemId)
+                    null
+                }
+            }
+        }
 
         /** The type, "" when the plugin doesn't know it, or null when the request failed */
         private fun fetchSeriesType(itemId: UUID): String? {

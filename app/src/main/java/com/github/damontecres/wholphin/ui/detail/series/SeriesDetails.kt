@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.Person
+import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.TrailerService
@@ -220,6 +221,7 @@ fun SeriesDetails(
                 similar = state.similar,
                 insights = state.insights,
                 nextUp = state.nextUp,
+                renewal = state.renewal,
                 miniseries = state.isMiniseries,
                 played = played,
                 favorite = series.data.userData?.isFavorite ?: false,
@@ -361,6 +363,7 @@ fun SeriesDetailsContent(
     discovered: List<DiscoverItem>,
     insights: MediaInsights?,
     nextUp: BaseItem?,
+    renewal: SeriesRenewal?,
     miniseries: Boolean,
     played: Boolean,
     favorite: Boolean,
@@ -720,6 +723,12 @@ fun SeriesDetailsContent(
                                                 .focusRequester(focusRequesters[OVERVIEW_ROW]),
                                     )
                                 } else {
+                                    renewal?.let {
+                                        SeriesRenewalLine(
+                                            renewal = it,
+                                            modifier = Modifier.padding(start = HeaderUtils.startPadding, top = Spacing.lg),
+                                        )
+                                    }
                                     SeasonTabs(
                                         labels = tabLabels,
                                         selected = selectedTab,

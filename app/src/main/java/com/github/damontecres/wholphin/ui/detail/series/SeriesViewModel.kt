@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.ItemPlayback
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.Person
+import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
@@ -270,6 +271,12 @@ class SeriesViewModel
                     viewModelScope.launchIO {
                         val type = mediaInsightsService.seriesType(seriesId)
                         _state.update { it.copy(seriesType = type) }
+                    }
+                    viewModelScope.launchIO {
+                        // After the insights, so it can come from them without its own request
+                        val insights = mediaInsightsService.get(seriesId)
+                        val renewal = mediaInsightsService.renewal(seriesId)
+                        _state.update { it.copy(renewal = renewal, insights = it.insights ?: insights) }
                     }
                     viewModelScope.launchIO {
                         trailerService.getLocalTrailers(series).letNotEmpty { localTrailers ->
@@ -1000,6 +1007,8 @@ data class SeriesState(
     val nextUp: BaseItem? = null,
     // TMDb's type, such as "Miniseries", from the Media Insights plugin
     val seriesType: String? = null,
+    // What is known about the next season
+    val renewal: SeriesRenewal? = null,
 ) {
     /** TMDb calls it a miniseries. Unknown counts as a regular series */
     val isMiniseries: Boolean

@@ -40,6 +40,8 @@ data class MediaInsights(
     @SerialName("language") val language: String? = null,
     /** For a series, TMDb's type, such as "Miniseries" or "Scripted" */
     @SerialName("seriesType") val seriesType: String? = null,
+    /** For a series that is still running or just ended: what is known about its next season */
+    @SerialName("renewal") val renewal: SeriesRenewal? = null,
 ) {
     /** True when there is something to show. */
     val hasTexts: Boolean
@@ -48,3 +50,15 @@ data class MediaInsights(
             return skip != "unknown" && skip != "none" && (anyText || trivia.isNotEmpty())
         }
 }
+
+/**
+ * What is known about a series' next season, from the Media Insights plugin, such as "Season 3
+ * confirmed as final · Filmed mid 2026 · Estimated early 2027"
+ */
+@Serializable
+data class SeriesRenewal(
+    /** Ready to show, in the asked language; left out when nothing should be shown now */
+    @SerialName("line") val line: String? = null,
+    /** Where it was found, such as "Source: …" */
+    @SerialName("sourceLabel") val sourceLabel: String? = null,
+)

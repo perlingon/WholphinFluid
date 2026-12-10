@@ -46,6 +46,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
+import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEnd
@@ -500,4 +501,36 @@ fun consensusHeading(insights: MediaInsights?): String {
         resources.getString(R.string.insights_consensus),
         insights?.consensusLabel?.let { consensusTagName(resources, it) },
     ).joinToString(" – ")
+}
+
+/**
+ * What is known about the next season, such as "Season 3 confirmed as final · Filmed mid 2026",
+ * with where it was found in small, dimmer text under it
+ */
+@Composable
+fun SeriesRenewalLine(
+    renewal: SeriesRenewal,
+    modifier: Modifier = Modifier,
+) {
+    val line = renewal.line ?: return
+    OnBackdropHeader {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = modifier,
+        ) {
+            Text(
+                text = line,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            renewal.sourceLabel?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .66f),
+                )
+            }
+        }
+    }
 }
