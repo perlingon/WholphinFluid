@@ -695,7 +695,15 @@ fun SeriesDetailsContent(
                             ) {
                                 SeriesDetailsHeader(
                                     series = series,
-                                    overview = insights?.plotShort ?: series.data.overview,
+                                    // On a season's tab, that season's own description when it has one
+                                    overview =
+                                        seasons
+                                            .getOrNull(selectedTab - 1)
+                                            ?.data
+                                            ?.overview
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: insights?.plotShort
+                                            ?: series.data.overview,
                                     renewal = renewal,
                                     showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                                     overviewOnClick = { dialogCards.firstOrNull()?.let { openInsight = it } ?: overviewOnClick() },

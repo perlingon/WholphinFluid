@@ -427,6 +427,8 @@ class SeriesViewModel
                                     ItemFields.CAN_DELETE,
                                     // A miniseries' tab reads "6 episodes"
                                     ItemFields.CHILD_COUNT,
+                                    // A season's tab shows its description at the top of the page
+                                    ItemFields.OVERVIEW,
                                 )
                             } else {
                                 listOf(
