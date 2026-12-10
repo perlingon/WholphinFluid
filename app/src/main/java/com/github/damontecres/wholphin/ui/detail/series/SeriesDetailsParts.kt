@@ -187,6 +187,8 @@ fun SeasonTabs(
     val bandHeight = 61.dp
     val otherTabColor = Color(0xFFC6C6C8)
     val underlineColor = Color(0xFFEDECE8)
+    // Where the first tab starts, its text level with the title
+    val tabsStart = (HeaderUtils.startPadding - Spacing.lg).coerceAtLeast(0.dp)
     Box(
         contentAlignment = Alignment.BottomStart,
         modifier =
@@ -197,19 +199,21 @@ fun SeasonTabs(
     ) {
         LazyRow(
             verticalAlignment = Alignment.Bottom,
-            contentPadding = PaddingValues(start = (HeaderUtils.startPadding - Spacing.lg).coerceAtLeast(0.dp)),
+            contentPadding = PaddingValues(start = tabsStart),
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    // The tabs fade out towards both ends of the row, as the gradient in the design
+                    // The tabs fade out towards both ends of the row, as the gradient in the design.
+                    // On the left the fade ends where the first tab starts, so it never fades
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
+                        val leftEnd = (tabsStart.toPx() / size.width).coerceIn(0f, 0.5f)
                         drawRect(
                             brush =
                                 Brush.horizontalGradient(
-                                    0.01f to Color.Transparent,
-                                    0.06f to Color.Black,
+                                    0f to (if (leftEnd > 0f) Color.Transparent else Color.Black),
+                                    leftEnd to Color.Black,
                                     0.76f to Color.Black,
                                     0.95f to Color.Transparent,
                                 ),
