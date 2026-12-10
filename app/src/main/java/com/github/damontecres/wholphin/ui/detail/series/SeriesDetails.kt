@@ -810,7 +810,7 @@ fun SeriesDetailsContent(
                                                 // What is known about the next season, also under the consensus
                                                 below =
                                                     renewal?.let {
-                                                        {
+                                                        @Composable {
                                                             SeriesRenewalLine(
                                                                 renewal = it,
                                                                 modifier = Modifier.padding(top = Spacing.sm),
