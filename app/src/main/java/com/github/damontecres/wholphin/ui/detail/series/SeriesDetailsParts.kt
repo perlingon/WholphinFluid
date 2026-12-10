@@ -512,7 +512,13 @@ fun SeriesEpisodeRow(
                     .focusRestorer(currentRequester),
         ) {
             if (leading != null) {
-                item { leading() }
+                // Lined up with the top of the episode cards' row
+                item {
+                    Box(
+                        contentAlignment = Alignment.TopStart,
+                        modifier = if (growOnFocus) Modifier.fillParentMaxHeight() else Modifier,
+                    ) { leading() }
+                }
             }
             itemsIndexed(episodes) { index, episode ->
                 SeriesEpisodeCard(
