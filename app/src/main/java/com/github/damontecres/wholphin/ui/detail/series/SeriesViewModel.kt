@@ -438,7 +438,9 @@ class SeriesViewModel
                         request,
                         GetItemsRequestHandler,
                         viewModelScope,
-                        pageSize = 20,
+                        // The series page names every season in its tabs, so it needs them all at
+                        // once: a season not loaded yet would show as a bare "Season"
+                        pageSize = if (seriesPageType == SeriesPageType.DETAILS) 200 else 20,
                     ).init(seasonNum ?: 0)
                 pager
             }
