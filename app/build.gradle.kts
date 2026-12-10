@@ -97,6 +97,13 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
         buildConfigField("long", "BUILD_TIME", "${gitCommitTime}L")
+        // Optional TMDB API key (v3 key or v4 read access token), set in local.properties as
+        // TMDB_API_KEY=... Used to tell miniseries apart when the Media Insights plugin can't
+        buildConfigField(
+            "String",
+            "TMDB_API_KEY",
+            "\"" + (localProperties.getProperty("TMDB_API_KEY") ?: System.getenv("TMDB_API_KEY") ?: "").trim() + "\"",
+        )
     }
 
     signingConfigs {

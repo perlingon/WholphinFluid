@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.ThemeSongPlayer
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
@@ -105,6 +106,7 @@ class SeriesViewModel
         private val seerrService: SeerrService,
         private val mediaManagementService: MediaManagementService,
         private val mediaInsightsService: MediaInsightsService,
+        private val tmdbService: TmdbService,
         @Assisted val seriesId: UUID,
         @Assisted val seasonEpisodeIds: SeasonEpisodeIds?,
         @Assisted val seriesPageType: SeriesPageType,
@@ -269,7 +271,8 @@ class SeriesViewModel
                     }
                     viewModelScope.launchIO { loadNextUp() }
                     viewModelScope.launchIO {
-                        val type = mediaInsightsService.seriesType(seriesId)
+                        // The plugin's answer, else TMDB's own (when the app has a TMDB key)
+                        val type = mediaInsightsService.seriesType(seriesId) ?: tmdbService.seriesType(series)
                         _state.update { it.copy(seriesType = type) }
                     }
                     viewModelScope.launchIO {

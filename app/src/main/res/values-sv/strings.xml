@@ -774,4 +774,5 @@
         <item quantity="one">%1$d säsong</item>
         <item quantity="other">%1$d säsonger</item>
     </plurals>
+    <string name="tmdb_attribution">Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB.</string>
 </resources>

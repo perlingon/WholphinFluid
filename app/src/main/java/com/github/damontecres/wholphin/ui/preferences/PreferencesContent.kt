@@ -351,6 +351,16 @@ fun PreferencesContent(
                                     )
                                 }
 
+                                AppPreference.TmdbAttribution -> {
+                                    ClickPreference(
+                                        title = stringResource(R.string.tmdb_attribution_title),
+                                        onClick = {},
+                                        summary = stringResource(R.string.tmdb_attribution),
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
                                 AppPreference.Update -> {
                                     ClickPreference(
                                         title =
