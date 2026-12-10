@@ -492,6 +492,10 @@ fun SeriesDetailsContent(
             listOf(resources.getString(R.string.series_overview_tab)) +
                 seasons.map { it?.name ?: resources.getString(R.string.tv_season) }
         }
+    // Coming down from the top of the page onto the overview tab: the series' backdrop
+    LaunchedEffect(topBlockHasFocus) {
+        if (topBlockHasFocus && selectedTab == 0 && !miniseries) onShowOverview()
+    }
     LaunchedEffect(selectedTab) {
         // Waits a moment, so moving quickly across the tabs doesn't load every season
         delay(200)
