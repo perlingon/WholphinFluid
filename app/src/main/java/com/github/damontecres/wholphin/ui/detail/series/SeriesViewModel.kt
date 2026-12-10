@@ -348,11 +348,16 @@ class SeriesViewModel
         private var continueSeasonNumber: Int? = null
 
         /**
-         * The series page's own backdrop: the season to continue in when there is one, else the
-         * series'. Used at the top of the page and on the overview tab
+         * The top of the series page: the backdrop of the season to continue in when there is one,
+         * else the series'
          */
-        fun showDefaultBackdrop() {
-            val target = continueSeasonNumber
+        fun showDefaultBackdrop() = showSeasonBackdrop(continueSeasonNumber)
+
+        /** The series' own backdrop, as on the overview tab */
+        fun showSeriesBackdrop() = showSeasonBackdrop(null)
+
+        private fun showSeasonBackdrop(seasonNumber: Int?) {
+            val target = seasonNumber
             if (currentSeasonNumber == target) return
             currentSeasonNumber = target
             state.value.series.successValue?.let { series ->

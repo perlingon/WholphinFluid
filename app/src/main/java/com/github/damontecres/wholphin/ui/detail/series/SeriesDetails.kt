@@ -280,7 +280,8 @@ fun SeriesDetails(
                     viewModel.setWatched(episode.id, !(episode.data.userData?.played ?: false), index)
                 },
                 onSelectSeason = { viewModel.loadEpisodes(it.id, it.indexNumber) },
-                onShowOverview = viewModel::showDefaultBackdrop,
+                onShowOverview = viewModel::showSeriesBackdrop,
+                onShowTop = viewModel::showDefaultBackdrop,
                 watchOnClick = { showWatchConfirmation = true },
                 favoriteOnClick = {
                     val favorite = series.data.userData?.isFavorite ?: false
@@ -387,7 +388,10 @@ fun SeriesDetailsContent(
     playEpisode: (BaseItem) -> Unit,
     episodeWatchOnClick: (Int, BaseItem) -> Unit,
     onSelectSeason: (BaseItem) -> Unit,
+    // The overview tab: the series' backdrop
     onShowOverview: () -> Unit,
+    // Back at the top of the page: the backdrop of the season to continue in
+    onShowTop: () -> Unit,
     watchOnClick: () -> Unit,
     favoriteOnClick: () -> Unit,
     trailerOnClick: (Trailer) -> Unit,
@@ -638,7 +642,7 @@ fun SeriesDetailsContent(
                                     .heightIn(min = screenHeight)
                                     .onFocusChanged {
                                         // Back up from the seasons and episodes: the page's own backdrop again
-                                        if (it.hasFocus && !firstScreenHasFocus) onShowOverview()
+                                        if (it.hasFocus && !firstScreenHasFocus) onShowTop()
                                         firstScreenHasFocus = it.hasFocus
                                     },
                         ) {
