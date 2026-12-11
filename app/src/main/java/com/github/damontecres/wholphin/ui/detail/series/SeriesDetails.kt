@@ -925,7 +925,8 @@ fun SeriesDetailsContent(
                                 } else {
                                     // The seasons on the left, the chosen season's episodes beside
                                     // them, and the focused episode's plot and buttons under those
-                                    val showSeasonList = seasons.size > 1
+                                    // Also with one season; a miniseries' one item reads "6 episodes"
+                                    val showSeasonList = seasons.isNotEmpty()
                                     // Where the focused episode sits: after a glimpse of the one
                                     // before it, or level with the title without the season list
                                     val rowStart =
@@ -939,9 +940,14 @@ fun SeriesDetailsContent(
                                         if (showSeasonList) {
                                             val seasonLabel = stringResource(R.string.tv_season)
                                             SeasonList(
-                                                labels = seasons.map { it?.name ?: seasonLabel },
-                                                selected = selectedSeason,
-                                                selectedDetail = episodeCountText,
+                                                labels =
+                                                    if (miniseries) {
+                                                        listOf(episodeCountText ?: stringResource(R.string.series_episodes_tab))
+                                                    } else {
+                                                        seasons.map { it?.name ?: seasonLabel }
+                                                    },
+                                                selected = if (miniseries) 0 else selectedSeason,
+                                                selectedDetail = if (miniseries) null else episodeCountText,
                                                 onSelect = {
                                                     selectedSeason = it
                                                     seasonChosen = true
