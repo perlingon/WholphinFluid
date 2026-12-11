@@ -72,6 +72,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import coil3.request.transitionFactory
+import coil3.transition.Transition
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.services.ExtractedColors
@@ -1083,7 +1084,9 @@ fun Backdrop(
                         // and crossfades from the previous one
                         .data(if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
                         .useExistingImageAsPlaceholder(bakeBackground || useExistingImageAsPlaceholder)
-                        .transitionFactory(CrossFadeFactory(if (instantChange) Duration.ZERO else imageFade))
+                        // Coil's crossfade needs a duration above zero, so no transition at all for an
+                        // instant change
+                        .transitionFactory(if (instantChange) Transition.Factory.NONE else CrossFadeFactory(imageFade))
                         .build(),
                 onSuccess = { loadedImageUrl.value = it.result.request.data as? String },
                 contentDescription = null,
