@@ -21,11 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -72,7 +74,6 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import coil3.request.transitionFactory
-import coil3.transition.Transition
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.services.ExtractedColors
@@ -84,8 +85,10 @@ import com.github.damontecres.wholphin.ui.theme.LocalFluidTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -646,9 +649,12 @@ fun Backdrop(
             val loadedImageUrl = remember { mutableStateOf<String?>(null) }
             // How much black is over the backdrop at the moment, 0 to 1
             val dip = remember { Animatable(0f) }
-            // Right after opening a page that asked for it (see BackdropInstant), the backdrop
-            // changes straight away: no darkening in between and no crossfades
-            var instantChange by remember { mutableStateOf(false) }
+            // How visible the sharp image is, 0 to 1. Right after opening a page that asked for it
+            // (see BackdropInstant), the old backdrop is gone at once: the image is hidden and the
+            // background covered in black, and the new ones fade in over the black when ready
+            val imageShown = remember { Animatable(1f) }
+            // The last page opening (BackdropInstant.requests) that has blacked out the backdrop
+            val handledInstant = remember { IntArray(1) }
             if (bakeBackground) {
                 val context = LocalContext.current
                 val density = LocalDensity.current
@@ -902,23 +908,39 @@ fun Backdrop(
 
                 // Runs the change from one backdrop to the next. It restarts whenever the
                 // backdrop or its background changes, and picks up from however dark it is
-                LaunchedEffect(backdrop.itemId, backdrop.imageUrl, backdrop.colorsPending, baked) {
+                LaunchedEffect(backdrop.itemId, backdrop.imageUrl, backdrop.colorsPending, baked, BackdropInstant.requests) {
                     val imageUrl = backdrop.imageUrl
                     if (BackdropInstant.active()) {
-                        // The previous backdrop stays until the new one is ready, then it is
-                        // swapped in at once
+                        val lifting = tween<Float>(fadeIn.inWholeMilliseconds.toInt())
                         val ready = baked
-                        if (imageUrl != null && !backdrop.colorsPending && ready != null && ready.first == imageUrl) {
-                            instantChange = true
-                            dip.snapTo(0f)
-                            shownBackground.value = ready.second
-                            shownImageUrl.value = imageUrl
-                            // Long enough for the swap to be drawn without a crossfade
-                            delay(500)
-                            instantChange = false
+                        val isReady = imageUrl != null && !backdrop.colorsPending && ready != null && ready.first == imageUrl
+                        if (handledInstant[0] != BackdropInstant.requests) {
+                            // A page was just opened: the old backdrop goes at once
+                            handledInstant[0] = BackdropInstant.requests
+                            dip.snapTo(1f)
+                            imageShown.snapTo(0f)
+                            // If the new page keeps the same backdrop nothing changes, so after a
+                            // while it comes back by itself (a change before that restarts this)
+                            if (!isReady) return@LaunchedEffect
+                            delay(1_500)
+                        } else if (!isReady) {
+                            // Still on its way: stay black
+                            dip.snapTo(1f)
+                            imageShown.snapTo(0f)
+                            return@LaunchedEffect
+                        }
+                        // Ready: in place under the black, then both fade in once the image has loaded
+                        shownBackground.value = ready!!.second
+                        shownImageUrl.value = imageUrl
+                        withTimeoutOrNull(1_500) { snapshotFlow { loadedImageUrl.value }.first { it == imageUrl } }
+                        coroutineScope {
+                            launch { imageShown.animateTo(1f, lifting) }
+                            dip.animateTo(0f, lifting)
                         }
                         return@LaunchedEffect
                     }
+                    // Outside a page opening the image is always visible
+                    if (imageShown.value < 1f) launch { imageShown.animateTo(1f, tween<Float>(fadeIn.inWholeMilliseconds.toInt())) }
                     val depth = dipDepth.coerceIn(0f, 1f)
                     val dimming = tween<Float>(fadeOut.inWholeMilliseconds.toInt())
                     val lifting = tween<Float>(fadeIn.inWholeMilliseconds.toInt())
@@ -996,7 +1018,7 @@ fun Backdrop(
                 )
                 Crossfade(
                     targetState = shownBackground.value,
-                    animationSpec = tween(if (instantChange) 0 else fadeIn.inWholeMilliseconds.toInt()),
+                    animationSpec = tween(fadeIn.inWholeMilliseconds.toInt()),
                     label = "baked_backdrop_background",
                 ) { image ->
                     if (image != null) {
@@ -1084,9 +1106,7 @@ fun Backdrop(
                         // and crossfades from the previous one
                         .data(if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
                         .useExistingImageAsPlaceholder(bakeBackground || useExistingImageAsPlaceholder)
-                        // Coil's crossfade needs a duration above zero, so no transition at all for an
-                        // instant change
-                        .transitionFactory(if (instantChange) Transition.Factory.NONE else CrossFadeFactory(imageFade))
+                        .transitionFactory(CrossFadeFactory(imageFade))
                         .build(),
                 onSuccess = { loadedImageUrl.value = it.result.request.data as? String },
                 contentDescription = null,
@@ -1106,7 +1126,7 @@ fun Backdrop(
                             transformOrigin = TransformOrigin(if (isRtl) 0f else 1f, 0f)
                             // Out of the way while focus is in the rows below a details page's
                             // buttons: faded out and moved up. Development switch, see BackdropDebug
-                            alpha = if (BackdropDebug.hideImage) 0f else 1f - imageAway.value
+                            alpha = if (BackdropDebug.hideImage) 0f else (1f - imageAway.value) * imageShown.value
                             translationY = -imageAway.value * size.height * imageAwayLiftShare.value
                         }.drawWithContent {
                             val start = if (isRtl) size.width else 0f
@@ -1414,15 +1434,20 @@ private data class Vignette(
 )
 
 /**
- * Asks the backdrop to change straight away, without darkening or crossfades, for a short while:
+ * Asks the backdrop to go black at once and fade the new one in over the black, for a short while:
  * long enough for a page that was just opened to get its backdrop in place
  */
 object BackdropInstant {
     @Volatile
     private var until = 0L
 
+    // Counts page openings, so the backdrop reacts to each one
+    var requests by mutableIntStateOf(0)
+        private set
+
     fun request(forMillis: Long = 3_000) {
         until = System.currentTimeMillis() + forMillis
+        requests++
     }
 
     fun active(): Boolean = System.currentTimeMillis() < until
