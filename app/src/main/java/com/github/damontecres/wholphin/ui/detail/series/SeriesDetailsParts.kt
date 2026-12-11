@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,7 +37,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +90,7 @@ import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
+import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -363,6 +367,17 @@ fun SeasonList(
         val target = scrollTarget(selected)
         // While moving through the list it glides, otherwise it is there at once
         if (hasFocus) listState.animateScrollToItem(target) else listState.scrollToItem(target)
+    }
+    // Back while in the list goes to the season being watched, when another is chosen
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = hasFocus && watching in labels.indices && selected != watching) {
+        onSelect(watching)
+        scope.launch {
+            listState.scrollToItem(scrollTarget(watching))
+            // Once its card is the chosen one, with the focus requester on it
+            withFrameNanos { }
+            selectedRequester.tryRequestFocus()
+        }
     }
     val noScroll =
         remember {
