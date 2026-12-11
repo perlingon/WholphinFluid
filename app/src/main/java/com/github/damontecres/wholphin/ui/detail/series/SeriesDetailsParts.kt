@@ -604,26 +604,41 @@ fun SeriesEpisodeCard(
         modifier = modifier.width(cardWidth).onFocusChanged(onFocusChanged),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            ItemCardImage(
-                item = episode,
-                name = episode?.name,
-                showOverlay = true,
-                favorite = false,
-                watched = episode?.data?.userData?.played ?: false,
-                unwatchedCount = -1,
-                watchedPercent = episode?.data?.userData?.playedPercentage,
-                numberOfVersions = -1,
-                contentScale = ContentScale.Crop,
-                fillWidth = with(density) { largeWidth.roundToPx() },
-                modifier =
-                    Modifier
-                        .width(cardWidth)
-                        .height(cardImageHeight)
-                        .clip(shape)
-                        .then(
-                            if (focused) Modifier.border(2.dp, EpisodeFocusColor, shape) else Modifier,
-                        ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier),
-            )
+            val imageModifier =
+                Modifier
+                    .width(cardWidth)
+                    .height(cardImageHeight)
+                    .clip(shape)
+                    .then(
+                        if (focused) Modifier.border(2.dp, EpisodeFocusColor, shape) else Modifier,
+                    ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier)
+            if (episode == null) {
+                // Not loaded yet: a plain dark fade on the diagonal, no icon
+                Box(
+                    modifier =
+                        imageModifier.background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF222222), Color(0xFF111111)),
+                                start = Offset.Zero,
+                                end = Offset.Infinite,
+                            ),
+                        ),
+                )
+            } else {
+                ItemCardImage(
+                    item = episode,
+                    name = episode.name,
+                    showOverlay = true,
+                    favorite = false,
+                    watched = episode.data.userData?.played ?: false,
+                    unwatchedCount = -1,
+                    watchedPercent = episode.data.userData?.playedPercentage,
+                    numberOfVersions = -1,
+                    contentScale = ContentScale.Crop,
+                    fillWidth = with(density) { largeWidth.roundToPx() },
+                    modifier = imageModifier,
+                )
+            }
             Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.graphicsLayer { alpha = 1f - (1f - colour) * (1f - dimmedTextAlpha) },
