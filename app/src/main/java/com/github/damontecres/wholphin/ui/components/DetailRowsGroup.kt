@@ -54,7 +54,7 @@ object BackdropGlows {
 }
 
 // The padding the nav drawer gives every page (see NavDrawer), which the row panel reaches past
-private val PageStartPadding = CollapsedDrawerItemWidth + Spacing.sm
+val PageStartPadding = CollapsedDrawerItemWidth + Spacing.sm
 private val PageEndPadding = Spacing.md
 
 /**

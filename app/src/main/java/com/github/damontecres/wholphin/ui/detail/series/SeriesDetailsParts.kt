@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -718,7 +719,12 @@ fun SeriesEpisodeRow(
     startPadding: Dp = HeaderUtils.startPadding,
     // Left from the first episode moves focus here, such as the season list
     leftOfFirst: FocusRequester? = null,
+    // How far the row runs on past its left edge, to the screen's edge; its left fade then
+    // starts there and ends just before the focused episode
+    bleedStart: Dp = 0.dp,
 ) {
+    // Where the focused episode sits, from the row's (bled) left edge
+    val focusedStart = startPadding + bleedStart
     // Tuning value, kept local so Live Edit picks it up: as tall as the large card with its
     // texts, so the row keeps its height while cards grow
     val growingRowHeight = 234.dp
@@ -737,7 +743,7 @@ fun SeriesEpisodeRow(
     val focusedIndex = remember { IntArray(1) { -1 } }
     // The focused episode sits as far left as it can, level with the title
     val leftAligned =
-        remember(startPadding, density, growOnFocus) {
+        remember(focusedStart, density, growOnFocus) {
             object : BringIntoViewSpec {
                 override fun calculateScrollDistance(
                     offset: Float,
@@ -751,7 +757,7 @@ fun SeriesEpisodeRow(
                         } else {
                             0f
                         }
-                    return offset - shrink - with(density) { startPadding.toPx() }
+                    return offset - shrink - with(density) { focusedStart.toPx() }
                 }
             }
         }
@@ -767,18 +773,36 @@ fun SeriesEpisodeRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
             verticalAlignment = Alignment.Bottom,
             contentPadding =
-                PaddingValues(start = startPadding, end = endPadding, top = if (growOnFocus) 0.dp else Spacing.sm, bottom = Spacing.sm),
+                PaddingValues(start = focusedStart, end = endPadding, top = if (growOnFocus) 0.dp else Spacing.sm, bottom = Spacing.sm),
             modifier =
                 modifier
                     .bleedToScreenEnd()
-                    .then(if (growOnFocus) Modifier.height(growingRowHeight) else Modifier)
+                    .then(
+                        if (bleedStart > 0.dp) {
+                            Modifier.layout { measurable, constraints ->
+                                val extra = bleedStart.roundToPx()
+                                val width = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+                                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                                layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-extra, 0) }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ).then(if (growOnFocus) Modifier.height(growingRowHeight) else Modifier)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
+                        // Bled to the screen's edge: the left fade ends just before the focused episode
+                        val startFadeEnd =
+                            if (bleedStart > 0.dp) {
+                                ((focusedStart - Spacing.sm).toPx() / size.width).coerceIn(0.01f, maskEndFadeStart - 0.01f)
+                            } else {
+                                maskStartFadeEnd
+                            }
                         drawRect(
                             Brush.horizontalGradient(
                                 0f to Color.Black.copy(alpha = maskStartAlpha),
-                                maskStartFadeEnd to Color.Black,
+                                startFadeEnd to Color.Black,
                                 maskEndFadeStart to Color.Black,
                                 maskEndFadeEnd to Color.Transparent,
                                 1f to Color.Transparent,

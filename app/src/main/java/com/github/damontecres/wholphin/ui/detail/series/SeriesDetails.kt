@@ -89,6 +89,7 @@ import com.github.damontecres.wholphin.ui.components.InCollectionsRow
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.Optional
 import com.github.damontecres.wholphin.ui.components.OverviewText
+import com.github.damontecres.wholphin.ui.components.PageStartPadding
 import com.github.damontecres.wholphin.ui.components.PersonContextActions
 import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
@@ -1047,6 +1048,8 @@ fun SeriesDetailsContent(
                                                     currentIndex = focusedEpisode,
                                                     startPadding = rowStart,
                                                     leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
+                                                    // Without the season list the row's fade starts at the screen's edge
+                                                    bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
                                                     onClick = { _, item ->
                                                         position = SEASONS_ROW
                                                         playEpisode(item)
