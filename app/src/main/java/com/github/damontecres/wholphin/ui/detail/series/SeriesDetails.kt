@@ -979,8 +979,8 @@ fun SeriesDetailsContent(
                                                     }
                                                 },
                                                 toEpisodes = focusRequesters[SEASONS_ROW],
+                                                // Down from the last season: the first row after the cast
                                                 belowLast =
-                                                    // The first row after the cast
                                                     when {
                                                         crew.isNotEmpty() -> focusRequesters[CREW_ROW]
                                                         extras.isNotEmpty() -> focusRequesters[EXTRAS_ROW]
