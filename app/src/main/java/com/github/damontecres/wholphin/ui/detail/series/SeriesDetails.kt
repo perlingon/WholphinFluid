@@ -971,8 +971,8 @@ fun SeriesDetailsContent(
                                                 toEpisodes = focusRequesters[SEASONS_ROW],
                                                 modifier =
                                                     Modifier
-                                                        // As in the design: 8 dp below the top of the large episode
-                                                        .padding(top = Spacing.xl)
+                                                        // As in the design: just below the top of the large episode
+                                                        .padding(top = Spacing.md)
                                                         .focusRequester(focusRequesters[SEASON_LIST_ROW]),
                                             )
                                         }

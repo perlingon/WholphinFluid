@@ -657,7 +657,7 @@ fun SeriesEpisodeRow(
 ) {
     // Tuning value, kept local so Live Edit picks it up: as tall as the large card with its
     // texts, so the row keeps its height while cards grow
-    val growingRowHeight = 248.dp
+    val growingRowHeight = 234.dp
     val density = LocalDensity.current
     // Room after the last episode, so it too can move to the left and the row visibly ends
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
@@ -703,7 +703,7 @@ fun SeriesEpisodeRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
             verticalAlignment = Alignment.Bottom,
             contentPadding =
-                PaddingValues(start = startPadding, end = endPadding, top = Spacing.sm, bottom = Spacing.sm),
+                PaddingValues(start = startPadding, end = endPadding, top = if (growOnFocus) 0.dp else Spacing.sm, bottom = Spacing.sm),
             modifier =
                 modifier
                     .bleedToScreenEnd()
