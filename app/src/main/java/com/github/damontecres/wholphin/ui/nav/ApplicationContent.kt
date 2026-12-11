@@ -99,6 +99,20 @@ fun ApplicationContent(
         // so the image starts resizing as soon as the page changes, not when the old page is gone
         val wideBackdrop = (current as? Destination.MediaItem)?.type == BaseItemKind.MOVIE
         LaunchedEffect(wideBackdrop) { FluidLayout.wideBackdrop = wideBackdrop }
+        // Opening a series page swaps its backdrop in straight away, except from the carousels
+        // (the home page and the libraries), where the usual crossfade stays
+        val previous = navigationManager.backStack.getOrNull(navigationManager.backStack.size - 2)
+        LaunchedEffect(current) {
+            val fromCarousel =
+                previous is Destination.Home ||
+                    (
+                        previous is Destination.MediaItem &&
+                            (previous.type == BaseItemKind.COLLECTION_FOLDER || previous.type == BaseItemKind.USER_VIEW)
+                    )
+            if ((current as? Destination.MediaItem)?.type == BaseItemKind.SERIES && !fromCarousel) {
+                BackdropInstant.request()
+            }
+        }
         NavDrawer(
             destination = current,
             preferences = preferences,

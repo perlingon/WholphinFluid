@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -644,6 +645,9 @@ fun Backdrop(
             val loadedImageUrl = remember { mutableStateOf<String?>(null) }
             // How much black is over the backdrop at the moment, 0 to 1
             val dip = remember { Animatable(0f) }
+            // Right after opening a page that asked for it (see BackdropInstant), the backdrop
+            // changes straight away: no darkening in between and no crossfades
+            var instantChange by remember { mutableStateOf(false) }
             if (bakeBackground) {
                 val context = LocalContext.current
                 val density = LocalDensity.current
@@ -899,6 +903,21 @@ fun Backdrop(
                 // backdrop or its background changes, and picks up from however dark it is
                 LaunchedEffect(backdrop.itemId, backdrop.imageUrl, backdrop.colorsPending, baked) {
                     val imageUrl = backdrop.imageUrl
+                    if (BackdropInstant.active()) {
+                        // The previous backdrop stays until the new one is ready, then it is
+                        // swapped in at once
+                        val ready = baked
+                        if (imageUrl != null && !backdrop.colorsPending && ready != null && ready.first == imageUrl) {
+                            instantChange = true
+                            dip.snapTo(0f)
+                            shownBackground.value = ready.second
+                            shownImageUrl.value = imageUrl
+                            // Long enough for the swap to be drawn without a crossfade
+                            delay(500)
+                            instantChange = false
+                        }
+                        return@LaunchedEffect
+                    }
                     val depth = dipDepth.coerceIn(0f, 1f)
                     val dimming = tween<Float>(fadeOut.inWholeMilliseconds.toInt())
                     val lifting = tween<Float>(fadeIn.inWholeMilliseconds.toInt())
@@ -976,7 +995,7 @@ fun Backdrop(
                 )
                 Crossfade(
                     targetState = shownBackground.value,
-                    animationSpec = tween(fadeIn.inWholeMilliseconds.toInt()),
+                    animationSpec = tween(if (instantChange) 0 else fadeIn.inWholeMilliseconds.toInt()),
                     label = "baked_backdrop_background",
                 ) { image ->
                     if (image != null) {
@@ -1064,7 +1083,7 @@ fun Backdrop(
                         // and crossfades from the previous one
                         .data(if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
                         .useExistingImageAsPlaceholder(bakeBackground || useExistingImageAsPlaceholder)
-                        .transitionFactory(CrossFadeFactory(imageFade))
+                        .transitionFactory(CrossFadeFactory(if (instantChange) Duration.ZERO else imageFade))
                         .build(),
                 onSuccess = { loadedImageUrl.value = it.result.request.data as? String },
                 contentDescription = null,
@@ -1390,3 +1409,18 @@ private data class Vignette(
     // vignette only darkens the image itself
     val blendMode: BlendMode = BlendMode.SrcOver,
 )
+
+/**
+ * Asks the backdrop to change straight away, without darkening or crossfades, for a short while:
+ * long enough for a page that was just opened to get its backdrop in place
+ */
+object BackdropInstant {
+    @Volatile
+    private var until = 0L
+
+    fun request(forMillis: Long = 3_000) {
+        until = System.currentTimeMillis() + forMillis
+    }
+
+    fun active(): Boolean = System.currentTimeMillis() < until
+}
