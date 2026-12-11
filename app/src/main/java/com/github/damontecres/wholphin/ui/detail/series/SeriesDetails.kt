@@ -425,6 +425,16 @@ fun SeriesDetailsContent(
     var position by rememberInt()
     val focusRequesters = remember { List(SEASON_LIST_ROW + 1) { FocusRequester() } }
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
+    // The first button changes once the next episode is known: the play button is swapped for
+    // the episode to watch. The focused button then leaves the page and focus would end up in the
+    // side menu, so right after opening, focus goes to the new button instead
+    val openedAt = remember { System.currentTimeMillis() }
+    LaunchedEffect(nextUp != null) {
+        if (position == HEADER_ROW && System.currentTimeMillis() - openedAt < 3_000) {
+            withFrameNanos { }
+            focusRequesters[HEADER_ROW].tryRequestFocus()
+        }
+    }
 
     // While focus is in the first screen or in the block right under it (tabs, episodes, text and
     // buttons) the page decides where it scrolls; further down the rows scroll the usual way
