@@ -669,6 +669,8 @@ fun SeriesEpisodeCard(
                     numberOfVersions = -1,
                     contentScale = ContentScale.Crop,
                     fillWidth = with(density) { largeWidth.roundToPx() },
+                    // The card grows when focused: keep the full picture, not one decoded small
+                    fullSize = true,
                     modifier = imageModifier,
                 )
             }
