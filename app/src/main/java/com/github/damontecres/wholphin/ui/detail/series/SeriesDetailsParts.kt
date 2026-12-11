@@ -213,6 +213,8 @@ fun SeriesSectionTabs(
     trailingText: String? = null,
     // Down from a tab moves focus here, such as the episodes
     down: FocusRequester? = null,
+    // One per tab, so the page can send focus to a given tab (such as up from an episode)
+    tabRequesters: List<FocusRequester> = remember(labels.size) { List(labels.size) { FocusRequester() } },
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val bandHeight = 61.dp
@@ -220,7 +222,6 @@ fun SeriesSectionTabs(
     val underlineColor = Color(0xFFEDECE8)
     // Coming into the tabs, by moving or by a focus request on the whole row, focus goes to the
     // chosen tab, not the one that happens to be nearest or first
-    val tabRequesters = remember(labels.size) { List(labels.size) { FocusRequester() } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -745,6 +746,8 @@ fun SeriesEpisodeRow(
     bleedStart: Dp = 0.dp,
     // Sits on the current episode's card, so the page can put focus right on it
     currentRequester: FocusRequester = remember { FocusRequester() },
+    // Up from an episode moves focus here, such as the episodes tab
+    up: FocusRequester? = null,
 ) {
     // Where the focused episode sits, from the row's (bled) left edge
     val focusedStart = startPadding + bleedStart
@@ -861,10 +864,9 @@ fun SeriesEpisodeRow(
                     modifier =
                         (if (index == currentIndex.coerceAtLeast(0)) Modifier.focusRequester(currentRequester) else Modifier)
                             .then(
-                                if (index == 0 && leftOfFirst != null) {
-                                    Modifier.focusProperties { left = leftOfFirst }
-                                } else {
-                                    Modifier
+                                Modifier.focusProperties {
+                                    if (index == 0 && leftOfFirst != null) left = leftOfFirst
+                                    if (up != null) this.up = up
                                 },
                             ),
                 )

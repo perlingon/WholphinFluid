@@ -603,6 +603,8 @@ fun SeriesDetailsContent(
     // The episode card that last had focus, and a way to put focus on the current one
     var lastFocusedEpisode by remember { mutableIntStateOf(-1) }
     val currentEpisodeRequester = remember { FocusRequester() }
+    // The tabs' own focus targets: Episodes, then Overview
+    val tabRequesters = remember { List(2) { FocusRequester() } }
     // Once loaded, the episode to start at is known for sure, unless an episode has focus already
     LaunchedEffect(loadedEpisodes?.seasonId) {
         val loaded = loadedEpisodes ?: return@LaunchedEffect
@@ -907,6 +909,7 @@ fun SeriesDetailsContent(
                                     selected = mainTab,
                                     onSelect = { mainTab = it },
                                     down = focusRequesters[SEASONS_ROW].takeIf { mainTab == EPISODES_TAB },
+                                    tabRequesters = tabRequesters,
                                     onFocusChanged = {
                                         if (it.hasFocus) {
                                             position = TABS_ROW
@@ -1056,6 +1059,8 @@ fun SeriesDetailsContent(
                                                     // Without the season list the row's fade starts at the screen's edge
                                                     bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
                                                     currentRequester = currentEpisodeRequester,
+                                                    // Up goes to the Episodes tab, not the nearest one
+                                                    up = tabRequesters[EPISODES_TAB],
                                                     onClick = { _, item ->
                                                         position = SEASONS_ROW
                                                         playEpisode(item)
