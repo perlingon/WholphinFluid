@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -487,6 +488,9 @@ fun SeriesEpisodeCard(
     // Always shown large, such as the episode last chosen when focus is elsewhere
     current: Boolean = false,
     onFocusChanged: (FocusState) -> Unit = {},
+    // How much wider the card is right now than where it is heading, in pixels: positive while
+    // it shrinks
+    onWidthExcess: (Float) -> Unit = {},
 ) {
     val width = EpisodeCardWidth
     val imageHeight = 111.dp
@@ -505,6 +509,7 @@ fun SeriesEpisodeCard(
     val dimmed = growOnFocus && !large
     val colour by animateFloatAsState(if (dimmed) 0f else 1f, tween(250), label = "episodeColour")
     val density = LocalDensity.current
+    SideEffect { onWidthExcess(with(density) { (cardWidth - if (large) largeWidth else width).toPx() }) }
     val resources = LocalResources.current
     val shape = RoundedCornerShape(8.dp)
     Surface(
@@ -639,10 +644,12 @@ fun SeriesEpisodeRow(
     val offset = if (leading != null) 1 else 0
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex + offset).coerceAtLeast(0))
     val currentRequester = remember { FocusRequester() }
-    // Moving right, the large card being left behind shrinks while the page scrolls, which pulls
-    // everything after it to the left. The scroll leaves out that shrink, so the two movements
-    // add up to one smooth glide instead of overshooting and snapping back
-    val shrinkBefore = remember { BooleanArray(1) }
+    // Moving right, the large card being left behind shrinks while the row scrolls, which pulls
+    // the focused card to the left as well. The row works out the scroll again on every frame of
+    // it, so each time it leaves out what the cards before the focused one have still to shrink:
+    // the target then stays put and the two movements add up to one glide
+    val widthExcess = remember(episodes) { mutableMapOf<Int, Float>() }
+    val focusedIndex = remember { IntArray(1) { -1 } }
     // The focused episode sits as far left as it can, level with the title
     val leftAligned =
         remember(startPadding, density, growOnFocus) {
@@ -652,12 +659,10 @@ fun SeriesEpisodeRow(
                     size: Float,
                     containerSize: Float,
                 ): Float {
-                    // Only for the scroll right after the focus moved: the row asks again once
-                    // the cards have changed size, and then the shrink has already happened
+                    val focused = focusedIndex[0]
                     val shrink =
-                        if (growOnFocus && shrinkBefore[0]) {
-                            shrinkBefore[0] = false
-                            with(density) { (EpisodeCardLargeWidth - EpisodeCardWidth).toPx() }
+                        if (growOnFocus) {
+                            widthExcess.entries.sumOf { (k, v) -> if (k < focused && v > 0f) v.toDouble() else 0.0 }.toFloat()
                         } else {
                             0f
                         }
@@ -665,6 +670,12 @@ fun SeriesEpisodeRow(
                 }
             }
         }
+    // Tuning values, kept local so Live Edit picks them up: the season list's fade turned on its
+    // side, a short fade at the left edge and a long one towards the right
+    val maskStartAlpha = 0.74f
+    val maskStartFadeEnd = 0.025f
+    val maskEndFadeStart = 0.49f
+    val maskEndFadeEnd = 0.969f
     CompositionLocalProvider(LocalBringIntoViewSpec provides leftAligned) {
         LazyRow(
             state = listState,
@@ -676,6 +687,20 @@ fun SeriesEpisodeRow(
                 modifier
                     .bleedToScreenEnd()
                     .then(if (growOnFocus) Modifier.height(growingRowHeight) else Modifier)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.horizontalGradient(
+                                0f to Color.Black.copy(alpha = maskStartAlpha),
+                                maskStartFadeEnd to Color.Black,
+                                maskEndFadeStart to Color.Black,
+                                maskEndFadeEnd to Color.Transparent,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                     // Focus coming in goes to the current episode
                     .focusRestorer(currentRequester),
         ) {
@@ -697,11 +722,11 @@ fun SeriesEpisodeRow(
                     onLongClick = { episode?.let { onLongClick(index, it) } },
                     onFocusChanged = {
                         if (it.isFocused) {
-                            // The large card so far is before this one, and is about to shrink
-                            shrinkBefore[0] = currentIndex in 0 until index
+                            focusedIndex[0] = index
                             onFocusEpisode(index)
                         }
                     },
+                    onWidthExcess = { widthExcess[index] = it },
                     modifier =
                         (if (index == currentIndex.coerceAtLeast(0)) Modifier.focusRequester(currentRequester) else Modifier)
                             .then(
