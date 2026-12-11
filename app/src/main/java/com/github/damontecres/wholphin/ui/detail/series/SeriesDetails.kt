@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -533,10 +534,12 @@ fun SeriesDetailsContent(
         )?.let { resources.getQuantityString(R.plurals.episode_count, it, it) }
     val tabLabels =
         listOf(
-            // A miniseries' episodes tab says how many there are
-            (if (miniseries) episodeCountText else null) ?: stringResource(R.string.series_episodes_tab),
+            stringResource(R.string.series_episodes_tab),
             stringResource(R.string.series_overview_tab),
         )
+    // Seasons listed beside the episodes only with more than one; otherwise the tabs say how many
+    // episodes there are
+    val showSeasonList = seasons.size > 1 && !miniseries
     // Down at the tabs: the chosen season's backdrop beside the episodes, the series' on the overview
     LaunchedEffect(topBlockHasFocus, mainTab, selectedSeasonItem?.id) {
         if (!topBlockHasFocus) return@LaunchedEffect
@@ -554,7 +557,13 @@ fun SeriesDetailsContent(
         if (episodeList?.seasonId != season.id) delay(200)
         onSelectSeason(season)
     }
-    var focusedEpisode by remember(episodeList?.seasonId) { mutableIntStateOf(episodeList?.initialEpisodeIndex ?: 0) }
+    // While another season's episodes load, the last ones stay, so the page keeps its height
+    val lastEpisodeList = remember { mutableStateOf<EpisodeList.Success?>(null) }
+    SideEffect { if (episodeList != null) lastEpisodeList.value = episodeList }
+    val shownEpisodeList = episodeList ?: lastEpisodeList.value
+    var focusedEpisode by remember(shownEpisodeList?.seasonId) {
+        mutableIntStateOf(shownEpisodeList?.initialEpisodeIndex ?: 0)
+    }
     // An episode has had focus in the row, so the cast and crew follow the episode
     var episodeFocused by remember { mutableStateOf(false) }
     // The chosen episode's cast and crew while an episode is chosen, else the series'
@@ -821,7 +830,9 @@ fun SeriesDetailsContent(
                 // Everything below the first screen, together on the row panel
                 item {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
-                        DetailRowsGroup {
+                        // At least a screen tall, so the panel's top can always reach the top of the
+                        // screen, also while rows below it come and go
+                        DetailRowsGroup(modifier = Modifier.heightIn(min = screenHeight)) {
                             // Tabs, episodes, the text and the buttons: focus here puts this block
                             // at the top of the screen
                             Column(
@@ -838,6 +849,8 @@ fun SeriesDetailsContent(
                                     labels = tabLabels,
                                     selected = mainTab,
                                     onSelect = { mainTab = it },
+                                    trailingText = if (showSeasonList) null else episodeCountText,
+                                    down = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList && mainTab == EPISODES_TAB },
                                     onFocusChanged = {
                                         if (it.hasFocus) {
                                             position = TABS_ROW
@@ -925,8 +938,6 @@ fun SeriesDetailsContent(
                                 } else {
                                     // The seasons on the left, the chosen season's episodes beside
                                     // them, and the focused episode's plot and buttons under those
-                                    // Also with one season; a miniseries' one item reads "6 episodes"
-                                    val showSeasonList = seasons.isNotEmpty()
                                     // Where the focused episode sits: after a glimpse of the one
                                     // before it, or level with the title without the season list
                                     val rowStart =
@@ -940,14 +951,9 @@ fun SeriesDetailsContent(
                                         if (showSeasonList) {
                                             val seasonLabel = stringResource(R.string.tv_season)
                                             SeasonList(
-                                                labels =
-                                                    if (miniseries) {
-                                                        listOf(episodeCountText ?: stringResource(R.string.series_episodes_tab))
-                                                    } else {
-                                                        seasons.map { it?.name ?: seasonLabel }
-                                                    },
-                                                selected = if (miniseries) 0 else selectedSeason,
-                                                selectedDetail = if (miniseries) null else episodeCountText,
+                                                labels = seasons.map { it?.name ?: seasonLabel },
+                                                selected = selectedSeason,
+                                                selectedDetail = episodeCountText,
                                                 onSelect = {
                                                     selectedSeason = it
                                                     seasonChosen = true
@@ -969,12 +975,13 @@ fun SeriesDetailsContent(
                                             verticalArrangement = Arrangement.spacedBy(Spacing.md),
                                             modifier = Modifier.weight(1f),
                                         ) {
-                                            val seasonEpisodes = episodeList?.episodes.orEmpty()
+                                            val seasonEpisodes = shownEpisodeList?.episodes.orEmpty()
                                             SeriesEpisodeRow(
                                                 episodes = seasonEpisodes,
                                                 growOnFocus = true,
                                                 currentIndex = focusedEpisode,
                                                 startPadding = rowStart,
+                                                leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
                                                 onClick = { _, item ->
                                                     position = SEASONS_ROW
                                                     playEpisode(item)

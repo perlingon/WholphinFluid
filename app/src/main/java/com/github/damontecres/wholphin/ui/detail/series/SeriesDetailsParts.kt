@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -193,6 +195,10 @@ fun SeriesSectionTabs(
     onSelect: (Int) -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    // After the tabs, such as "13 episodes" when there is no season list
+    trailingText: String? = null,
+    // Down from a tab moves focus here, such as the season list
+    down: FocusRequester? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val bandHeight = 61.dp
@@ -230,7 +236,10 @@ fun SeriesSectionTabs(
                             contentColor = if (active) underlineColor else otherTabColor,
                             focusedContentColor = Color.White,
                         ),
-                    modifier = Modifier.onFocusChanged { if (it.isFocused && !active) onSelect(index) },
+                    modifier =
+                        Modifier
+                            .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
+                            .focusProperties { if (down != null) this.down = down },
                 ) {
                     Text(
                         text = label,
@@ -252,6 +261,15 @@ fun SeriesSectionTabs(
                                 }.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                     )
                 }
+            }
+            trailingText?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = otherTabColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                )
             }
         }
     }
@@ -282,14 +300,21 @@ fun SeasonList(
     val activeColor = Color(0xFFEDECE8)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
     val selectedRequester = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    // Without focus the chosen season is scrolled to, so it shows and takes focus coming in
+    LaunchedEffect(selected, hasFocus) {
+        if (!hasFocus && selected >= 0) listState.scrollToItem((selected - 1).coerceAtLeast(0))
+    }
     LazyColumn(
         state = listState,
         modifier =
             modifier
                 .width(listWidth)
                 .heightIn(max = maxHeight)
-                .onFocusChanged(onFocusChanged)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .onFocusChanged {
+                    hasFocus = it.hasFocus
+                    onFocusChanged(it)
+                }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
                     // Fades only where the list goes on
@@ -314,7 +339,7 @@ fun SeasonList(
             val active = index == selected
             Surface(
                 onClick = { onSelect(index) },
-                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
+                shape = ClickableSurfaceDefaults.shape(RectangleShape),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                 colors =
                     ClickableSurfaceDefaults.colors(
@@ -325,6 +350,8 @@ fun SeasonList(
                     ),
                 modifier =
                     Modifier
+                        // Room above and below the chosen season
+                        .padding(vertical = if (active) Spacing.sm else 0.dp)
                         .fillMaxWidth()
                         .then(if (active) Modifier.focusRequester(selectedRequester) else Modifier)
                         .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
@@ -572,6 +599,8 @@ fun SeriesEpisodeRow(
     leading: (@Composable () -> Unit)? = null,
     // Where the focused episode sits, from the row's left edge
     startPadding: Dp = HeaderUtils.startPadding,
+    // Left from the first episode moves focus here, such as the season list
+    leftOfFirst: FocusRequester? = null,
 ) {
     // Tuning value, kept local so Live Edit picks it up: as tall as the large card with its
     // texts, so the row keeps its height while cards grow
@@ -646,7 +675,15 @@ fun SeriesEpisodeRow(
                             onFocusEpisode(index)
                         }
                     },
-                    modifier = if (index == currentIndex.coerceAtLeast(0)) Modifier.focusRequester(currentRequester) else Modifier,
+                    modifier =
+                        (if (index == currentIndex.coerceAtLeast(0)) Modifier.focusRequester(currentRequester) else Modifier)
+                            .then(
+                                if (index == 0 && leftOfFirst != null) {
+                                    Modifier.focusProperties { left = leftOfFirst }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                 )
             }
         }

@@ -522,7 +522,6 @@ class SeriesViewModel
                     it.copy(
                         peopleInEpisode = PeopleInItem(),
                         episodes = EpisodeList.Loading,
-                        extras = emptyList(),
                     )
                 }
             }
