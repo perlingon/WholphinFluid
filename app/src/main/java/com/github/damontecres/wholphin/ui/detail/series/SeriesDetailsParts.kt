@@ -93,6 +93,9 @@ private val EpisodeCardLargeImageHeight = 171.dp
 // Width of the season list beside the episodes
 val SeasonListWidth = 91.dp
 
+// The rating star's yellow, as in the quick details
+private val RatingStarColor = Color(0xFFF5C417)
+
 // The gold of the focused episode's frame
 private val EpisodeFocusColor = Color(0xFFC9A24A)
 
@@ -552,12 +555,33 @@ fun SeriesEpisodeCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                episode?.data?.runTimeTicks?.let { ticks ->
-                    Text(
-                        text = resources.formatDuration((ticks / 10_000).milliseconds.roundMinutes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // The length on the left, the episode's rating on the right
+                val runtime = episode?.data?.runTimeTicks
+                val rating = episode?.data?.communityRating
+                if (runtime != null || rating != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = runtime?.let { resources.formatDuration((it / 10_000).milliseconds.roundMinutes) } ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        rating?.let {
+                            Text(
+                                text = "★",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = RatingStarColor,
+                            )
+                            Text(
+                                text = " " + String.format(java.util.Locale.getDefault(), "%.1f", it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
