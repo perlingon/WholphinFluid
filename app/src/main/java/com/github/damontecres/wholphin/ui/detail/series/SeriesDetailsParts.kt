@@ -616,13 +616,17 @@ fun SeriesEpisodeCard(
                 // Not loaded yet: a plain dark fade on the diagonal, no icon
                 Box(
                     modifier =
-                        imageModifier.background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF222222), Color(0xFF111111)),
-                                start = Offset.Zero,
-                                end = Offset.Infinite,
-                            ),
-                        ),
+                        imageModifier.drawBehind {
+                            // At 45 degrees, from the top left corner to the bottom right one
+                            val reach = (size.width + size.height) / 2
+                            drawRect(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF222222), Color(0xFF111111)),
+                                    start = Offset.Zero,
+                                    end = Offset(reach, reach),
+                                ),
+                            )
+                        },
                 )
             } else {
                 ItemCardImage(
