@@ -120,7 +120,7 @@ fun episodeTitle(
 
 /**
  * The episode to start or continue with, at the top of the series page: a heading, the episode's
- * picture, its number and name, and the play button with the time left and the end time
+ * picture (only when continuing), its number and name, and the play button with the time left and the end time
  */
 @Composable
 fun SeriesContinueBlock(
@@ -153,22 +153,25 @@ fun SeriesContinueBlock(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 verticalAlignment = Alignment.Top,
             ) {
-                ItemCardImage(
-                    item = episode,
-                    name = episode.name,
-                    showOverlay = true,
-                    favorite = false,
-                    watched = false,
-                    unwatchedCount = -1,
-                    watchedPercent = episode.data.userData?.playedPercentage,
-                    numberOfVersions = -1,
-                    contentScale = ContentScale.Crop,
-                    fillWidth = with(density) { thumbWidth.roundToPx() },
-                    modifier =
-                        Modifier
-                            .size(thumbWidth, thumbHeight)
-                            .clip(RoundedCornerShape(3.dp)),
-                )
+                // Only once started: the first episode's picture could give away what happens
+                if (started) {
+                    ItemCardImage(
+                        item = episode,
+                        name = episode.name,
+                        showOverlay = true,
+                        favorite = false,
+                        watched = false,
+                        unwatchedCount = -1,
+                        watchedPercent = episode.data.userData?.playedPercentage,
+                        numberOfVersions = -1,
+                        contentScale = ContentScale.Crop,
+                        fillWidth = with(density) { thumbWidth.roundToPx() },
+                        modifier =
+                            Modifier
+                                .size(thumbWidth, thumbHeight)
+                                .clip(RoundedCornerShape(3.dp)),
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(
                         text = episodeTitle(episode, miniseries),
