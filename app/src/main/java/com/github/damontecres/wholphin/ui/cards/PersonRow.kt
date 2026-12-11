@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -42,6 +43,8 @@ fun PersonRow(
     onLongClick: ((Int, Person) -> Unit)? = null,
     // A badge on each card with how many titles in the library the person is in
     showAppearances: Boolean = false,
+    // Moves the headline and the first card further right, such as to line up with text above
+    extraStart: Dp = 0.dp,
 ) {
     val firstFocus = remember { FocusRequester() }
     var position by rememberInt()
@@ -53,7 +56,7 @@ fun PersonRow(
             text = stringResource(title),
             style = MaterialTheme.typography.rowHeadline,
             color = BackdropContrast.rowText(),
-            modifier = Modifier.padding(start = FluidLayout.headlineInset()),
+            modifier = Modifier.padding(start = FluidLayout.headlineInset() + extraStart),
         )
         LazyRow(
             state = rememberLazyListState(),
@@ -61,7 +64,7 @@ fun PersonRow(
             contentPadding =
                 PaddingValues(
                     // The first card lines up with the headlines; the rest scroll full width
-                    start = FluidLayout.rowStart(Spacing.sm),
+                    start = FluidLayout.rowStart(Spacing.sm) + extraStart,
                     end = Spacing.sm,
                     top = Spacing.sm,
                     bottom = Spacing.sm,

@@ -710,6 +710,13 @@ fun SeriesDetailsContent(
     val panelStart = (HeaderUtils.startPadding - Spacing.md).coerceAtLeast(0.dp)
     // From the episodes' left edge to the focused episode, so a bit of the one before it shows
     val episodePeek = 66.dp
+    // Where the focused episode sits: after a glimpse of the one before it, or level with the
+    // title without the season list
+    val rowStart = if (showSeasonList) episodePeek else (HeaderUtils.startPadding - panelStart)
+    // The episode's cast and crew line up with its plot and buttons
+    val episodePeopleIndent =
+        (panelStart + (if (showSeasonList) SeasonListWidth else 0.dp) + rowStart - HeaderUtils.startPadding)
+            .coerceAtLeast(0.dp)
 
     Box(modifier = modifier) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
@@ -938,10 +945,6 @@ fun SeriesDetailsContent(
                                 } else {
                                     // The seasons on the left, the chosen season's episodes beside
                                     // them, and the focused episode's plot and buttons under those
-                                    // Where the focused episode sits: after a glimpse of the one
-                                    // before it, or level with the title without the season list
-                                    val rowStart =
-                                        if (showSeasonList) episodePeek else (HeaderUtils.startPadding - panelStart)
                                     Row(
                                         modifier =
                                             Modifier
@@ -1034,6 +1037,7 @@ fun SeriesDetailsContent(
                                     people = list,
                                     title = if (episodePeople != null) R.string.cast_in_episode_title else R.string.cast_title,
                                     showAppearances = true,
+                                    extraStart = if (episodePeople != null) episodePeopleIndent else 0.dp,
                                     onClick = {
                                         position = PEOPLE_ROW
                                         onClickPerson.invoke(it)
@@ -1060,6 +1064,7 @@ fun SeriesDetailsContent(
                                             R.string.behind_the_camera
                                         },
                                     showAppearances = true,
+                                    extraStart = if (episodePeople != null) episodePeopleIndent else 0.dp,
                                     onClick = {
                                         position = CREW_ROW
                                         onClickPerson.invoke(it)

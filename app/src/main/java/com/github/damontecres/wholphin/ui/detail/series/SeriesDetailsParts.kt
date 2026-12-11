@@ -90,6 +90,9 @@ private val EpisodeCardWidth = 198.dp
 private val EpisodeCardLargeWidth = 320.dp
 private val EpisodeCardLargeImageHeight = 171.dp
 
+// Width of the season list beside the episodes
+val SeasonListWidth = 91.dp
+
 // The gold of the focused episode's frame
 private val EpisodeFocusColor = Color(0xFFC9A24A)
 
@@ -293,7 +296,7 @@ fun SeasonList(
     modifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val listWidth = 91.dp
+    val listWidth = SeasonListWidth
     val maxHeight = 400.dp
     val fade = 48.dp
     val otherColor = Color(0xFFC6C6C8)
