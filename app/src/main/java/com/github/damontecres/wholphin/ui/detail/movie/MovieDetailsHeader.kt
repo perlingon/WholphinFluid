@@ -47,7 +47,7 @@ fun MovieDetailsHeader(
             ) {
                 // The time left and end time sit beside the play button instead
                 QuickDetails(
-                    movie.ui.quickDetails.let { it.copy(basic = it.basicWithoutTimeLeft) },
+                    movie.ui.quickDetails.let { it.copy(basic = it.basicWithoutRuntime) },
                     null,
                     Modifier.padding(start = HeaderUtils.startPadding),
                 )

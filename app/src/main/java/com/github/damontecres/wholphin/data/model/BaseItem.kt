@@ -118,7 +118,10 @@ data class BaseItem(
                     )
                 }
 
-    private fun basicQuickDetails(timeLeft: String?): AnnotatedString =
+    private fun basicQuickDetails(
+        timeLeft: String?,
+        withRuntime: Boolean = true,
+    ): AnnotatedString =
         buildAnnotatedString {
             val details =
                 buildList {
@@ -182,6 +185,7 @@ data class BaseItem(
                         }
                     }
                     data.runTimeTicks
+                        ?.takeIf { withRuntime }
                         ?.ticks
                         ?.roundMinutes
                         ?.takeIf { it > Duration.ZERO }
@@ -234,6 +238,8 @@ data class BaseItem(
                     basic = basicQuickDetails(timeLeft),
                     // The movie page shows the time left beside its play button instead
                     basicWithoutTimeLeft = basicQuickDetails(null),
+                    // Movie and series pages show the length beside the play button instead
+                    basicWithoutRuntime = basicQuickDetails(null, withRuntime = false),
                     officialRating =
                         data.officialRating?.let {
                             buildAnnotatedString {
@@ -376,6 +382,7 @@ data class BaseItemUi(
 data class QuickDetailsData(
     val basic: AnnotatedString,
     val basicWithoutTimeLeft: AnnotatedString = basic,
+    val basicWithoutRuntime: AnnotatedString = basicWithoutTimeLeft,
     val officialRating: AnnotatedString? = null,
     val criticRating: AnnotatedString? = null,
     val communityRating: AnnotatedString? = null,

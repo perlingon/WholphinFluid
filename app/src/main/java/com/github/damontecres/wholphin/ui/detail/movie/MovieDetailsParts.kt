@@ -89,8 +89,8 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 /**
- * The movie page's play button with its label always showing, and beside it the time left and
- * when the film would end if started now
+ * The movie page's play button with its label always showing, and beside it the length (or the
+ * time left) and when the film would end if started now
  */
 @Composable
 fun MoviePlayRow(
@@ -132,13 +132,17 @@ fun MoviePlayRow(
                 val resources = LocalResources.current
                 val now by LocalClock.current.now
                 Column {
-                    if (resumePosition > Duration.ZERO) {
-                        Text(
-                            text = resources.getString(R.string.time_left, resources.formatDuration(left.roundMinutes)),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                    // Above the end time: the time left when resumed, otherwise the length
+                    Text(
+                        text =
+                            if (resumePosition > Duration.ZERO) {
+                                resources.getString(R.string.time_left, resources.formatDuration(left.roundMinutes))
+                            } else {
+                                resources.formatDuration(left.roundMinutes)
+                            },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                     Text(
                         text =
                             resources.getString(

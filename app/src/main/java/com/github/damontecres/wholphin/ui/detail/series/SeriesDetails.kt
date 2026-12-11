@@ -1259,7 +1259,7 @@ fun SeriesDetailsHeader(
                         .padding(start = HeaderUtils.startPadding)
                         .width(FluidLayout.headlineWidth()),
             ) {
-                QuickDetails(series.ui.quickDetails, null)
+                QuickDetails(series.ui.quickDetails.let { it.copy(basic = it.basicWithoutRuntime) }, null)
                 overview?.let {
                     OverviewText(
                         overview = it,
