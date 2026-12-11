@@ -979,6 +979,12 @@ fun SeriesDetailsContent(
                                                     }
                                                 },
                                                 toEpisodes = focusRequesters[SEASONS_ROW],
+                                                belowLast =
+                                                    when {
+                                                        cast.isNotEmpty() -> focusRequesters[PEOPLE_ROW]
+                                                        crew.isNotEmpty() -> focusRequesters[CREW_ROW]
+                                                        else -> null
+                                                    },
                                                 modifier =
                                                     Modifier
                                                         // As in the design: just below the top of the large episode

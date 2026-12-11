@@ -310,6 +310,8 @@ fun SeasonList(
     // Right from a season moves focus here, the episodes
     toEpisodes: FocusRequester,
     modifier: Modifier = Modifier,
+    // Down from the last season moves focus here, such as the cast
+    belowLast: FocusRequester? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val listWidth = SeasonListWidth
@@ -409,7 +411,10 @@ fun SeasonList(
                             .fillMaxWidth()
                             .then(if (active) Modifier.focusRequester(selectedRequester) else Modifier)
                             .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
-                            .focusProperties { right = toEpisodes },
+                            .focusProperties {
+                                right = toEpisodes
+                                if (index == labels.lastIndex && belowLast != null) down = belowLast
+                            },
                 ) {
                     Column(
                         modifier =
