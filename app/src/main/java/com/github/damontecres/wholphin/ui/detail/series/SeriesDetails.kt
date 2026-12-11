@@ -610,6 +610,34 @@ fun SeriesDetailsContent(
     val density = LocalDensity.current
     // The tabs' own focus targets: Episodes, then Overview
     val tabRequesters = remember { List(2) { FocusRequester() } }
+    // Back on the first screen of a show being watched: the season and episode to continue with
+    // become the current ones again, so going down to the episodes always lands there
+    val backToContinue = {
+        val episode = nextUp?.takeIf { started }
+        val seasonIndex =
+            episode?.let {
+                seasons.indexOfFirst { season ->
+                    season?.id == it.data.seasonId ||
+                        (season?.indexNumber != null && season.indexNumber == it.data.parentIndexNumber)
+                }
+            } ?: -1
+        if (episode != null && seasonIndex >= 0) {
+            mainTab = EPISODES_TAB
+            selectedSeason = seasonIndex
+            // Same season as before: its episode is set here (another season starts there itself)
+            if (seasons.getOrNull(seasonIndex)?.id == selectedSeasonItem?.id) {
+                val byNumber = ((episode.data.indexNumber ?: 1) - 1).coerceAtLeast(0)
+                focusedEpisode =
+                    loadedEpisodes
+                        ?.episodes
+                        ?.let { list ->
+                            byNumber.takeIf { list.getOrNull(it)?.id == episode.id }
+                                ?: list.indexOfFirst { it?.id == episode.id }.takeIf { it >= 0 }
+                        } ?: byNumber
+                focusedInSeason = false
+            }
+        }
+    }
     // Once loaded, the episode to start at is known for sure, unless an episode has focus already
     LaunchedEffect(loadedEpisodes?.seasonId) {
         val loaded = loadedEpisodes ?: return@LaunchedEffect
@@ -809,7 +837,10 @@ fun SeriesDetailsContent(
                                     .heightIn(min = screenHeight)
                                     .onFocusChanged {
                                         // Back up from the seasons and episodes: the page's own backdrop again
-                                        if (it.hasFocus && !firstScreenHasFocus) onShowTop()
+                                        if (it.hasFocus && !firstScreenHasFocus) {
+                                            onShowTop()
+                                            backToContinue()
+                                        }
                                         firstScreenHasFocus = it.hasFocus
                                     },
                         ) {
