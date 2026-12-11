@@ -593,7 +593,7 @@ fun SeriesEpisodeCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // The length on the left, the episode's rating on the right
+                // The episode's rating on the left, its length on the right
                 val runtime = episode?.data?.runTimeTicks
                 val rating = episode?.data?.communityRating
                 if (runtime != null || rating != null) {
@@ -601,12 +601,6 @@ fun SeriesEpisodeCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = runtime?.let { resources.formatDuration((it / 10_000).milliseconds.roundMinutes) } ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
                         rating?.let {
                             Text(
                                 text = "★",
@@ -615,6 +609,14 @@ fun SeriesEpisodeCard(
                             )
                             Text(
                                 text = " " + String.format(java.util.Locale.getDefault(), "%.1f", it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        runtime?.let {
+                            Text(
+                                text = resources.formatDuration((it / 10_000).milliseconds.roundMinutes),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
