@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusProperties
@@ -215,6 +216,8 @@ fun SeriesSectionTabs(
     down: FocusRequester? = null,
     // One per tab, so the page can send focus to a given tab (such as up from an episode)
     tabRequesters: List<FocusRequester> = remember(labels.size) { List(labels.size) { FocusRequester() } },
+    // Moving down into the tabs from above focuses this tab, whichever tab is chosen
+    enterFromAbove: Int? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val bandHeight = 61.dp
@@ -229,10 +232,16 @@ fun SeriesSectionTabs(
             modifier
                 .height(bandHeight)
                 .onFocusChanged(onFocusChanged)
-                .focusGroup()
+                // Before focusGroup, so the properties belong to the group itself (after it they
+                // only reached the tabs, and moving in landed on the nearest tab)
                 .focusProperties {
-                    onEnter = { tabRequesters.getOrNull(selected)?.tryRequestFocus() }
-                },
+                    onEnter = {
+                        val target =
+                            enterFromAbove?.takeIf { requestedFocusDirection == FocusDirection.Down }
+                                ?: selected
+                        tabRequesters.getOrNull(target)?.tryRequestFocus()
+                    }
+                }.focusGroup(),
     ) {
         TitleOrLogo(
             item = series,

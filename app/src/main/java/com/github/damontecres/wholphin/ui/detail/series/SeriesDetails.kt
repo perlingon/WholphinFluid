@@ -928,6 +928,7 @@ fun SeriesDetailsContent(
                                     onSelect = { mainTab = it },
                                     down = focusRequesters[SEASONS_ROW].takeIf { mainTab == EPISODES_TAB },
                                     tabRequesters = tabRequesters,
+                                    enterFromAbove = EPISODES_TAB,
                                     onFocusChanged = {
                                         if (it.hasFocus) {
                                             position = TABS_ROW
