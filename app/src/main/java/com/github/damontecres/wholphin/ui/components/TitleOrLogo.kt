@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -42,13 +43,15 @@ fun TitleOrLogo(
     logoImageUrl: String?,
     showLogo: Boolean,
     modifier: Modifier = Modifier,
+    // The logo keeps its own shape within these two limits: a wide logo is stopped by the
+    // width, a tall or square one by the height
+    logoMaxWidth: Dp = 280.dp,
+    logoMaxHeight: Dp = 85.dp,
+    // A smaller name when there is no logo, such as beside tabs
+    small: Boolean = false,
 ) {
     OnBackdropHeader {
         var imageError by remember { mutableStateOf(false) }
-        // The logo keeps its own shape within these two limits: a wide logo is stopped by the
-        // width, a tall or square one by the height
-        val logoMaxWidth = 280.dp
-        val logoMaxHeight = 85.dp
         // Width to height of the logo, known once it has loaded
         var logoAspect by remember(logoImageUrl) { mutableStateOf<Float?>(null) }
         // Whether the logo is monochrome and how light it is, known once it has loaded. A light
@@ -119,7 +122,7 @@ fun TitleOrLogo(
                         },
                 )
             } else {
-                Title(title, Modifier)
+                Title(title, Modifier, small)
             }
         }
     }
@@ -129,13 +132,14 @@ fun TitleOrLogo(
 private fun Title(
     title: String?,
     modifier: Modifier = Modifier,
+    small: Boolean = false,
 ) {
     Text(
         text = title ?: "",
         color = MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 2,
+        style = if (small) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+        fontWeight = if (small) FontWeight.Bold else FontWeight.SemiBold,
+        maxLines = if (small) 1 else 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
@@ -146,6 +150,9 @@ fun TitleOrLogo(
     item: BaseItem?,
     showLogo: Boolean,
     modifier: Modifier = Modifier,
+    logoMaxWidth: Dp = 280.dp,
+    logoMaxHeight: Dp = 85.dp,
+    small: Boolean = false,
 ) {
     val logoImageUrl = rememberLogoUrl(item)
     TitleOrLogo(
@@ -153,6 +160,9 @@ fun TitleOrLogo(
         logoImageUrl = logoImageUrl,
         showLogo = showLogo,
         modifier = modifier,
+        logoMaxWidth = logoMaxWidth,
+        logoMaxHeight = logoMaxHeight,
+        small = small,
     )
 }
 

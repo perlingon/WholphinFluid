@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail.series
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -15,11 +16,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -67,6 +71,7 @@ import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
+import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEnd
 import com.github.damontecres.wholphin.ui.detail.movie.MoviePlayRow
 import com.github.damontecres.wholphin.ui.detail.movie.consensusTagName
@@ -176,58 +181,43 @@ fun SeriesContinueBlock(
 }
 
 /**
- * The tabs above a series' seasons: "Overview" first, then one per season. The tab with focus is
- * the chosen one
+ * The row above the episodes: the series' logo (or name), small, then the tabs "Episodes" and
+ * "Overview". The tab with focus is the chosen one
  */
 @Composable
-fun SeasonTabs(
+fun SeriesSectionTabs(
+    series: BaseItem,
+    showLogo: Boolean,
     labels: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
-    // Right from the last tab moves focus here (the episodes below) instead of stopping
-    afterLast: FocusRequester? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val bandHeight = 61.dp
     val otherTabColor = Color(0xFFC6C6C8)
     val underlineColor = Color(0xFFEDECE8)
-    // Where the first tab starts, its text level with the title
-    val tabsStart = (HeaderUtils.startPadding - Spacing.lg).coerceAtLeast(0.dp)
-    Box(
-        contentAlignment = Alignment.BottomStart,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         modifier =
             modifier
-                .fillMaxWidth()
                 .height(bandHeight)
                 .onFocusChanged(onFocusChanged),
     ) {
-        LazyRow(
-            verticalAlignment = Alignment.Bottom,
-            contentPadding = PaddingValues(start = tabsStart),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    // The tabs fade out towards both ends of the row, as the gradient in the design.
-                    // On the left the fade ends where the first tab starts, so it never fades
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        val leftEnd = (tabsStart.toPx() / size.width).coerceIn(0f, 0.5f)
-                        drawRect(
-                            brush =
-                                Brush.horizontalGradient(
-                                    0f to (if (leftEnd > 0f) Color.Transparent else Color.Black),
-                                    leftEnd to Color.Black,
-                                    0.76f to Color.Black,
-                                    0.95f to Color.Transparent,
-                                ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }.focusRestorer(),
+        TitleOrLogo(
+            item = series,
+            showLogo = showLogo,
+            logoMaxWidth = 107.dp,
+            logoMaxHeight = 45.dp,
+            small = true,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.focusRestorer(),
         ) {
-            itemsIndexed(labels) { index, label ->
+            labels.forEachIndexed { index, label ->
                 val active = index == selected
                 Surface(
                     onClick = { onSelect(index) },
@@ -240,18 +230,16 @@ fun SeasonTabs(
                             contentColor = if (active) underlineColor else otherTabColor,
                             focusedContentColor = Color.White,
                         ),
-                    modifier =
-                        Modifier
-                            .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
-                            .focusProperties {
-                                if (index == labels.lastIndex && afterLast != null) right = afterLast
-                            },
+                    modifier = Modifier.onFocusChanged { if (it.isFocused && !active) onSelect(index) },
                 ) {
-                    Column(
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
                         modifier =
                             Modifier
-                                // The active tab has a white line along its bottom edge, the
-                                // whole width of the tab
+                                // The chosen tab has a white line along its bottom edge
                                 .drawBehind {
                                     if (active) {
                                         val line = 2.dp.toPx()
@@ -261,18 +249,114 @@ fun SeasonTabs(
                                             size = Size(size.width, line),
                                         )
                                     }
-                                }.padding(
-                                    start = Spacing.lg,
-                                    end = Spacing.lg,
-                                    top = if (active) Spacing.md else Spacing.sm,
-                                    bottom = Spacing.sm,
+                                }.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The seasons, one under the other, beside the episodes. The chosen one is larger, with its
+ * episode count, and has a thick white line on its right; the others a thin grey one. The season
+ * with focus is the chosen one. The list fades out at an end where there are more seasons
+ */
+@Composable
+fun SeasonList(
+    labels: List<String>,
+    selected: Int,
+    // Under the chosen season's name, such as "12 episodes"
+    selectedDetail: String?,
+    onSelect: (Int) -> Unit,
+    onFocusChanged: (FocusState) -> Unit,
+    // Right from a season moves focus here, the episodes
+    toEpisodes: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val listWidth = 91.dp
+    val maxHeight = 400.dp
+    val fade = 48.dp
+    val otherColor = Color(0xFFC6C6C8)
+    val activeColor = Color(0xFFEDECE8)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
+    val selectedRequester = remember { FocusRequester() }
+    LazyColumn(
+        state = listState,
+        modifier =
+            modifier
+                .width(listWidth)
+                .heightIn(max = maxHeight)
+                .onFocusChanged(onFocusChanged)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    // Fades only where the list goes on
+                    val top = listState.canScrollBackward
+                    val bottom = listState.canScrollForward
+                    if (top || bottom) {
+                        val edge = (fade.toPx() / size.height).coerceIn(0f, 0.5f)
+                        drawRect(
+                            brush =
+                                Brush.verticalGradient(
+                                    0f to (if (top) Color.Transparent else Color.Black),
+                                    edge to Color.Black,
+                                    1f - edge to Color.Black,
+                                    1f to (if (bottom) Color.Transparent else Color.Black),
                                 ),
-                    ) {
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }.focusRestorer(selectedRequester),
+    ) {
+        itemsIndexed(labels) { index, label ->
+            val active = index == selected
+            Surface(
+                onClick = { onSelect(index) },
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                colors =
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.White.copy(alpha = .12f),
+                        contentColor = if (active) activeColor else otherColor,
+                        focusedContentColor = Color.White,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (active) Modifier.focusRequester(selectedRequester) else Modifier)
+                        .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
+                        .focusProperties { right = toEpisodes },
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            // The line on the right: thick and white for the chosen season
+                            .drawBehind {
+                                val line = (if (active) 4.dp else 1.dp).toPx()
+                                drawRect(
+                                    color = if (active) activeColor else otherColor.copy(alpha = .5f),
+                                    topLeft = Offset(size.width - line, 0f),
+                                    size = Size(line, size.height),
+                                )
+                            }.padding(end = Spacing.sm + 4.dp, top = Spacing.sm, bottom = Spacing.sm),
+                ) {
+                    Text(
+                        text = label,
+                        style = if (active) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (active && selectedDetail != null) {
                         Text(
-                            text = label,
-                            style = if (active) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            text = selectedDetail,
+                            style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -282,92 +366,78 @@ fun SeasonTabs(
 }
 
 /**
- * A small poster of the series with its name, year, genre, length and rating beside it
+ * The series' poster with its name, year, number of seasons, age rating, score and genre beside it
  */
 @Composable
-fun SeriesInfoCard(
+fun SeriesPosterInfo(
     series: BaseItem,
-    // How many episodes (a miniseries) or seasons it has; null leaves the line out
+    // Such as "3 seasons"; null leaves the line out
     countText: String?,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    onFocusChanged: (FocusState) -> Unit = {},
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val posterWidth = 75.dp
-    val posterHeight = 112.dp
+    val posterWidth = 113.dp
+    val posterHeight = 169.dp
+    val textWidth = 116.dp
     val density = LocalDensity.current
     val dto = series.data
-    val content =
-        @Composable {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                ItemCardImage(
-                    item = series,
-                    name = series.name,
-                    showOverlay = false,
-                    favorite = false,
-                    watched = false,
-                    unwatchedCount = -1,
-                    watchedPercent = null,
-                    numberOfVersions = -1,
-                    contentScale = ContentScale.Crop,
-                    fillHeight = with(density) { posterHeight.roundToPx() },
-                    modifier =
-                        Modifier
-                            .size(posterWidth, posterHeight)
-                            .clip(RoundedCornerShape(4.dp)),
+    OnBackdropHeader {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalAlignment = Alignment.Top,
+            modifier = modifier,
+        ) {
+            ItemCardImage(
+                item = series,
+                name = series.name,
+                showOverlay = false,
+                favorite = false,
+                watched = false,
+                unwatchedCount = -1,
+                watchedPercent = null,
+                numberOfVersions = -1,
+                contentScale = ContentScale.Crop,
+                fillHeight = with(density) { posterHeight.roundToPx() },
+                modifier =
+                    Modifier
+                        .size(posterWidth, posterHeight)
+                        .clip(RoundedCornerShape(8.dp)),
+            )
+            Column(modifier = Modifier.width(textWidth)) {
+                Text(
+                    text = series.name ?: "",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(
-                        text = series.name ?: "",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val lines =
-                        listOfNotNull(
-                            listOfNotNull(dto.productionYear?.toString(), dto.genres?.firstOrNull())
-                                .joinToString(" ")
-                                .ifBlank { null },
-                            countText,
-                            listOfNotNull(
-                                dto.officialRating,
-                                dto.communityRating?.let { "★ " + String.format(java.util.Locale.getDefault(), "%.1f", it) },
-                            ).joinToString(" ").ifBlank { null },
-                        )
-                    lines.forEach {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                dto.productionYear?.let { DetailLine(it.toString()) }
+                // A gap, then the rest
+                Spacer(Modifier.height(Spacing.md))
+                countText?.let { DetailLine(it) }
+                listOfNotNull(
+                    dto.officialRating,
+                    dto.communityRating?.let { "★ " + String.format(java.util.Locale.getDefault(), "%.1f", it) },
+                ).joinToString("  ")
+                    .ifBlank { null }
+                    ?.let { DetailLine(it) }
+                dto.genres?.firstOrNull()?.let { DetailLine(it) }
             }
         }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-            colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.White.copy(alpha = .12f),
-                ),
-            modifier = modifier.onFocusChanged(onFocusChanged),
-        ) {
-            Box(Modifier.padding(Spacing.sm)) { content() }
-        }
-    } else {
-        Box(modifier) { content() }
     }
+}
+
+@Composable
+private fun DetailLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /**
@@ -389,12 +459,18 @@ fun SeriesEpisodeCard(
     val imageHeight = 111.dp
     val largeWidth = EpisodeCardLargeWidth
     val largeImageHeight = EpisodeCardLargeImageHeight
+    // How visible a dimmed card's picture and texts are
+    val dimmedImageAlpha = 0.57f
+    val dimmedTextAlpha = 0.77f
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val large = growOnFocus && (focused || current)
     val spec = tween<Dp>(durationMillis = 250, easing = FastOutSlowInEasing)
     val cardWidth by animateDpAsState(if (large) largeWidth else width, spec, label = "episodeWidth")
     val cardImageHeight by animateDpAsState(if (large) largeImageHeight else imageHeight, spec, label = "episodeHeight")
+    // Beside the large card, the others are dimmed and without colour
+    val dimmed = growOnFocus && !large
+    val colour by animateFloatAsState(if (dimmed) 0f else 1f, tween(250), label = "episodeColour")
     val density = LocalDensity.current
     val resources = LocalResources.current
     val shape = RoundedCornerShape(8.dp)
@@ -430,9 +506,12 @@ fun SeriesEpisodeCard(
                         .clip(shape)
                         .then(
                             if (focused) Modifier.border(2.dp, EpisodeFocusColor, shape) else Modifier,
-                        ),
+                        ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha) else Modifier),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.graphicsLayer { alpha = 1f - (1f - colour) * (1f - dimmedTextAlpha) },
+            ) {
                 Text(
                     text =
                         listOfNotNull(episode?.data?.indexNumber?.let { "$it." }, episode?.name)
@@ -456,6 +535,27 @@ fun SeriesEpisodeCard(
 }
 
 /**
+ * Takes the colour out of what it draws ([amount] 1 = grey) and fades it towards [dimAlpha]. Without
+ * colour needs Android 10; before that the picture is only faded
+ */
+private fun Modifier.withoutColour(
+    amount: Float,
+    dimAlpha: Float,
+): Modifier =
+    if (amount <= 0f) {
+        this
+    } else {
+        graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+            alpha = 1f - amount * (1f - dimAlpha)
+        }.drawWithContent {
+            drawContent()
+            // Keeps the picture's lightness, takes the colour from this grey
+            drawRect(Color.Gray, alpha = amount, blendMode = BlendMode.Saturation)
+        }
+    }
+
+/**
  * A row of episodes that runs to the right edge of the screen, the cards lined up at the bottom
  * so a larger focused one grows upwards. [leading] comes first, such as the series' info card
  */
@@ -470,12 +570,13 @@ fun SeriesEpisodeRow(
     growOnFocus: Boolean = false,
     currentIndex: Int = -1,
     leading: (@Composable () -> Unit)? = null,
+    // Where the focused episode sits, from the row's left edge
+    startPadding: Dp = HeaderUtils.startPadding,
 ) {
     // Tuning value, kept local so Live Edit picks it up: as tall as the large card with its
     // texts, so the row keeps its height while cards grow
     val growingRowHeight = 248.dp
     val density = LocalDensity.current
-    val startPadding = HeaderUtils.startPadding
     // Room after the last episode, so it too can move to the left and the row visibly ends
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPadding - EpisodeCardLargeWidth).coerceAtLeast(Spacing.xl)
@@ -564,9 +665,9 @@ fun SeriesTextBlock(
     modifier: Modifier = Modifier,
     // Under the text, above the buttons, such as the renewal line
     below: (@Composable () -> Unit)? = null,
-) {
     // Lines stay short enough to read comfortably
-    val textMaxWidth = 584.dp
+    textMaxWidth: Dp = 584.dp,
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier,

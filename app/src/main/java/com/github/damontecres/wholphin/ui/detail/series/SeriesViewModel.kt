@@ -347,6 +347,10 @@ class SeriesViewModel
         @Volatile
         private var continueSeasonNumber: Int? = null
 
+        // The season whose episodes were asked for last
+        @Volatile
+        private var episodesSeasonId: UUID? = null
+
         /**
          * The top of the series page: the backdrop of the season to continue in when there is one,
          * else the series'
@@ -356,7 +360,8 @@ class SeriesViewModel
         /** The series' own backdrop, as on the overview tab */
         fun showSeriesBackdrop() = showSeasonBackdrop(null)
 
-        private fun showSeasonBackdrop(seasonNumber: Int?) {
+        /** A season's backdrop, such as for the season chosen beside the episodes */
+        fun showSeasonBackdrop(seasonNumber: Int?) {
             val target = seasonNumber
             if (currentSeasonNumber == target) return
             currentSeasonNumber = target
@@ -501,8 +506,11 @@ class SeriesViewModel
         fun loadEpisodes(
             seasonId: UUID,
             seasonNum: Int?,
+            // Also switch to the season's backdrop
+            showBackdrop: Boolean = true,
         ) {
-            if (currentSeasonNumber != seasonNum) {
+            episodesSeasonId = seasonId
+            if (showBackdrop && currentSeasonNumber != seasonNum) {
                 currentSeasonNumber = seasonNum
                 state.value.series.successValue?.let { series ->
                     viewModelScope.launchDefault { submitBackdrop(series) }
@@ -529,7 +537,7 @@ class SeriesViewModel
                         EpisodeList.Error(e)
                     }
                 // Another season may have been chosen while this one loaded
-                if (currentSeasonNumber == seasonNum) _state.update { it.copy(episodes = episodes) }
+                if (episodesSeasonId == seasonId) _state.update { it.copy(episodes = episodes) }
             }
             viewModelScope.launchIO {
                 val extras = extrasService.getExtras(seasonId)

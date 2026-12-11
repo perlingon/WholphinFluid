@@ -552,7 +552,8 @@ fun FranchiseCarousel(
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
     // Also used for a series' seasons
-    title: String = stringResource(R.string.same_franchise),
+    // null leaves the heading out
+    title: String? = stringResource(R.string.same_franchise),
     posterHeight: Dp = 126.dp,
     // Gap to the text beside it (on top of the row's own spacing); none when placed under it
     startGap: Dp = Spacing.md,
@@ -561,11 +562,13 @@ fun FranchiseCarousel(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier.padding(start = startGap),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.rowHeadline,
-            color = BackdropContrast.rowText(),
-        )
+        title?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.rowHeadline,
+                color = BackdropContrast.rowText(),
+            )
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             // Room for the focused card to grow

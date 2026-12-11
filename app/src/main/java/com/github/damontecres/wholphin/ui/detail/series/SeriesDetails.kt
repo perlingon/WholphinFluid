@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
 import android.content.res.Resources
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -231,6 +231,11 @@ fun SeriesDetails(
                 renewal = state.renewal,
                 peopleInEpisode = state.peopleInEpisode,
                 onEpisodeChosen = viewModel::lookupPeopleInEpisode,
+                onShowSeason = { viewModel.showSeasonBackdrop(it.indexNumber) },
+                restartEpisode = { viewModel.navigateTo(Destination.Playback(it.id, 0L)) },
+                episodeFavoriteOnClick = { index, episode ->
+                    viewModel.setFavorite(episode.id, !(episode.data.userData?.isFavorite ?: false), index)
+                },
                 initialSeasonEpisode = initialSeasonEpisode,
                 miniseries = state.isMiniseries,
                 played = played,
@@ -281,7 +286,7 @@ fun SeriesDetails(
                 episodeWatchOnClick = { index, episode ->
                     viewModel.setWatched(episode.id, !(episode.data.userData?.played ?: false), index)
                 },
-                onSelectSeason = { viewModel.loadEpisodes(it.id, it.indexNumber) },
+                onSelectSeason = { viewModel.loadEpisodes(it.id, it.indexNumber, showBackdrop = false) },
                 onShowOverview = viewModel::showSeriesBackdrop,
                 onShowTop = viewModel::showDefaultBackdrop,
                 watchOnClick = { showWatchConfirmation = true },
@@ -380,6 +385,10 @@ fun SeriesDetailsContent(
     // The chosen episode's own cast and crew, once loaded
     peopleInEpisode: PeopleInItem,
     onEpisodeChosen: suspend (BaseItem) -> Unit,
+    // The backdrop of the season chosen beside the episodes
+    onShowSeason: (BaseItem) -> Unit,
+    restartEpisode: (BaseItem) -> Unit,
+    episodeFavoriteOnClick: (Int, BaseItem) -> Unit,
     initialSeasonEpisode: SeasonEpisodeIds?,
     miniseries: Boolean,
     played: Boolean,
@@ -412,7 +421,7 @@ fun SeriesDetailsContent(
     val resources = LocalResources.current
 
     var position by rememberInt()
-    val focusRequesters = remember { List(DISCOVER_ROW + 1) { FocusRequester() } }
+    val focusRequesters = remember { List(SEASON_LIST_ROW + 1) { FocusRequester() } }
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
 
     // While focus is in the first screen or in the block right under it (tabs, episodes, text and
@@ -475,74 +484,85 @@ fun SeriesDetailsContent(
                 allSeasons
             }
         }
-    // 0 is the overview tab, then one per season
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // The tabs: the episodes first, then the overview
+    var mainTab by rememberSaveable { mutableIntStateOf(EPISODES_TAB) }
+    // The season chosen beside the episodes (an index into the seasons), -1 until known
+    var selectedSeason by rememberSaveable { mutableIntStateOf(-1) }
+    // Chosen by the person, or by the episode the page was opened for: no longer follows next up
+    var seasonChosen by rememberSaveable { mutableStateOf(false) }
     var focusEpisodesWhenLoaded by remember { mutableStateOf(false) }
-    // Opened for an episode or season: straight to its season's tab,
-    // with the episode in focus
+    // Opened for an episode or season: its season beside the episodes, with the episode in focus
     var openedForEpisode by rememberSaveable { mutableStateOf(false) }
     // Runs again as the seasons arrive: they are often not loaded yet when the page opens
-    LaunchedEffect(initialSeasonEpisode, miniseries, seasons) {
+    LaunchedEffect(initialSeasonEpisode, seasons) {
         val target = initialSeasonEpisode ?: return@LaunchedEffect
-        if (openedForEpisode) return@LaunchedEffect
-        run {
-            if (seasons.isEmpty()) return@LaunchedEffect
-            val index =
-                seasons
-                    .indexOfFirst { it?.id == target.seasonId }
-                    .takeIf { it >= 0 }
-                    ?: seasons.indexOfFirst { it?.indexNumber != null && it.indexNumber == target.seasonNumber }
-            // Not among the seasons loaded so far: wait for the rest
-            if (index < 0 && seasons.any { it == null }) return@LaunchedEffect
-            if (index >= 0) selectedTab = index + 1
-        }
+        if (openedForEpisode || seasons.isEmpty()) return@LaunchedEffect
+        val index =
+            seasons
+                .indexOfFirst { it?.id == target.seasonId }
+                .takeIf { it >= 0 }
+                ?: seasons.indexOfFirst { it?.indexNumber != null && it.indexNumber == target.seasonNumber }
+        // Not among the seasons loaded so far: wait for the rest
+        if (index < 0 && seasons.any { it == null }) return@LaunchedEffect
+        if (index >= 0) selectedSeason = index
+        mainTab = EPISODES_TAB
+        seasonChosen = true
         openedForEpisode = true
         focusEpisodesWhenLoaded = true
     }
-    // Back from a season's tab goes to the overview tab first
-    BackHandler(enabled = selectedTab != 0) {
-        selectedTab = 0
-        position = TABS_ROW
-        focusRequesters[TABS_ROW].tryRequestFocus()
-    }
-    val tabLabels =
-        remember(seasons, miniseries, episodeList, resources) {
-            listOf(resources.getString(R.string.series_overview_tab)) +
-                seasons.map { season ->
-                    if (miniseries) {
-                        val count =
-                            episodeList?.takeIf { it.seasonId == season?.id }?.episodes?.size
-                                ?: season?.data?.childCount
-                        count?.let { resources.getQuantityString(R.plurals.episode_count, it, it) }
-                            ?: resources.getString(R.string.episodes)
-                    } else {
-                        season?.name ?: resources.getString(R.string.tv_season)
-                    }
+    // Otherwise the season to continue in, else the first that isn't the specials
+    LaunchedEffect(seasons, nextUp?.id) {
+        if (seasonChosen || initialSeasonEpisode != null || seasons.isEmpty()) return@LaunchedEffect
+        val continueIndex =
+            nextUp?.let { episode ->
+                seasons.indexOfFirst {
+                    it?.id == episode.data.seasonId ||
+                        (it?.indexNumber != null && it.indexNumber == episode.data.parentIndexNumber)
                 }
-        }
-    // Coming down from the top of the page onto the overview tab: the series' backdrop
-    LaunchedEffect(topBlockHasFocus) {
-        if (topBlockHasFocus && selectedTab == 0) onShowOverview()
+            } ?: -1
+        selectedSeason = continueIndex.takeIf { it >= 0 }
+            ?: seasons.indexOfFirst { (it?.indexNumber ?: 0) > 0 }.takeIf { it >= 0 }
+            ?: 0
     }
-    LaunchedEffect(selectedTab) {
-        // Waits a moment, so moving quickly across the tabs doesn't load every season
+    val selectedSeasonItem = seasons.getOrNull(selectedSeason)
+    // "12 episodes" for the chosen season
+    val episodeCountText =
+        (
+            episodeList?.takeIf { it.seasonId == selectedSeasonItem?.id }?.episodes?.size
+                ?: selectedSeasonItem?.data?.childCount
+        )?.let { resources.getQuantityString(R.plurals.episode_count, it, it) }
+    val tabLabels =
+        listOf(
+            // A miniseries' episodes tab says how many there are
+            (if (miniseries) episodeCountText else null) ?: stringResource(R.string.series_episodes_tab),
+            stringResource(R.string.series_overview_tab),
+        )
+    // Down at the tabs: the chosen season's backdrop beside the episodes, the series' on the overview
+    LaunchedEffect(topBlockHasFocus, mainTab, selectedSeasonItem?.id) {
+        if (!topBlockHasFocus) return@LaunchedEffect
         delay(200)
-        val season = seasons.getOrNull(selectedTab - 1)
-        // The overview tab, once focus is down at the tabs, shows the series' backdrop. At the top
-        // of the page the season to continue in sets it instead
-        if (season != null) {
-            onSelectSeason(season)
-        } else if (topBlockHasFocus) {
+        if (mainTab == EPISODES_TAB && selectedSeasonItem != null) {
+            onShowSeason(selectedSeasonItem)
+        } else {
             onShowOverview()
         }
     }
+    // The chosen season's episodes. Waits a moment, so moving quickly through the seasons doesn't
+    // load every one
+    LaunchedEffect(selectedSeasonItem?.id) {
+        val season = selectedSeasonItem ?: return@LaunchedEffect
+        if (episodeList?.seasonId != season.id) delay(200)
+        onSelectSeason(season)
+    }
     var focusedEpisode by remember(episodeList?.seasonId) { mutableIntStateOf(episodeList?.initialEpisodeIndex ?: 0) }
+    // An episode has had focus in the row, so the cast and crew follow the episode
+    var episodeFocused by remember { mutableStateOf(false) }
     // The chosen episode's cast and crew while an episode is chosen, else the series'
     val chosenEpisode =
-        (episodes as? EpisodeList.Success)
+        episodeList
             ?.episodes
             ?.getOrNull(focusedEpisode)
-            ?.takeIf { selectedTab > 0 }
+            ?.takeIf { mainTab == EPISODES_TAB && episodeFocused }
     val episodePeople =
         peopleInEpisode
             .takeIf { chosenEpisode != null && it.itemId == chosenEpisode.id && it.people.isNotEmpty() }
@@ -555,9 +575,9 @@ fun SeriesDetailsContent(
         chosenEpisode?.let { onEpisodeChosen(it) }
     }
     // A season was chosen on the root view: focus moves to its episodes once they are there
-    LaunchedEffect(episodeList?.seasonId, focusEpisodesWhenLoaded) {
-        val wanted = seasons.getOrNull(selectedTab - 1)?.id
-        if (focusEpisodesWhenLoaded && episodeList != null && episodeList.seasonId == wanted) {
+    LaunchedEffect(episodeList?.seasonId, focusEpisodesWhenLoaded, mainTab) {
+        val wanted = selectedSeasonItem?.id
+        if (focusEpisodesWhenLoaded && mainTab == EPISODES_TAB && episodeList != null && episodeList.seasonId == wanted) {
             focusEpisodesWhenLoaded = false
             // The episodes are below the first screen, so not laid out yet: scroll there first
             listState.scrollToItem(1)
@@ -604,10 +624,26 @@ fun SeriesDetailsContent(
             if (episode != null) {
                 val (index, item) = episode
                 val episodePlayed = item.data.userData?.played ?: false
+                val episodeFavorite = item.data.userData?.isFavorite ?: false
+                if (item.resumeMs > 0L) {
+                    ExpandableFaButton(
+                        title = R.string.restart,
+                        iconStringRes = R.string.fa_rotate_left,
+                        onClick = { restartEpisode(item) },
+                        modifier = Modifier.onFocusChanged(onFocus),
+                    )
+                }
                 ExpandableFaButton(
                     title = if (episodePlayed) R.string.mark_unwatched else R.string.mark_watched,
                     iconStringRes = if (episodePlayed) R.string.fa_eye else R.string.fa_eye_slash,
                     onClick = { episodeWatchOnClick(index, item) },
+                    modifier = Modifier.onFocusChanged(onFocus),
+                )
+                ExpandableFaButton(
+                    title = if (episodeFavorite) R.string.remove_favorite else R.string.add_favorite,
+                    iconStringRes = R.string.fa_heart,
+                    onClick = { episodeFavoriteOnClick(index, item) },
+                    iconColor = if (episodeFavorite) Color.Red else Color.Unspecified,
                     modifier = Modifier.onFocusChanged(onFocus),
                 )
                 ExpandableFaButton(
@@ -660,6 +696,11 @@ fun SeriesDetailsContent(
     val nextUpPlayLabel =
         nextUp?.data?.indexNumber?.let { stringResource(R.string.play_episode_n, it) }
             ?: stringResource(if (started) R.string.resume else R.string.play)
+
+    // Where the panel below the first screen starts: a little left of the title
+    val panelStart = (HeaderUtils.startPadding - Spacing.md).coerceAtLeast(0.dp)
+    // From the episodes' left edge to the focused episode, so a bit of the one before it shows
+    val episodePeek = 66.dp
 
     Box(modifier = modifier) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
@@ -791,114 +832,186 @@ fun SeriesDetailsContent(
                                         .padding(bottom = Spacing.md)
                                         .onFocusChanged { topBlockHasFocus = it.hasFocus },
                             ) {
-                                SeasonTabs(
+                                SeriesSectionTabs(
+                                    series = series,
+                                    showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                                     labels = tabLabels,
-                                    selected = selectedTab,
-                                    onSelect = { selectedTab = it },
+                                    selected = mainTab,
+                                    onSelect = { mainTab = it },
                                     onFocusChanged = {
                                         if (it.hasFocus) {
                                             position = TABS_ROW
                                             scrollToTopBlock()
                                         }
                                     },
-                                    // The last season's episodes are right below
-                                    afterLast = focusRequesters[SEASONS_ROW].takeIf { selectedTab > 0 },
-                                    modifier = Modifier.focusRequester(focusRequesters[TABS_ROW]),
+                                    modifier =
+                                        Modifier
+                                            .padding(start = panelStart)
+                                            .focusRequester(focusRequesters[TABS_ROW]),
                                 )
-                                if (selectedTab == 0) {
-                                    // The root page: the consensus and the buttons, with the seasons' posters under them
-                                    Column(
-                                        // A small gap between the buttons and the seasons
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                if (mainTab == OVERVIEW_TAB) {
+                                    // The series' poster and details, then the consensus, the
+                                    // buttons and the seasons' posters
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = HeaderUtils.startPadding),
+                                                .padding(start = panelStart),
                                     ) {
-                                        SeriesTextBlock(
-                                            heading = insights?.consensus?.let { consensusHeading(insights) },
-                                            text = insights?.consensus ?: series.data.overview,
-                                            buttons = {
-                                                ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
-                                            },
-                                            // What is known about the next season, also under the consensus
-                                            below =
-                                                renewal?.let {
-                                                    @Composable {
-                                                        SeriesRenewalLine(
-                                                            renewal = it,
-                                                            modifier = Modifier.padding(top = Spacing.sm),
-                                                        )
+                                        SeriesPosterInfo(
+                                            series = series,
+                                            countText =
+                                                if (miniseries) {
+                                                    episodeCountText
+                                                } else {
+                                                    seasons.size.takeIf { it > 0 }?.let {
+                                                        pluralStringResource(R.plurals.season_count, it, it)
                                                     }
                                                 },
-                                            modifier = Modifier.focusRequester(focusRequesters[OVERVIEW_ROW]),
+                                            modifier = Modifier.padding(top = Spacing.sm),
                                         )
-                                        // Only with more than one season: one would just repeat the page
-                                        if (seasons.size > 1) {
-                                            FranchiseCarousel(
-                                                movies = seasons,
-                                                title = stringResource(R.string.tv_seasons) + " (${seasons.size})",
-                                                posterHeight = 146.dp,
-                                                startGap = 0.dp,
-                                                onClick = { index, _ ->
-                                                    // Over to this season's tab, its episodes in focus
-                                                    selectedTab = index + 1
-                                                    focusEpisodesWhenLoaded = true
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            SeriesTextBlock(
+                                                heading = insights?.consensus?.let { consensusHeading(insights) },
+                                                text = insights?.consensus ?: series.data.overview,
+                                                buttons = {
+                                                    ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
                                                 },
-                                                onLongClick = { index, season ->
-                                                    position = SEASONS_ROW
-                                                    onLongClickItem(index, season)
-                                                },
-                                                onFocusChanged = {
-                                                    if (it.hasFocus) {
-                                                        position = SEASONS_ROW
-                                                        scrollToTopBlock()
-                                                    }
-                                                },
-                                                modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
+                                                // What is known about the next season, also under the consensus
+                                                below =
+                                                    renewal?.let {
+                                                        @Composable {
+                                                            SeriesRenewalLine(
+                                                                renewal = it,
+                                                                modifier = Modifier.padding(top = Spacing.sm),
+                                                            )
+                                                        }
+                                                    },
+                                                modifier = Modifier.focusRequester(focusRequesters[OVERVIEW_ROW]),
                                             )
+                                            // Only with more than one season: one would just repeat the page
+                                            if (seasons.size > 1) {
+                                                FranchiseCarousel(
+                                                    movies = seasons,
+                                                    title = null,
+                                                    posterHeight = 146.dp,
+                                                    startGap = 0.dp,
+                                                    onClick = { index, _ ->
+                                                        // Over to this season's episodes, in focus
+                                                        mainTab = EPISODES_TAB
+                                                        selectedSeason = index
+                                                        seasonChosen = true
+                                                        focusEpisodesWhenLoaded = true
+                                                    },
+                                                    onLongClick = { index, season ->
+                                                        position = SEASONS_ROW
+                                                        onLongClickItem(index, season)
+                                                    },
+                                                    onFocusChanged = {
+                                                        if (it.hasFocus) {
+                                                            position = SEASONS_ROW
+                                                            scrollToTopBlock()
+                                                        }
+                                                    },
+                                                    modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
+                                                )
+                                            }
                                         }
                                     }
                                 } else {
-                                    val seasonEpisodes = episodeList?.episodes.orEmpty()
-                                    SeriesEpisodeRow(
-                                        episodes = seasonEpisodes,
-                                        growOnFocus = true,
-                                        currentIndex = focusedEpisode,
-                                        onClick = { _, item ->
-                                            position = SEASONS_ROW
-                                            playEpisode(item)
-                                        },
-                                        onLongClick = { index, item ->
-                                            position = SEASONS_ROW
-                                            onLongClickItem(index, item)
-                                        },
-                                        onFocusEpisode = {
-                                            focusedEpisode = it
-                                            position = SEASONS_ROW
-                                            scrollToTopBlock()
-                                        },
-                                        modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
-                                    )
-                                    seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
-                                        SeriesTextBlock(
-                                            heading = null,
-                                            text = episode.data.overview,
-                                            buttons = {
-                                                ButtonRow(
-                                                    playLabel =
-                                                        episode.data.indexNumber?.let { stringResource(R.string.play_episode_n, it) }
-                                                            ?: stringResource(R.string.play),
-                                                    onPlay = { playEpisode(episode) },
-                                                    rowPosition = OVERVIEW_ROW,
-                                                    episode = focusedEpisode to episode,
+                                    // The seasons on the left, the chosen season's episodes beside
+                                    // them, and the focused episode's plot and buttons under those
+                                    val showSeasonList = seasons.size > 1
+                                    // Where the focused episode sits: after a glimpse of the one
+                                    // before it, or level with the title without the season list
+                                    val rowStart =
+                                        if (showSeasonList) episodePeek else (HeaderUtils.startPadding - panelStart)
+                                    Row(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = panelStart),
+                                    ) {
+                                        if (showSeasonList) {
+                                            val seasonLabel = stringResource(R.string.tv_season)
+                                            SeasonList(
+                                                labels = seasons.map { it?.name ?: seasonLabel },
+                                                selected = selectedSeason,
+                                                selectedDetail = episodeCountText,
+                                                onSelect = {
+                                                    selectedSeason = it
+                                                    seasonChosen = true
+                                                },
+                                                onFocusChanged = {
+                                                    if (it.hasFocus) {
+                                                        position = SEASON_LIST_ROW
+                                                        scrollToTopBlock()
+                                                    }
+                                                },
+                                                toEpisodes = focusRequesters[SEASONS_ROW],
+                                                modifier =
+                                                    Modifier
+                                                        .padding(top = Spacing.xl)
+                                                        .focusRequester(focusRequesters[SEASON_LIST_ROW]),
+                                            )
+                                        }
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            val seasonEpisodes = episodeList?.episodes.orEmpty()
+                                            SeriesEpisodeRow(
+                                                episodes = seasonEpisodes,
+                                                growOnFocus = true,
+                                                currentIndex = focusedEpisode,
+                                                startPadding = rowStart,
+                                                onClick = { _, item ->
+                                                    position = SEASONS_ROW
+                                                    playEpisode(item)
+                                                },
+                                                onLongClick = { index, item ->
+                                                    position = SEASONS_ROW
+                                                    onLongClickItem(index, item)
+                                                },
+                                                onFocusEpisode = {
+                                                    focusedEpisode = it
+                                                    episodeFocused = true
+                                                    position = SEASONS_ROW
+                                                    scrollToTopBlock()
+                                                },
+                                                modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
+                                            )
+                                            seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
+                                                SeriesTextBlock(
+                                                    heading = null,
+                                                    text = episode.data.overview,
+                                                    textMaxWidth = 457.dp,
+                                                    buttons = {
+                                                        ButtonRow(
+                                                            playLabel =
+                                                                episode.data.indexNumber?.let {
+                                                                    stringResource(
+                                                                        R.string.play_episode_n,
+                                                                        it,
+                                                                    )
+                                                                }
+                                                                    ?: stringResource(R.string.play),
+                                                            onPlay = { playEpisode(episode) },
+                                                            rowPosition = OVERVIEW_ROW,
+                                                            episode = focusedEpisode to episode,
+                                                        )
+                                                    },
+                                                    modifier =
+                                                        Modifier
+                                                            .padding(start = rowStart)
+                                                            .focusRequester(focusRequesters[OVERVIEW_ROW]),
                                                 )
-                                            },
-                                            modifier =
-                                                Modifier
-                                                    .padding(start = HeaderUtils.startPadding)
-                                                    .focusRequester(focusRequesters[OVERVIEW_ROW]),
-                                        )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1059,6 +1172,10 @@ private const val CREW_ROW = PEOPLE_ROW + 1
 private const val EXTRAS_ROW = CREW_ROW + 1
 private const val SIMILAR_ROW = EXTRAS_ROW + 1
 private const val DISCOVER_ROW = SIMILAR_ROW + 1
+private const val SEASON_LIST_ROW = DISCOVER_ROW + 1
+
+private const val EPISODES_TAB = 0
+private const val OVERVIEW_TAB = 1
 
 @Composable
 fun SeriesDetailsHeader(
