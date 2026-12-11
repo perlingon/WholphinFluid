@@ -309,12 +309,24 @@ fun SeasonList(
     // The chosen season always sits second from the top (first at the start of the list), so the
     // season before it shows too. The list itself decides this: moving focus does not scroll it
     val seasonsAbove = 1
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - seasonsAbove).coerceAtLeast(0))
+    // A long list gets room below its end, so the last season can come up out of the fade and
+    // the list ends with this many seasons above it. endSpace is an estimate: the list's height
+    // less four seasons and the larger chosen one
+    val longListFrom = 7
+    val rowsAboveLast = 4
+    val endSpace = 210.dp
+    val longList = labels.size >= longListFrom
+
+    fun scrollTarget(index: Int) =
+        (index - seasonsAbove)
+            .let { if (longList) it.coerceAtMost(labels.size - 1 - rowsAboveLast) else it }
+            .coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = scrollTarget(selected))
     val selectedRequester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
         if (selected < 0) return@LaunchedEffect
-        val target = (selected - seasonsAbove).coerceAtLeast(0)
+        val target = scrollTarget(selected)
         // While moving through the list it glides, otherwise it is there at once
         if (hasFocus) listState.animateScrollToItem(target) else listState.scrollToItem(target)
     }
@@ -331,6 +343,7 @@ fun SeasonList(
     CompositionLocalProvider(LocalBringIntoViewSpec provides noScroll) {
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(bottom = if (longList) endSpace else 0.dp),
             modifier =
                 modifier
                     .width(listWidth)
