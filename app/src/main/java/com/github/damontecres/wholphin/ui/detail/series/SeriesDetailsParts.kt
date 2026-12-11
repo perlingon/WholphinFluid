@@ -305,93 +305,110 @@ fun SeasonList(
     val maxHeight = 418.dp
     val otherColor = Color(0xFFC6C6C8)
     val activeColor = Color(0xFFEDECE8)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
+    // The chosen season always sits second from the top (first at the start of the list), so the
+    // season before it shows too. The list itself decides this: moving focus does not scroll it
+    val seasonsAbove = 1
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - seasonsAbove).coerceAtLeast(0))
     val selectedRequester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
-    // Without focus the chosen season is scrolled to, so it shows and takes focus coming in
-    LaunchedEffect(selected, hasFocus) {
-        if (!hasFocus && selected >= 0) listState.scrollToItem((selected - 1).coerceAtLeast(0))
+    LaunchedEffect(selected) {
+        if (selected < 0) return@LaunchedEffect
+        val target = (selected - seasonsAbove).coerceAtLeast(0)
+        // While moving through the list it glides, otherwise it is there at once
+        if (hasFocus) listState.animateScrollToItem(target) else listState.scrollToItem(target)
     }
-    LazyColumn(
-        state = listState,
-        modifier =
-            modifier
-                .width(listWidth)
-                .heightIn(max = maxHeight)
-                .onFocusChanged {
-                    hasFocus = it.hasFocus
-                    onFocusChanged(it)
-                }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    // The design's alpha mask: a short fade in at the top, full from just below
-                    // it to the middle, then a long fade out towards the bottom. Measured on the
-                    // full list height, so a shorter list keeps the same fade at the top
-                    drawRect(
-                        brush =
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.74f),
-                                0.025f to Color.Black,
-                                0.49f to Color.Black,
-                                0.969f to Color.Transparent,
-                                1f to Color.Transparent,
-                                startY = 0f,
-                                endY = maxHeight.toPx(),
-                            ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }.focusRestorer(selectedRequester),
-    ) {
-        itemsIndexed(labels) { index, label ->
-            val active = index == selected
-            Surface(
-                onClick = { onSelect(index) },
-                shape = ClickableSurfaceDefaults.shape(RectangleShape),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                colors =
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Transparent,
-                        focusedContainerColor = Color.White.copy(alpha = .12f),
-                        contentColor = if (active) activeColor else otherColor,
-                        focusedContentColor = Color.White,
-                    ),
-                modifier =
-                    Modifier
-                        // Room above and below the chosen season
-                        .padding(vertical = if (active) Spacing.sm else 0.dp)
-                        .fillMaxWidth()
-                        .then(if (active) Modifier.focusRequester(selectedRequester) else Modifier)
-                        .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
-                        .focusProperties { right = toEpisodes },
-            ) {
-                Column(
+    val noScroll =
+        remember {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float = 0f
+            }
+        }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides noScroll) {
+        LazyColumn(
+            state = listState,
+            modifier =
+                modifier
+                    .width(listWidth)
+                    .heightIn(max = maxHeight)
+                    .onFocusChanged {
+                        hasFocus = it.hasFocus
+                        onFocusChanged(it)
+                    }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        // The design's alpha mask: a short fade in at the top, full from just below
+                        // it to the middle, then a long fade out towards the bottom. Measured on the
+                        // full list height, so a shorter list keeps the same fade at the top
+                        drawRect(
+                            brush =
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.74f),
+                                    0.025f to Color.Black,
+                                    0.49f to Color.Black,
+                                    0.969f to Color.Transparent,
+                                    1f to Color.Transparent,
+                                    startY = 0f,
+                                    endY = maxHeight.toPx(),
+                                ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }.focusRestorer(selectedRequester),
+        ) {
+            itemsIndexed(labels) { index, label ->
+                val active = index == selected
+                Surface(
+                    onClick = { onSelect(index) },
+                    shape = ClickableSurfaceDefaults.shape(RectangleShape),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    colors =
+                        ClickableSurfaceDefaults.colors(
+                            containerColor = Color.Transparent,
+                            focusedContainerColor = Color.White.copy(alpha = .12f),
+                            contentColor = if (active) activeColor else otherColor,
+                            focusedContentColor = Color.White,
+                        ),
                     modifier =
                         Modifier
+                            // Room above and below the chosen season
+                            .padding(vertical = if (active) Spacing.sm else 0.dp)
                             .fillMaxWidth()
-                            // The line on the right: thick and white for the chosen season
-                            .drawBehind {
-                                val line = (if (active) 4.dp else 1.dp).toPx()
-                                drawRect(
-                                    color = if (active) activeColor else otherColor.copy(alpha = .5f),
-                                    topLeft = Offset(size.width - line, 0f),
-                                    size = Size(line, size.height),
-                                )
-                            }.padding(end = Spacing.sm + 4.dp, top = Spacing.sm, bottom = Spacing.sm),
+                            .then(if (active) Modifier.focusRequester(selectedRequester) else Modifier)
+                            .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
+                            .focusProperties { right = toEpisodes },
                 ) {
-                    Text(
-                        text = label,
-                        style = if (active) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (active && selectedDetail != null) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                // The line on the right: thick and white for the chosen season
+                                .drawBehind {
+                                    val line = (if (active) 4.dp else 1.dp).toPx()
+                                    drawRect(
+                                        color = if (active) activeColor else otherColor.copy(alpha = .5f),
+                                        topLeft = Offset(size.width - line, 0f),
+                                        size = Size(line, size.height),
+                                    )
+                                }.padding(end = Spacing.sm + 4.dp, top = Spacing.sm, bottom = Spacing.sm),
+                    ) {
                         Text(
-                            text = selectedDetail,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = label,
+                            style = if (active) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (active && selectedDetail != null) {
+                            Text(
+                                text = selectedDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

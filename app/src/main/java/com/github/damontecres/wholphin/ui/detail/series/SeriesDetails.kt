@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -980,28 +981,32 @@ fun SeriesDetailsContent(
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             val seasonEpisodes = shownEpisodeList?.episodes.orEmpty()
-                                            SeriesEpisodeRow(
-                                                episodes = seasonEpisodes,
-                                                growOnFocus = true,
-                                                currentIndex = focusedEpisode,
-                                                startPadding = rowStart,
-                                                leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
-                                                onClick = { _, item ->
-                                                    position = SEASONS_ROW
-                                                    playEpisode(item)
-                                                },
-                                                onLongClick = { index, item ->
-                                                    position = SEASONS_ROW
-                                                    onLongClickItem(index, item)
-                                                },
-                                                onFocusEpisode = {
-                                                    focusedEpisode = it
-                                                    episodeFocused = true
-                                                    position = SEASONS_ROW
-                                                    scrollToTopBlock()
-                                                },
-                                                modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
-                                            )
+                                            // A new row for each season, so it starts at that
+                                            // season's episode, not where the last one was left
+                                            key(shownEpisodeList?.seasonId) {
+                                                SeriesEpisodeRow(
+                                                    episodes = seasonEpisodes,
+                                                    growOnFocus = true,
+                                                    currentIndex = focusedEpisode,
+                                                    startPadding = rowStart,
+                                                    leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
+                                                    onClick = { _, item ->
+                                                        position = SEASONS_ROW
+                                                        playEpisode(item)
+                                                    },
+                                                    onLongClick = { index, item ->
+                                                        position = SEASONS_ROW
+                                                        onLongClickItem(index, item)
+                                                    },
+                                                    onFocusEpisode = {
+                                                        focusedEpisode = it
+                                                        episodeFocused = true
+                                                        position = SEASONS_ROW
+                                                        scrollToTopBlock()
+                                                    },
+                                                    modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
+                                                )
+                                            }
                                             seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
                                                 SeriesTextBlock(
                                                     heading = null,
