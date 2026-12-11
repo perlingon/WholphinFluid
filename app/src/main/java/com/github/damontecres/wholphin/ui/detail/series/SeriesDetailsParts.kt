@@ -661,11 +661,16 @@ fun SeriesEpisodeCard(
                 // The episode's length, then a dot and its rating
                 val runtime = episode?.data?.runTimeTicks
                 val rating = episode?.data?.communityRating
-                if (runtime != null || rating != null) {
+                // Always there, empty when there is nothing to show (such as a card whose episode
+                // is not loaded yet), so every card has the same height and the pictures line up
+                run {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        if (runtime == null && rating == null) {
+                            Text(text = " ", style = MaterialTheme.typography.bodySmall)
+                        }
                         runtime?.let {
                             Text(
                                 text = resources.formatDuration((it / 10_000).milliseconds.roundMinutes),
