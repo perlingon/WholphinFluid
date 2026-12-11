@@ -218,13 +218,20 @@ fun SeriesSectionTabs(
     val bandHeight = 61.dp
     val otherTabColor = Color(0xFFC6C6C8)
     val underlineColor = Color(0xFFEDECE8)
+    // Coming into the tabs, by moving or by a focus request on the whole row, focus goes to the
+    // chosen tab, not the one that happens to be nearest or first
+    val tabRequesters = remember(labels.size) { List(labels.size) { FocusRequester() } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         modifier =
             modifier
                 .height(bandHeight)
-                .onFocusChanged(onFocusChanged),
+                .onFocusChanged(onFocusChanged)
+                .focusGroup()
+                .focusProperties {
+                    onEnter = { tabRequesters.getOrNull(selected)?.tryRequestFocus() }
+                },
     ) {
         TitleOrLogo(
             item = series,
@@ -233,18 +240,7 @@ fun SeriesSectionTabs(
             logoMaxHeight = 45.dp,
             small = true,
         )
-        // Coming into the tabs, such as up from an episode, focus goes to the chosen tab, not the
-        // one that happens to be nearest
-        val tabRequesters = remember(labels.size) { List(labels.size) { FocusRequester() } }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier
-                    .focusGroup()
-                    .focusProperties {
-                        onEnter = { tabRequesters.getOrNull(selected)?.tryRequestFocus() }
-                    },
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { index, label ->
                 val active = index == selected
                 Surface(
@@ -728,6 +724,8 @@ fun SeriesEpisodeRow(
     // How far the row runs on past its left edge, to the screen's edge; its left fade then
     // starts there and ends just before the focused episode
     bleedStart: Dp = 0.dp,
+    // Sits on the current episode's card, so the page can put focus right on it
+    currentRequester: FocusRequester = remember { FocusRequester() },
 ) {
     // Where the focused episode sits, from the row's (bled) left edge
     val focusedStart = startPadding + bleedStart
@@ -740,7 +738,6 @@ fun SeriesEpisodeRow(
     val endPadding = (screenWidth - startPadding - EpisodeCardLargeWidth).coerceAtLeast(Spacing.xl)
     val offset = if (leading != null) 1 else 0
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex + offset).coerceAtLeast(0))
-    val currentRequester = remember { FocusRequester() }
     // Moving right, the large card being left behind shrinks while the row scrolls, which pulls
     // the focused card to the left as well. The row works out the scroll again on every frame of
     // it, so each time it leaves out what the cards before the focused one have still to shrink:

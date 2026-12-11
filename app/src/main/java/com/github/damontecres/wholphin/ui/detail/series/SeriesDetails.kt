@@ -422,9 +422,9 @@ fun SeriesDetailsContent(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
 
-    // Opened for an episode, focus starts in the tabs above the episodes (the page opens there),
-    // then moves to the episode once it is loaded
-    var position by rememberInt(if (initialSeasonEpisode != null) TABS_ROW else HEADER_ROW)
+    // Opened for an episode, focus starts in the episode row (the page opens there, with empty
+    // cards until the episodes are loaded)
+    var position by rememberInt(if (initialSeasonEpisode != null) SEASONS_ROW else HEADER_ROW)
     val focusRequesters = remember { List(SEASON_LIST_ROW + 1) { FocusRequester() } }
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
     // The first button changes once the next episode is known: the play button is swapped for
@@ -600,6 +600,9 @@ fun SeriesDetailsContent(
     var focusedInSeason by remember(selectedSeasonItem?.id) { mutableStateOf(false) }
     // An episode has had focus in the row, so the cast and crew follow the episode
     var episodeFocused by remember { mutableStateOf(false) }
+    // The episode card that last had focus, and a way to put focus on the current one
+    var lastFocusedEpisode by remember { mutableIntStateOf(-1) }
+    val currentEpisodeRequester = remember { FocusRequester() }
     // Once loaded, the episode to start at is known for sure, unless an episode has focus already
     LaunchedEffect(loadedEpisodes?.seasonId) {
         val loaded = loadedEpisodes ?: return@LaunchedEffect
@@ -633,12 +636,12 @@ fun SeriesDetailsContent(
             listState.scrollToItem(1)
             // The row may take a few frames to be ready for focus; until an episode really has
             // it, ask again (for up to about a second)
-            episodeFocused = false
+            lastFocusedEpisode = -1
             repeat(20) {
                 withFrameNanos { }
                 delay(50)
-                if (episodeFocused) return@LaunchedEffect
-                focusRequesters[SEASONS_ROW].tryRequestFocus()
+                if (lastFocusedEpisode == focusedEpisode) return@LaunchedEffect
+                currentEpisodeRequester.tryRequestFocus()
             }
         }
     }
@@ -1041,7 +1044,9 @@ fun SeriesDetailsContent(
                                         ) {
                                             // A new row for each season, so it starts at that
                                             // season's episode, not where the last one was left
-                                            key(selectedSeasonItem?.id) {
+                                            // Before the seasons are known, the season the page was opened for, so the row is not
+                                            // made again (losing focus) when they arrive
+                                            key(selectedSeasonItem?.id ?: initialSeasonEpisode?.seasonId) {
                                                 SeriesEpisodeRow(
                                                     episodes = seasonEpisodes,
                                                     growOnFocus = true,
@@ -1050,6 +1055,7 @@ fun SeriesDetailsContent(
                                                     leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
                                                     // Without the season list the row's fade starts at the screen's edge
                                                     bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
+                                                    currentRequester = currentEpisodeRequester,
                                                     onClick = { _, item ->
                                                         position = SEASONS_ROW
                                                         playEpisode(item)
@@ -1060,6 +1066,7 @@ fun SeriesDetailsContent(
                                                     },
                                                     onFocusEpisode = {
                                                         focusedEpisode = it
+                                                        lastFocusedEpisode = it
                                                         focusedInSeason = true
                                                         episodeFocused = true
                                                         position = SEASONS_ROW
