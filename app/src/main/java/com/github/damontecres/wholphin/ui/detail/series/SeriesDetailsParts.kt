@@ -900,6 +900,16 @@ fun SeriesEpisodeRow(
                     onLongClick = { episode?.let { onLongClick(index, it) } },
                     onFocusChanged = {
                         if (it.isFocused) {
+                            // The large card left behind starts to shrink now, but only reports it
+                            // after the next composition, while the row works out its scroll at once:
+                            // count its shrink from the start, so the first frame doesn't scroll too
+                            // far and then back
+                            val previous = currentIndex
+                            if (growOnFocus && previous != index && previous in episodes.indices) {
+                                widthExcess[previous] =
+                                    (widthExcess[previous] ?: 0f) +
+                                    with(density) { (EpisodeCardLargeWidth - EpisodeCardWidth).toPx() }
+                            }
                             focusedIndex[0] = index
                             onFocusEpisode(index)
                         }
