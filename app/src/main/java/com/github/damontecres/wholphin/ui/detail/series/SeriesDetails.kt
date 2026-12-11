@@ -43,8 +43,10 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -603,6 +605,9 @@ fun SeriesDetailsContent(
     // The episode card that last had focus, and a way to put focus on the current one
     var lastFocusedEpisode by remember { mutableIntStateOf(-1) }
     val currentEpisodeRequester = remember { FocusRequester() }
+    // The tallest the episode's plot and buttons have been
+    var episodeBlockHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     // The tabs' own focus targets: Episodes, then Overview
     val tabRequesters = remember { List(2) { FocusRequester() } }
     // Once loaded, the episode to start at is known for sure, unless an episode has focus already
@@ -1080,32 +1085,40 @@ fun SeriesDetailsContent(
                                                     modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
                                                 )
                                             }
-                                            seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
-                                                SeriesTextBlock(
-                                                    heading = null,
-                                                    text = episode.data.overview,
-                                                    textMaxWidth = 457.dp,
-                                                    maxLines = 3,
-                                                    buttons = {
-                                                        ButtonRow(
-                                                            playLabel =
-                                                                episode.data.indexNumber?.let {
-                                                                    stringResource(
-                                                                        R.string.play_episode_n,
-                                                                        it,
-                                                                    )
-                                                                }
-                                                                    ?: stringResource(R.string.play),
-                                                            onPlay = { playEpisode(episode) },
-                                                            rowPosition = OVERVIEW_ROW,
-                                                            episode = focusedEpisode to episode,
-                                                        )
-                                                    },
-                                                    modifier =
-                                                        Modifier
-                                                            .padding(start = rowStart)
-                                                            .focusRequester(focusRequesters[OVERVIEW_ROW]),
-                                                )
+                                            // The plot and buttons keep the tallest height they have had, so the
+                                            // page does not jump while the next season's episodes load
+                                            Box(modifier = Modifier.heightIn(min = episodeBlockHeight)) {
+                                                seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
+                                                    SeriesTextBlock(
+                                                        heading = null,
+                                                        text = episode.data.overview,
+                                                        textMaxWidth = 457.dp,
+                                                        maxLines = 3,
+                                                        buttons = {
+                                                            ButtonRow(
+                                                                playLabel =
+                                                                    episode.data.indexNumber?.let {
+                                                                        stringResource(
+                                                                            R.string.play_episode_n,
+                                                                            it,
+                                                                        )
+                                                                    }
+                                                                        ?: stringResource(R.string.play),
+                                                                onPlay = { playEpisode(episode) },
+                                                                rowPosition = OVERVIEW_ROW,
+                                                                episode = focusedEpisode to episode,
+                                                            )
+                                                        },
+                                                        modifier =
+                                                            Modifier
+                                                                .padding(start = rowStart)
+                                                                .focusRequester(focusRequesters[OVERVIEW_ROW])
+                                                                .onSizeChanged {
+                                                                    val height = with(density) { it.height.toDp() }
+                                                                    if (height > episodeBlockHeight) episodeBlockHeight = height
+                                                                },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
