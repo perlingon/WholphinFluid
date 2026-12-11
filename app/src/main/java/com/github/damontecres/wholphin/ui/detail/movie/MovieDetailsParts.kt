@@ -558,7 +558,7 @@ fun FranchiseCarousel(
     // Also used for a series' seasons
     // null leaves the heading out
     title: String? = stringResource(R.string.same_franchise),
-    posterHeight: Dp = 108.dp,
+    posterHeight: Dp = 126.dp,
     // Gap to the text beside it (on top of the row's own spacing); none when placed under it
     startGap: Dp = Spacing.md,
 ) {
