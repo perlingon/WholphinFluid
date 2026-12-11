@@ -324,7 +324,7 @@ private const val DISCOVER_ROW = SIMILAR_ROW + 1
 private const val DIRECTOR_ROW = DISCOVER_ROW + 1
 private const val FRANCHISE_ROW = DIRECTOR_ROW + 1
 
-// The first "More with <actor>" row; the next one is ACTOR_ROW + 1
+// The "More movies with <actor>" row
 private const val ACTOR_ROW = FRANCHISE_ROW + 1
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -355,7 +355,7 @@ fun MovieDetailsContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var position by rememberInt(0)
-    val focusRequesters = remember { List(ACTOR_ROW + 2) { FocusRequester() } }
+    val focusRequesters = remember { List(ACTOR_ROW + 1) { FocusRequester() } }
     val dto = movie.data
     val resumePosition = dto.userData?.playbackPositionTicks?.ticks ?: Duration.ZERO
 
@@ -756,18 +756,18 @@ fun MovieDetailsContent(
                                                 .focusRequester(focusRequesters[DIRECTOR_ROW]),
                                     )
                                 }
-                                // Movies with the leading actors, under the director's
-                                state.actorMovies.take(2).forEachIndexed { rowIndex, actor ->
+                                // Movies with the first actor in the cast who has enough, under the director's
+                                state.actorMovies?.let { actor ->
                                     actor.movies.letNotEmpty { movies ->
                                         ItemRow(
                                             title = stringResource(R.string.more_with_actor, actor.name),
                                             items = movies,
                                             onClickItem = { index, item ->
-                                                position = ACTOR_ROW + rowIndex
+                                                position = ACTOR_ROW
                                                 onClickItem.invoke(index, item)
                                             },
                                             onLongClickItem = { index, item ->
-                                                position = ACTOR_ROW + rowIndex
+                                                position = ACTOR_ROW
                                                 onLongClickSimilar.invoke(index, item)
                                             },
                                             cardContent = { index, item, mod, onClick, onLongClick ->
@@ -784,7 +784,7 @@ fun MovieDetailsContent(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .focusRequester(focusRequesters[ACTOR_ROW + rowIndex]),
+                                                    .focusRequester(focusRequesters[ACTOR_ROW]),
                                         )
                                     }
                                 }

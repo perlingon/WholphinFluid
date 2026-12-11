@@ -209,50 +209,59 @@ class MovieViewModel
                 }
 
                 viewModelScope.launchIO {
-                    // Movies with the leading actors, for those in at least four of the library's
-                    // movies (this one included): one row each, in billing order, oldest first
+                    // Movies with the first actor in the cast list who is in at least four of the
+                    // library's movies (this one included), oldest first. Actors are looked up ten
+                    // at a time, in billing order, until one is found
                     val actors =
                         movie.data.people
                             .orEmpty()
                             .filter { it.type == PersonKind.ACTOR }
                             .distinctBy { it.id }
-                            .take(ACTORS_CHECKED)
-                    val rows =
-                        actors
-                            .map { actor ->
-                                async {
-                                    val withActor =
-                                        api.libraryApi
-                                            .getItems(
-                                                GetItemsRequest(
-                                                    userId = serverRepository.currentUser?.id,
-                                                    personIds = listOf(actor.id),
-                                                    personTypes = listOf("Actor"),
-                                                    includeItemTypes = listOf(BaseItemKind.MOVIE),
-                                                    recursive = true,
-                                                    fields = ItemRowFields,
-                                                    sortBy =
-                                                        listOf(
-                                                            ItemSortBy.PRODUCTION_YEAR,
-                                                            ItemSortBy.PREMIERE_DATE,
-                                                            ItemSortBy.SORT_NAME,
-                                                        ),
-                                                    sortOrder = listOf(SortOrder.ASCENDING, SortOrder.ASCENDING, SortOrder.ASCENDING),
-                                                ),
-                                            ).content.items
-                                    if (withActor.size >= MIN_ACTOR_MOVIES) {
-                                        ActorMovies(
-                                            name = actor.name ?: "",
-                                            movies = withActor.filter { it.id != movie.id }.map { BaseItem(it) },
-                                        )
-                                    } else {
-                                        null
+                    for (batch in actors.chunked(ACTORS_PER_LOOKUP)) {
+                        val found =
+                            batch
+                                .map { actor ->
+                                    async {
+                                        val withActor =
+                                            api.libraryApi
+                                                .getItems(
+                                                    GetItemsRequest(
+                                                        userId = serverRepository.currentUser?.id,
+                                                        personIds = listOf(actor.id),
+                                                        personTypes = listOf("Actor"),
+                                                        includeItemTypes = listOf(BaseItemKind.MOVIE),
+                                                        recursive = true,
+                                                        fields = ItemRowFields,
+                                                        sortBy =
+                                                            listOf(
+                                                                ItemSortBy.PRODUCTION_YEAR,
+                                                                ItemSortBy.PREMIERE_DATE,
+                                                                ItemSortBy.SORT_NAME,
+                                                            ),
+                                                        sortOrder =
+                                                            listOf(
+                                                                SortOrder.ASCENDING,
+                                                                SortOrder.ASCENDING,
+                                                                SortOrder.ASCENDING,
+                                                            ),
+                                                    ),
+                                                ).content.items
+                                        if (withActor.size >= MIN_ACTOR_MOVIES) {
+                                            ActorMovies(
+                                                name = actor.name ?: "",
+                                                movies = withActor.filter { it.id != movie.id }.map { BaseItem(it) },
+                                            )
+                                        } else {
+                                            null
+                                        }
                                     }
-                                }
-                            }.awaitAll()
-                            .filterNotNull()
-                            .take(MAX_ACTOR_ROWS)
-                    if (rows.isNotEmpty()) _state.update { it.copy(actorMovies = rows) }
+                                }.awaitAll()
+                                .firstOrNull { it != null }
+                        if (found != null) {
+                            _state.update { it.copy(actorMovies = found) }
+                            break
+                        }
+                    }
                 }
 
                 if (state.value.similar.isEmpty()) {
@@ -389,11 +398,10 @@ class MovieViewModel
 // How many movies by the director the library needs (this one included) for their row
 private const val MIN_DIRECTOR_MOVIES = 3
 
-// How many movies with an actor the library needs (this one included) for their row, how many of
-// the leading actors are looked at, and how many such rows there can be at most
+// How many movies with an actor the library needs (this one included) for their row, and how many
+// actors are looked up at once
 private const val MIN_ACTOR_MOVIES = 4
-private const val ACTORS_CHECKED = 10
-private const val MAX_ACTOR_ROWS = 2
+private const val ACTORS_PER_LOOKUP = 10
 
 // An actor's other movies in the library, oldest first
 data class ActorMovies(
@@ -413,8 +421,8 @@ data class MovieState(
     // The director's other movies in the library, when there are at least three in all
     val directorName: String? = null,
     val directorMovies: List<BaseItem> = emptyList(),
-    // "More with <actor>" rows, see ActorMovies
-    val actorMovies: List<ActorMovies> = emptyList(),
+    // The "More movies with <actor>" row, see ActorMovies
+    val actorMovies: ActorMovies? = null,
     val discovered: List<DiscoverItem> = emptyList(),
     val chosenStreams: ChosenStreams? = null,
     val canDelete: Boolean = false,
