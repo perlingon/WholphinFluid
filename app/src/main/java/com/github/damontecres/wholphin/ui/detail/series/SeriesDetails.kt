@@ -881,8 +881,9 @@ fun SeriesDetailsContent(
                                             .focusRequester(focusRequesters[TABS_ROW]),
                                 )
                                 if (mainTab == OVERVIEW_TAB) {
-                                    // The series' poster and details, then the consensus, the
-                                    // buttons and the seasons' posters
+                                    // As on a movie page: the consensus and the buttons, with the
+                                    // seasons' posters beside them where the franchise goes
+                                    val withSeasons = seasons.size > 1
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
                                         modifier =
@@ -890,47 +891,35 @@ fun SeriesDetailsContent(
                                                 .fillMaxWidth()
                                                 .padding(start = panelStart),
                                     ) {
-                                        SeriesPosterInfo(
-                                            series = series,
-                                            countText =
-                                                if (miniseries) {
-                                                    episodeCountText
-                                                } else {
-                                                    seasons.size.takeIf { it > 0 }?.let {
-                                                        pluralStringResource(R.plurals.season_count, it, it)
+                                        SeriesTextBlock(
+                                            heading = insights?.consensus?.let { consensusHeading(insights) },
+                                            text = insights?.consensus ?: series.data.overview,
+                                            buttons = {
+                                                ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
+                                            },
+                                            // What is known about the next season, also under the consensus
+                                            below =
+                                                renewal?.let {
+                                                    @Composable {
+                                                        SeriesRenewalLine(
+                                                            renewal = it,
+                                                            modifier = Modifier.padding(top = Spacing.sm),
+                                                        )
                                                     }
                                                 },
-                                            modifier = Modifier.padding(top = Spacing.sm),
+                                            modifier =
+                                                Modifier
+                                                    // Shares the room with the posters as on a movie page
+                                                    .weight(if (withSeasons) 1.4f else 1f, fill = withSeasons)
+                                                    .padding(start = HeaderUtils.startPadding - panelStart)
+                                                    .focusRequester(focusRequesters[OVERVIEW_ROW]),
                                         )
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            SeriesTextBlock(
-                                                heading = insights?.consensus?.let { consensusHeading(insights) },
-                                                text = insights?.consensus ?: series.data.overview,
-                                                buttons = {
-                                                    ButtonRow(nextUpPlayLabel, { playOnClick(false) }, OVERVIEW_ROW, null)
-                                                },
-                                                // What is known about the next season, also under the consensus
-                                                below =
-                                                    renewal?.let {
-                                                        @Composable {
-                                                            SeriesRenewalLine(
-                                                                renewal = it,
-                                                                modifier = Modifier.padding(top = Spacing.sm),
-                                                            )
-                                                        }
-                                                    },
-                                                modifier = Modifier.focusRequester(focusRequesters[OVERVIEW_ROW]),
-                                            )
-                                            // Only with more than one season: one would just repeat the page
-                                            if (seasons.size > 1) {
+                                        // Only with more than one season: one would just repeat the page
+                                        if (withSeasons) {
+                                            Box(modifier = Modifier.weight(1f)) {
                                                 FranchiseCarousel(
                                                     movies = seasons,
                                                     title = null,
-                                                    posterHeight = 146.dp,
-                                                    startGap = 0.dp,
                                                     onClick = { index, _ ->
                                                         // Over to this season's episodes, in focus
                                                         mainTab = EPISODES_TAB
