@@ -250,8 +250,8 @@ fun SeriesSectionTabs(
         TitleOrLogo(
             item = series,
             showLogo = showLogo,
-            logoMaxWidth = 107.dp,
-            logoMaxHeight = 45.dp,
+            logoMaxWidth = 91.dp,
+            logoMaxHeight = 38.dp,
             small = true,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
