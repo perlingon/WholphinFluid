@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -83,6 +84,7 @@ import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -226,9 +228,17 @@ fun SeriesSectionTabs(
             logoMaxHeight = 45.dp,
             small = true,
         )
+        // Coming into the tabs, such as up from an episode, focus goes to the chosen tab, not the
+        // one that happens to be nearest
+        val tabRequesters = remember(labels.size) { List(labels.size) { FocusRequester() } }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.focusRestorer(),
+            modifier =
+                Modifier
+                    .focusGroup()
+                    .focusProperties {
+                        onEnter = { tabRequesters.getOrNull(selected)?.tryRequestFocus() }
+                    },
         ) {
             labels.forEachIndexed { index, label ->
                 val active = index == selected
@@ -245,6 +255,7 @@ fun SeriesSectionTabs(
                         ),
                     modifier =
                         Modifier
+                            .focusRequester(tabRequesters[index])
                             .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
                             .focusProperties { if (down != null) this.down = down },
                 ) {
