@@ -147,7 +147,7 @@ fun Backdrop(
     // and the sharp image crossfades to the new one a moment later
     val fadeOutShare = 0.4f // how long the background takes to darken
     val fadeInShare = 1f // how long each crossfade takes, and the darkening takes to lift
-    val imageDelayShare = 0.2f // how long the sharp image waits after the background starts
+    val imageDelayShare = 0.05f // how long the sharp image waits after the background starts
     // How dark the background gets in between: 0 = not at all, 1 = fully black
     val dipDepth = 1f
     val dipColor = Color.Black
