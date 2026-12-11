@@ -499,6 +499,8 @@ fun SeriesEpisodeCard(
     // How visible a dimmed card's picture and texts are
     val dimmedImageAlpha = 0.57f
     val dimmedTextAlpha = 0.77f
+    // How much of its colour a dimmed card's picture keeps (0 = black and white)
+    val dimmedSaturation = 0.3f
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val large = growOnFocus && (focused || current)
@@ -544,7 +546,7 @@ fun SeriesEpisodeCard(
                         .clip(shape)
                         .then(
                             if (focused) Modifier.border(2.dp, EpisodeFocusColor, shape) else Modifier,
-                        ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha) else Modifier),
+                        ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier),
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -594,12 +596,14 @@ fun SeriesEpisodeCard(
 }
 
 /**
- * Takes the colour out of what it draws ([amount] 1 = grey) and fades it towards [dimAlpha]. Without
- * colour needs Android 10; before that the picture is only faded
+ * Takes the colour out of what it draws ([amount] 1 = fully dimmed) and fades it towards [dimAlpha].
+ * Fully dimmed keeps [saturation] of the colour. Without colour needs Android 10; before that the
+ * picture is only faded
  */
 private fun Modifier.withoutColour(
     amount: Float,
     dimAlpha: Float,
+    saturation: Float = 0f,
 ): Modifier =
     if (amount <= 0f) {
         this
@@ -610,7 +614,7 @@ private fun Modifier.withoutColour(
         }.drawWithContent {
             drawContent()
             // Keeps the picture's lightness, takes the colour from this grey
-            drawRect(Color.Gray, alpha = amount, blendMode = BlendMode.Saturation)
+            drawRect(Color.Gray, alpha = amount * (1f - saturation), blendMode = BlendMode.Saturation)
         }
     }
 
