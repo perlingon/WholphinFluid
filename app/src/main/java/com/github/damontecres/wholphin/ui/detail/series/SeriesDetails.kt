@@ -868,7 +868,7 @@ fun SeriesDetailsContent(
                                     labels = tabLabels,
                                     selected = mainTab,
                                     onSelect = { mainTab = it },
-                                    down = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList && mainTab == EPISODES_TAB },
+                                    down = focusRequesters[SEASONS_ROW].takeIf { mainTab == EPISODES_TAB },
                                     onFocusChanged = {
                                         if (it.hasFocus) {
                                             position = TABS_ROW

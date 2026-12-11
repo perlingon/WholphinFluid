@@ -206,7 +206,7 @@ fun SeriesSectionTabs(
     modifier: Modifier = Modifier,
     // After the tabs, such as "13 episodes" when there is no season list
     trailingText: String? = null,
-    // Down from a tab moves focus here, such as the season list
+    // Down from a tab moves focus here, such as the episodes
     down: FocusRequester? = null,
 ) {
     // Tuning values, kept local so Live Edit picks them up
