@@ -287,6 +287,7 @@ fun SeriesSectionTabs(
  * episode count, and has a thick white line on its right; the others a thin grey one. The season
  * with focus is the chosen one. The list fades out at an end where there are more seasons
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SeasonList(
     labels: List<String>,
