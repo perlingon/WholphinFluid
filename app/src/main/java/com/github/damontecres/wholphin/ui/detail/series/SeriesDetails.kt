@@ -968,6 +968,21 @@ fun SeriesDetailsContent(
                                                     }
                                                 },
                                                 toEpisodes = focusRequesters[SEASONS_ROW],
+                                                // The season of the episode to watch next, once started
+                                                watching =
+                                                    if (started) {
+                                                        nextUp?.let { episode ->
+                                                            seasons.indexOfFirst {
+                                                                it?.id == episode.data.seasonId ||
+                                                                    (
+                                                                        it?.indexNumber != null &&
+                                                                            it.indexNumber == episode.data.parentIndexNumber
+                                                                    )
+                                                            }
+                                                        } ?: -1
+                                                    } else {
+                                                        -1
+                                                    },
                                                 // Down from the last season: the first row after the cast
                                                 belowLast =
                                                     when {

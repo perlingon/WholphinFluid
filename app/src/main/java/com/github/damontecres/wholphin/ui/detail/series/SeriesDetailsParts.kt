@@ -94,7 +94,8 @@ private val EpisodeCardLargeWidth = 320.dp
 private val EpisodeCardLargeImageHeight = 171.dp
 
 // Width of the season list beside the episodes
-val SeasonListWidth = 91.dp
+// Wide enough for the chosen season's "Season 22" in its larger type
+val SeasonListWidth = 112.dp
 
 // The rating star's yellow, as in the quick details
 private val RatingStarColor = Color(0xFFF5C417)
@@ -312,6 +313,8 @@ fun SeasonList(
     modifier: Modifier = Modifier,
     // Down from the last season moves focus here, such as the cast
     belowLast: FocusRequester? = null,
+    // The season being watched now, marked with a dot to the left of its name; -1 for none
+    watching: Int = -1,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val listWidth = SeasonListWidth
@@ -322,7 +325,9 @@ fun SeasonList(
     val topFadeAlpha = 0.74f
     val topFadeEnd = 0.1f
     // Space inside each season: at the left, and above and below a season that is not chosen
-    val itemStartPadding = Spacing.sm
+    val itemStartPadding = Spacing.sm + Spacing.xs
+    // The dot by the season being watched, in the room left of the name
+    val watchingDotSize = 6.dp
     val otherVerticalPadding = Spacing.sm + Spacing.xs
     val activeColor = Color(0xFFEDECE8)
     // The chosen season always sits second from the top (first at the start of the list), so the
@@ -441,6 +446,19 @@ fun SeasonList(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                if (index == watching) {
+                                    Modifier.drawBehind {
+                                        // Centred in the room left of the name, level with it
+                                        drawCircle(
+                                            color = activeColor,
+                                            radius = watchingDotSize.toPx() / 2,
+                                            center = Offset(-itemStartPadding.toPx() / 2, size.height / 2),
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
                         )
                         if (active && selectedDetail != null) {
                             Text(
