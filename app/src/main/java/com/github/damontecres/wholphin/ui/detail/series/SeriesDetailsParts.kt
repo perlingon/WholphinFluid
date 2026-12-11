@@ -766,6 +766,13 @@ fun SeriesEpisodeRow(
     // the target then stays put and the two movements add up to one glide
     val widthExcess = remember(episodes) { mutableMapOf<Int, Float>() }
     val focusedIndex = remember { IntArray(1) { -1 } }
+    // The current episode changed from outside the row (it became known, or the episodes were
+    // loaded) rather than by moving focus: go straight to it, so its card is there to take focus
+    LaunchedEffect(currentIndex, episodes.size) {
+        if (currentIndex in episodes.indices && focusedIndex[0] != currentIndex) {
+            listState.scrollToItem(currentIndex + offset)
+        }
+    }
     // The focused episode sits as far left as it can, level with the title
     val leftAligned =
         remember(focusedStart, density, growOnFocus) {
