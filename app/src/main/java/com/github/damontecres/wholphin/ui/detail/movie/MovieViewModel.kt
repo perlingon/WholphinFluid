@@ -42,6 +42,8 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -206,6 +208,53 @@ class MovieViewModel
                     }
                 }
 
+                viewModelScope.launchIO {
+                    // Movies with the leading actors, for those in at least four of the library's
+                    // movies (this one included): one row each, in billing order, oldest first
+                    val actors =
+                        movie.data.people
+                            .orEmpty()
+                            .filter { it.type == PersonKind.ACTOR }
+                            .distinctBy { it.id }
+                            .take(ACTORS_CHECKED)
+                    val rows =
+                        actors
+                            .map { actor ->
+                                async {
+                                    val withActor =
+                                        api.libraryApi
+                                            .getItems(
+                                                GetItemsRequest(
+                                                    userId = serverRepository.currentUser?.id,
+                                                    personIds = listOf(actor.id),
+                                                    personTypes = listOf("Actor"),
+                                                    includeItemTypes = listOf(BaseItemKind.MOVIE),
+                                                    recursive = true,
+                                                    fields = ItemRowFields,
+                                                    sortBy =
+                                                        listOf(
+                                                            ItemSortBy.PRODUCTION_YEAR,
+                                                            ItemSortBy.PREMIERE_DATE,
+                                                            ItemSortBy.SORT_NAME,
+                                                        ),
+                                                    sortOrder = listOf(SortOrder.ASCENDING, SortOrder.ASCENDING, SortOrder.ASCENDING),
+                                                ),
+                                            ).content.items
+                                    if (withActor.size >= MIN_ACTOR_MOVIES) {
+                                        ActorMovies(
+                                            name = actor.name ?: "",
+                                            movies = withActor.filter { it.id != movie.id }.map { BaseItem(it) },
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                }
+                            }.awaitAll()
+                            .filterNotNull()
+                            .take(MAX_ACTOR_ROWS)
+                    if (rows.isNotEmpty()) _state.update { it.copy(actorMovies = rows) }
+                }
+
                 if (state.value.similar.isEmpty()) {
                     val similar =
                         api.libraryApi
@@ -340,6 +389,18 @@ class MovieViewModel
 // How many movies by the director the library needs (this one included) for their row
 private const val MIN_DIRECTOR_MOVIES = 3
 
+// How many movies with an actor the library needs (this one included) for their row, how many of
+// the leading actors are looked at, and how many such rows there can be at most
+private const val MIN_ACTOR_MOVIES = 4
+private const val ACTORS_CHECKED = 10
+private const val MAX_ACTOR_ROWS = 2
+
+// An actor's other movies in the library, oldest first
+data class ActorMovies(
+    val name: String,
+    val movies: List<BaseItem>,
+)
+
 data class MovieState(
     val loading: DataLoadingState<BaseItem> = DataLoadingState.Pending,
     val trailers: List<Trailer> = emptyList(),
@@ -352,6 +413,8 @@ data class MovieState(
     // The director's other movies in the library, when there are at least three in all
     val directorName: String? = null,
     val directorMovies: List<BaseItem> = emptyList(),
+    // "More with <actor>" rows, see ActorMovies
+    val actorMovies: List<ActorMovies> = emptyList(),
     val discovered: List<DiscoverItem> = emptyList(),
     val chosenStreams: ChosenStreams? = null,
     val canDelete: Boolean = false,
