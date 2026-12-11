@@ -305,6 +305,12 @@ fun SeasonList(
     // The list's height in the design; the alpha mask's stops below are measured on it
     val maxHeight = 418.dp
     val otherColor = Color(0xFFC6C6C8)
+    // The alpha mask's top fade: how visible the very top is, and where it is fully visible
+    val topFadeAlpha = 0.74f
+    val topFadeEnd = 0.1f
+    // Space inside each season: at the left, and above and below a season that is not chosen
+    val itemStartPadding = Spacing.sm
+    val otherVerticalPadding = Spacing.sm + Spacing.xs
     val activeColor = Color(0xFFEDECE8)
     // The chosen season always sits second from the top (first at the start of the list), so the
     // season before it shows too. The list itself decides this: moving focus does not scroll it
@@ -314,7 +320,7 @@ fun SeasonList(
     // less four seasons and the larger chosen one
     val longListFrom = 7
     val rowsAboveLast = 4
-    val endSpace = 210.dp
+    val endSpace = 178.dp
     val longList = labels.size >= longListFrom
 
     fun scrollTarget(index: Int) =
@@ -360,8 +366,8 @@ fun SeasonList(
                         drawRect(
                             brush =
                                 Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.74f),
-                                    0.025f to Color.Black,
+                                    0f to Color.Black.copy(alpha = topFadeAlpha),
+                                    topFadeEnd to Color.Black,
                                     0.49f to Color.Black,
                                     0.969f to Color.Transparent,
                                     1f to Color.Transparent,
@@ -406,7 +412,12 @@ fun SeasonList(
                                         topLeft = Offset(size.width - line, 0f),
                                         size = Size(line, size.height),
                                     )
-                                }.padding(end = Spacing.sm + 4.dp, top = Spacing.sm, bottom = Spacing.sm),
+                                }.padding(
+                                    start = itemStartPadding,
+                                    end = Spacing.sm + 4.dp,
+                                    top = if (active) Spacing.sm else otherVerticalPadding,
+                                    bottom = if (active) Spacing.sm else otherVerticalPadding,
+                                ),
                     ) {
                         Text(
                             text = label,
