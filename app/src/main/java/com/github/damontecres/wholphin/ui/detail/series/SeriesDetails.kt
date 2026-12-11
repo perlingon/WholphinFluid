@@ -919,7 +919,7 @@ fun SeriesDetailsContent(
                                             Box(modifier = Modifier.weight(1f)) {
                                                 FranchiseCarousel(
                                                     movies = seasons,
-                                                    title = null,
+                                                    title = stringResource(R.string.tv_seasons),
                                                     onClick = { index, _ ->
                                                         // Over to this season's episodes, in focus
                                                         mainTab = EPISODES_TAB
