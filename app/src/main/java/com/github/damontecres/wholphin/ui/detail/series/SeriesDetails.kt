@@ -634,6 +634,8 @@ fun SeriesDetailsContent(
     }
     // A season or episode was chosen elsewhere: focus moves to its episodes. The row is there at
     // once (with empty cards until the episodes are loaded), so this need not wait for them
+    var placeEpisodeFocus by remember { mutableStateOf(false) }
+    var episodeRowHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(selectedSeasonItem?.id, focusEpisodesWhenLoaded, mainTab) {
         if (focusEpisodesWhenLoaded && mainTab == EPISODES_TAB && selectedSeasonItem != null) {
             focusEpisodesWhenLoaded = false
@@ -641,16 +643,27 @@ fun SeriesDetailsContent(
             position = SEASONS_ROW
             // The episodes are below the first screen, so not laid out yet: scroll there first
             listState.scrollToItem(1)
-            // The row may take a few frames to be ready for focus; until an episode really has
-            // it, ask again (for up to about a second)
-            lastFocusedEpisode = -1
-            repeat(20) {
-                withFrameNanos { }
-                delay(50)
-                if (lastFocusedEpisode == focusedEpisode) return@LaunchedEffect
-                currentEpisodeRequester.tryRequestFocus()
-            }
+            // A card focused before, in another place, does not count
+            if (!episodeRowHasFocus) lastFocusedEpisode = -1
+            placeEpisodeFocus = true
         }
+    }
+    // Keeps putting focus on the current episode's card until that card has it and the episodes
+    // are loaded: the current episode can still change when they arrive (for up to 5 seconds)
+    LaunchedEffect(placeEpisodeFocus, focusedEpisode, loadedEpisodes != null) {
+        if (!placeEpisodeFocus) return@LaunchedEffect
+        val started = System.currentTimeMillis()
+        while (System.currentTimeMillis() - started < 5_000) {
+            withFrameNanos { }
+            if (lastFocusedEpisode == focusedEpisode) {
+                if (loadedEpisodes != null) placeEpisodeFocus = false
+                // Done for now; runs again if the current episode changes
+                return@LaunchedEffect
+            }
+            currentEpisodeRequester.tryRequestFocus()
+            delay(50)
+        }
+        placeEpisodeFocus = false
     }
 
     // The play button and the other buttons, under the consensus or an episode's plot
@@ -1082,7 +1095,10 @@ fun SeriesDetailsContent(
                                                         position = SEASONS_ROW
                                                         scrollToTopBlock()
                                                     },
-                                                    modifier = Modifier.focusRequester(focusRequesters[SEASONS_ROW]),
+                                                    modifier =
+                                                        Modifier
+                                                            .focusRequester(focusRequesters[SEASONS_ROW])
+                                                            .onFocusChanged { episodeRowHasFocus = it.hasFocus },
                                                 )
                                             }
                                             // The plot and buttons keep the tallest height they have had, so the
