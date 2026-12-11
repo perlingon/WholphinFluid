@@ -980,9 +980,13 @@ fun SeriesDetailsContent(
                                                 },
                                                 toEpisodes = focusRequesters[SEASONS_ROW],
                                                 belowLast =
+                                                    // The first row after the cast
                                                     when {
-                                                        cast.isNotEmpty() -> focusRequesters[PEOPLE_ROW]
                                                         crew.isNotEmpty() -> focusRequesters[CREW_ROW]
+                                                        extras.isNotEmpty() -> focusRequesters[EXTRAS_ROW]
+                                                        similar.isNotEmpty() -> focusRequesters[SIMILAR_ROW]
+                                                        discovered.isNotEmpty() -> focusRequesters[DISCOVER_ROW]
+                                                        cast.isNotEmpty() -> focusRequesters[PEOPLE_ROW]
                                                         else -> null
                                                     },
                                                 modifier =
