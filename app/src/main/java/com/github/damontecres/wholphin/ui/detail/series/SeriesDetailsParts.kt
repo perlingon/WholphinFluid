@@ -297,8 +297,8 @@ fun SeasonList(
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val listWidth = SeasonListWidth
-    val maxHeight = 400.dp
-    val fade = 48.dp
+    // The list's height in the design; the alpha mask's stops below are measured on it
+    val maxHeight = 418.dp
     val otherColor = Color(0xFFC6C6C8)
     val activeColor = Color(0xFFEDECE8)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
@@ -320,22 +320,22 @@ fun SeasonList(
                 }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    // Fades only where the list goes on
-                    val top = listState.canScrollBackward
-                    val bottom = listState.canScrollForward
-                    if (top || bottom) {
-                        val edge = (fade.toPx() / size.height).coerceIn(0f, 0.5f)
-                        drawRect(
-                            brush =
-                                Brush.verticalGradient(
-                                    0f to (if (top) Color.Transparent else Color.Black),
-                                    edge to Color.Black,
-                                    1f - edge to Color.Black,
-                                    1f to (if (bottom) Color.Transparent else Color.Black),
-                                ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
+                    // The design's alpha mask: a short fade in at the top, full from just below
+                    // it to the middle, then a long fade out towards the bottom. Measured on the
+                    // full list height, so a shorter list keeps the same fade at the top
+                    drawRect(
+                        brush =
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.74f),
+                                0.025f to Color.Black,
+                                0.49f to Color.Black,
+                                0.969f to Color.Transparent,
+                                1f to Color.Transparent,
+                                startY = 0f,
+                                endY = maxHeight.toPx(),
+                            ),
+                        blendMode = BlendMode.DstIn,
+                    )
                 }.focusRestorer(selectedRequester),
     ) {
         itemsIndexed(labels) { index, label ->
