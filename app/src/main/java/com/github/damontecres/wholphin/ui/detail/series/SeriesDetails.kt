@@ -836,7 +836,8 @@ fun SeriesDetailsContent(
                             // Tabs, episodes, the text and the buttons: focus here puts this block
                             // at the top of the screen
                             Column(
-                                verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+                                // A small gap under the tabs
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -966,7 +967,7 @@ fun SeriesDetailsContent(
                                                 toEpisodes = focusRequesters[SEASONS_ROW],
                                                 modifier =
                                                     Modifier
-                                                        .padding(top = Spacing.xl)
+                                                        .padding(top = Spacing.lg)
                                                         .focusRequester(focusRequesters[SEASON_LIST_ROW]),
                                             )
                                         }
@@ -1002,6 +1003,7 @@ fun SeriesDetailsContent(
                                                     heading = null,
                                                     text = episode.data.overview,
                                                     textMaxWidth = 457.dp,
+                                                    maxLines = 3,
                                                     buttons = {
                                                         ButtonRow(
                                                             playLabel =

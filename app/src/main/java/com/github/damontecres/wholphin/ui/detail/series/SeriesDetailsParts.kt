@@ -704,6 +704,8 @@ fun SeriesTextBlock(
     below: (@Composable () -> Unit)? = null,
     // Lines stay short enough to read comfortably
     textMaxWidth: Dp = 584.dp,
+    // Longer text is cut off with "…"
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -727,6 +729,8 @@ fun SeriesTextBlock(
                         text = text,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = maxLines,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
