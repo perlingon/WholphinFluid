@@ -430,7 +430,8 @@ fun SeriesDetailsContent(
     // side menu, so right after opening, focus goes to the new button instead
     val openedAt = remember { System.currentTimeMillis() }
     LaunchedEffect(nextUp != null) {
-        if (position == HEADER_ROW && System.currentTimeMillis() - openedAt < 3_000) {
+        // Not when the page was opened for an episode: focus goes to that episode instead
+        if (initialSeasonEpisode == null && position == HEADER_ROW && System.currentTimeMillis() - openedAt < 3_000) {
             withFrameNanos { }
             focusRequesters[HEADER_ROW].tryRequestFocus()
         }
@@ -599,12 +600,19 @@ fun SeriesDetailsContent(
         val wanted = selectedSeasonItem?.id
         if (focusEpisodesWhenLoaded && mainTab == EPISODES_TAB && episodeList != null && episodeList.seasonId == wanted) {
             focusEpisodesWhenLoaded = false
+            // Set first, so nothing else sends focus back to the top while this runs
+            position = SEASONS_ROW
             // The episodes are below the first screen, so not laid out yet: scroll there first
             listState.scrollToItem(1)
-            withFrameNanos { }
-            delay(50)
-            position = SEASONS_ROW
-            focusRequesters[SEASONS_ROW].tryRequestFocus()
+            // The row may take a few frames to be ready for focus; until an episode really has
+            // it, ask again (for up to about a second)
+            episodeFocused = false
+            repeat(20) {
+                withFrameNanos { }
+                delay(50)
+                if (episodeFocused) return@LaunchedEffect
+                focusRequesters[SEASONS_ROW].tryRequestFocus()
+            }
         }
     }
 
