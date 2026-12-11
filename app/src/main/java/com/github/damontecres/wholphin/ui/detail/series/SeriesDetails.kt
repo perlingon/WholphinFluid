@@ -532,14 +532,14 @@ fun SeriesDetailsContent(
             episodeList?.takeIf { it.seasonId == selectedSeasonItem?.id }?.episodes?.size
                 ?: selectedSeasonItem?.data?.childCount
         )?.let { resources.getQuantityString(R.plurals.episode_count, it, it) }
+    // Seasons listed beside the episodes only with more than one; otherwise the episodes tab says
+    // how many there are ("13 episodes")
+    val showSeasonList = seasons.size > 1 && !miniseries
     val tabLabels =
         listOf(
-            stringResource(R.string.series_episodes_tab),
+            (if (showSeasonList) null else episodeCountText) ?: stringResource(R.string.series_episodes_tab),
             stringResource(R.string.series_overview_tab),
         )
-    // Seasons listed beside the episodes only with more than one; otherwise the tabs say how many
-    // episodes there are
-    val showSeasonList = seasons.size > 1 && !miniseries
     // Down at the tabs: the chosen season's backdrop beside the episodes, the series' on the overview
     LaunchedEffect(topBlockHasFocus, mainTab, selectedSeasonItem?.id) {
         if (!topBlockHasFocus) return@LaunchedEffect
@@ -849,7 +849,6 @@ fun SeriesDetailsContent(
                                     labels = tabLabels,
                                     selected = mainTab,
                                     onSelect = { mainTab = it },
-                                    trailingText = if (showSeasonList) null else episodeCountText,
                                     down = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList && mainTab == EPISODES_TAB },
                                     onFocusChanged = {
                                         if (it.hasFocus) {
