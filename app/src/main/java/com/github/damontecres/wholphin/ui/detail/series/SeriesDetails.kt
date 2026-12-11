@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -572,18 +571,42 @@ fun SeriesDetailsContent(
         if (episodeList?.seasonId != season.id) delay(200)
         onSelectSeason(season)
     }
-    // While another season's episodes load, the last ones stay, so the page keeps its height
-    val lastEpisodeList = remember { mutableStateOf<EpisodeList.Success?>(null) }
-    SideEffect { if (episodeList != null) lastEpisodeList.value = episodeList }
-    val shownEpisodeList = episodeList ?: lastEpisodeList.value
-    var focusedEpisode by remember(shownEpisodeList?.seasonId) {
-        mutableIntStateOf(shownEpisodeList?.initialEpisodeIndex ?: 0)
-    }
+    // The chosen season's episodes once loaded
+    val loadedEpisodes = episodeList?.takeIf { it.seasonId == selectedSeasonItem?.id }
+    // Until then empty cards, as many as the season has, so the row is there at once: it keeps
+    // the page's height and focus has somewhere to go. The episodes fill in when they arrive
+    val seasonEpisodes: List<BaseItem?> =
+        loadedEpisodes?.episodes
+            ?: List((selectedSeasonItem?.data?.childCount ?: 1).coerceAtLeast(1)) { null }
+    // The episode to start at, before the episodes are loaded: the one the page was opened for,
+    // or the one to watch next, by its number
+    val guessedEpisode =
+        when {
+            initialSeasonEpisode != null && initialSeasonEpisode.seasonId == selectedSeasonItem?.id -> {
+                initialSeasonEpisode.episodeNumber
+            }
+
+            nextUp != null && nextUp.data.seasonId == selectedSeasonItem?.id -> {
+                nextUp.data.indexNumber
+            }
+
+            else -> {
+                null
+            }
+        }?.minus(1)?.coerceAtLeast(0) ?: 0
+    var focusedEpisode by remember(selectedSeasonItem?.id) { mutableIntStateOf(guessedEpisode) }
+    // An episode of this season has had focus: the episode to start at is settled then
+    var focusedInSeason by remember(selectedSeasonItem?.id) { mutableStateOf(false) }
     // An episode has had focus in the row, so the cast and crew follow the episode
     var episodeFocused by remember { mutableStateOf(false) }
+    // Once loaded, the episode to start at is known for sure, unless an episode has focus already
+    LaunchedEffect(loadedEpisodes?.seasonId) {
+        val loaded = loadedEpisodes ?: return@LaunchedEffect
+        if (!focusedInSeason) focusedEpisode = loaded.initialEpisodeIndex
+    }
     // The chosen episode's cast and crew while an episode is chosen, else the series'
     val chosenEpisode =
-        episodeList
+        loadedEpisodes
             ?.episodes
             ?.getOrNull(focusedEpisode)
             ?.takeIf { mainTab == EPISODES_TAB && episodeFocused }
@@ -598,10 +621,10 @@ fun SeriesDetailsContent(
         delay(300)
         chosenEpisode?.let { onEpisodeChosen(it) }
     }
-    // A season was chosen on the root view: focus moves to its episodes once they are there
-    LaunchedEffect(episodeList?.seasonId, focusEpisodesWhenLoaded, mainTab) {
-        val wanted = selectedSeasonItem?.id
-        if (focusEpisodesWhenLoaded && mainTab == EPISODES_TAB && episodeList != null && episodeList.seasonId == wanted) {
+    // A season or episode was chosen elsewhere: focus moves to its episodes. The row is there at
+    // once (with empty cards until the episodes are loaded), so this need not wait for them
+    LaunchedEffect(selectedSeasonItem?.id, focusEpisodesWhenLoaded, mainTab) {
+        if (focusEpisodesWhenLoaded && mainTab == EPISODES_TAB && selectedSeasonItem != null) {
             focusEpisodesWhenLoaded = false
             // Set first, so nothing else sends focus back to the top while this runs
             position = SEASONS_ROW
@@ -1015,10 +1038,9 @@ fun SeriesDetailsContent(
                                             verticalArrangement = Arrangement.spacedBy(Spacing.md),
                                             modifier = Modifier.weight(1f),
                                         ) {
-                                            val seasonEpisodes = shownEpisodeList?.episodes.orEmpty()
                                             // A new row for each season, so it starts at that
                                             // season's episode, not where the last one was left
-                                            key(shownEpisodeList?.seasonId) {
+                                            key(selectedSeasonItem?.id) {
                                                 SeriesEpisodeRow(
                                                     episodes = seasonEpisodes,
                                                     growOnFocus = true,
@@ -1035,6 +1057,7 @@ fun SeriesDetailsContent(
                                                     },
                                                     onFocusEpisode = {
                                                         focusedEpisode = it
+                                                        focusedInSeason = true
                                                         episodeFocused = true
                                                         position = SEASONS_ROW
                                                         scrollToTopBlock()
