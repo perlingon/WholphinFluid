@@ -693,7 +693,7 @@ fun SeriesEpisodeRow(
         }
     // Tuning values, kept local so Live Edit picks them up: the season list's fade turned on its
     // side, a short fade at the left edge and a long one towards the right
-    val maskStartAlpha = 0.74f
+    val maskStartAlpha = 0f
     val maskStartFadeEnd = 0.025f
     val maskEndFadeStart = 0.75f
     val maskEndFadeEnd = 0.969f
