@@ -577,6 +577,9 @@ fun SeriesEpisodeCard(
     // How much wider the card is right now than where it is heading, in pixels: positive while
     // it shrinks
     onWidthExcess: (Float) -> Unit = {},
+    // False shows the card as not focused even when it has focus, such as while the page still
+    // moves focus to the right episode
+    showFocus: Boolean = true,
 ) {
     val width = EpisodeCardWidth
     val imageHeight = 111.dp
@@ -588,7 +591,8 @@ fun SeriesEpisodeCard(
     // How much of its colour a dimmed card's picture keeps (0 = black and white)
     val dimmedSaturation = 0.45f
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+    val hasFocus by interactionSource.collectIsFocusedAsState()
+    val focused = hasFocus && showFocus
     val large = growOnFocus && (focused || current)
     val spec = tween<Dp>(durationMillis = 250, easing = FastOutSlowInEasing)
     val cardWidth by animateDpAsState(if (large) largeWidth else width, spec, label = "episodeWidth")
@@ -762,6 +766,9 @@ fun SeriesEpisodeRow(
     currentRequester: FocusRequester = remember { FocusRequester() },
     // Up from an episode moves focus here, such as the episodes tab
     up: FocusRequester? = null,
+    // False hides the focused card's focus, such as while the page still moves focus to the
+    // right episode
+    showFocus: Boolean = true,
 ) {
     // Where the focused episode sits, from the row's (bled) left edge
     val focusedStart = startPadding + bleedStart
@@ -873,6 +880,7 @@ fun SeriesEpisodeRow(
                     episode = episode,
                     growOnFocus = growOnFocus,
                     current = index == currentIndex,
+                    showFocus = showFocus,
                     onClick = { episode?.let { onClick(index, it) } },
                     onLongClick = { episode?.let { onLongClick(index, it) } },
                     onFocusChanged = {

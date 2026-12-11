@@ -1088,10 +1088,16 @@ fun SeriesDetailsContent(
                                                         position = SEASONS_ROW
                                                         onLongClickItem(index, item)
                                                     },
+                                                    // No focus frame until focus sits on the current episode
+                                                    showFocus = !placeEpisodeFocus,
+                                                    // While focus is still being placed, a card that takes it on
+                                                    // the way (such as the first) does not change the current episode
                                                     onFocusEpisode = {
-                                                        focusedEpisode = it
+                                                        if (!placeEpisodeFocus) {
+                                                            focusedEpisode = it
+                                                            focusedInSeason = true
+                                                        }
                                                         lastFocusedEpisode = it
-                                                        focusedInSeason = true
                                                         episodeFocused = true
                                                         position = SEASONS_ROW
                                                         scrollToTopBlock()
