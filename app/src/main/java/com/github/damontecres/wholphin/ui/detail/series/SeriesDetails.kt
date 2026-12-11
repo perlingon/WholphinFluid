@@ -422,7 +422,9 @@ fun SeriesDetailsContent(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
 
-    var position by rememberInt()
+    // Opened for an episode, focus starts in the tabs above the episodes (the page opens there),
+    // then moves to the episode once it is loaded
+    var position by rememberInt(if (initialSeasonEpisode != null) TABS_ROW else HEADER_ROW)
     val focusRequesters = remember { List(SEASON_LIST_ROW + 1) { FocusRequester() } }
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
     // The first button changes once the next episode is known: the play button is swapped for
@@ -439,7 +441,8 @@ fun SeriesDetailsContent(
 
     // While focus is in the first screen or in the block right under it (tabs, episodes, text and
     // buttons) the page decides where it scrolls; further down the rows scroll the usual way
-    val listState = rememberLazyListState()
+    // Opened for an episode, the page starts at the episodes, without scrolling there
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (initialSeasonEpisode != null) 1 else 0)
     var firstScreenHasFocus by remember { mutableStateOf(false) }
     var topBlockHasFocus by remember { mutableStateOf(false) }
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
