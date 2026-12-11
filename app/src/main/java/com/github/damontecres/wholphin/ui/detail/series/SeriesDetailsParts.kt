@@ -642,7 +642,7 @@ fun SeriesEpisodeCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // The episode's rating on the left, its length on the right
+                // The episode's length, then a dot and its rating
                 val runtime = episode?.data?.runTimeTicks
                 val rating = episode?.data?.communityRating
                 if (runtime != null || rating != null) {
@@ -650,7 +650,21 @@ fun SeriesEpisodeCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        runtime?.let {
+                            Text(
+                                text = resources.formatDuration((it / 10_000).milliseconds.roundMinutes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         rating?.let {
+                            if (runtime != null) {
+                                Text(
+                                    text = "  ·  ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Text(
                                 text = "★",
                                 style = MaterialTheme.typography.bodySmall,
@@ -658,14 +672,6 @@ fun SeriesEpisodeCard(
                             )
                             Text(
                                 text = " " + String.format(java.util.Locale.getDefault(), "%.1f", it),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        runtime?.let {
-                            Text(
-                                text = resources.formatDuration((it / 10_000).milliseconds.roundMinutes),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
