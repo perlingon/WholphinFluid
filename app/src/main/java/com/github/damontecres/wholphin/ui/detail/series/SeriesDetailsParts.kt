@@ -517,7 +517,7 @@ fun SeriesEpisodeCard(
     val dimmedImageAlpha = 0.57f
     val dimmedTextAlpha = 0.77f
     // How much of its colour a dimmed card's picture keeps (0 = black and white)
-    val dimmedSaturation = 0.3f
+    val dimmedSaturation = 0.45f
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val large = growOnFocus && (focused || current)
@@ -695,7 +695,7 @@ fun SeriesEpisodeRow(
     // side, a short fade at the left edge and a long one towards the right
     val maskStartAlpha = 0.74f
     val maskStartFadeEnd = 0.025f
-    val maskEndFadeStart = 0.49f
+    val maskEndFadeStart = 0.75f
     val maskEndFadeEnd = 0.969f
     CompositionLocalProvider(LocalBringIntoViewSpec provides leftAligned) {
         LazyRow(
