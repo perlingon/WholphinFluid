@@ -948,7 +948,8 @@ fun SeriesDetailsContent(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = Spacing.md)
+                                        // Room above the cast below
+                                        .padding(bottom = Spacing.lg + Spacing.xs)
                                         .onFocusChanged { topBlockHasFocus = it.hasFocus },
                             ) {
                                 SeriesSectionTabs(
