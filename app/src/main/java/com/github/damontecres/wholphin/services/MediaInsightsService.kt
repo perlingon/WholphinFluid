@@ -241,7 +241,7 @@ class MediaInsightsService
         private val connectionsCache = LruCache<UUID, PersonConnections>(50)
 
         /**
-         * Library connections for a person page (directors, reunions, co-stars, recurring
+         * Library connections for a person page (directors, co-stars, recurring
          * collections), or null when the plugin isn't there, has them turned off, or the user hid them
          */
         suspend fun personConnections(personId: UUID): PersonConnections? {

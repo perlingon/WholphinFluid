@@ -49,7 +49,6 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CoStarGroup
-import com.github.damontecres.wholphin.data.model.ConnectionFilm
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.PersonConnections
 import com.github.damontecres.wholphin.preferences.UserPreferences
@@ -194,7 +193,13 @@ class PersonViewModel
                             fields = ItemRowFields,
                             recursive = true,
                             sortBy = listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.PRODUCTION_YEAR, ItemSortBy.SORT_NAME),
-                            sortOrder = listOf(SortOrder.DESCENDING, SortOrder.DESCENDING, SortOrder.ASCENDING),
+                            // Films oldest first, shows and episodes newest first
+                            sortOrder =
+                                if (type == BaseItemKind.MOVIE) {
+                                    listOf(SortOrder.ASCENDING, SortOrder.ASCENDING, SortOrder.ASCENDING)
+                                } else {
+                                    listOf(SortOrder.DESCENDING, SortOrder.DESCENDING, SortOrder.ASCENDING)
+                                },
                         )
                     val pager =
                         ApiRequestPager(
@@ -218,7 +223,7 @@ class PersonViewModel
         }
 
         /**
-         * Library connections from Media Insights, then the posters of the reunion films and the
+         * Library connections from Media Insights, then the
          * pictures of the collections. Without the plugin nothing is set and the rows stay hidden
          */
         private suspend fun fetchConnections() {
@@ -234,7 +239,7 @@ class PersonViewModel
                     // Older plugins also list people with a single film together
                     directedBy = connections.directedBy.filter { it.filmsTogether >= 2 && it.itemIds.isNotEmpty() },
                     frequentCoStars = connections.frequentCoStars.filter { it.filmsTogether >= 2 && it.itemIds.isNotEmpty() },
-                    reunions = connections.reunions.filter { it.recurringCoStars.isNotEmpty() && it.uuid != null }.take(MAX_REUNIONS),
+                    reunions = emptyList(),
                     themes = connections.themes.filter { it.uuid != null && it.itemIds.isNotEmpty() },
                     // The co-stars row: the plugin's groups when it has them (co-stars with
                     // exactly the same films in one card), otherwise one card per co-star
@@ -247,7 +252,6 @@ class PersonViewModel
                         ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
                 )
             _state.update { it.copy(connections = shown) }
-            loadFilms(shown.reunions.mapNotNull { it.uuid })
             val images =
                 shown.themes.associate { theme ->
                     theme.id to
@@ -287,7 +291,7 @@ class PersonViewModel
             }
         }
 
-        /** Fetches the films among [ids] that aren't loaded yet, for the carousels and reunions */
+        /** Fetches the films among [ids] that aren't loaded yet, for the carousels */
         fun loadFilms(ids: List<UUID>) {
             val missing = ids.filter { it !in _state.value.connectionItems && it !in requested }
             if (missing.isEmpty()) return
@@ -316,7 +320,6 @@ class PersonViewModel
         }
     }
 
-private const val MAX_REUNIONS = 30
 private const val THEME_IMAGE_WIDTH = 480
 
 data class PersonState(
@@ -432,7 +435,6 @@ private const val EPISODE_ROW = 3
 private const val DISCOVER_ROW = EPISODE_ROW + 1
 private const val DIRECTED_ROW = 10
 private const val THEMES_ROW = 11
-private const val REUNIONS_ROW = 12
 private const val COSTARS_ROW = 13
 private const val DIRECTED_CARDS_ROW = 20
 private const val THEMES_CARDS_ROW = 21
@@ -526,7 +528,7 @@ fun PersonPageContent(
     LaunchedEffect(Unit) {
         when {
             position.row > HEADER_ROW -> focusRequester.tryRequestFocus()
-            selectedTab != null -> tabRequesters.getOrNull(tabs.indexOf(selectedTab))?.tryRequestFocus()
+            tabs.size > 1 && selectedTab != null -> tabRequesters.getOrNull(tabs.indexOf(selectedTab))?.tryRequestFocus()
             else -> headerFocusRequester.tryRequestFocus()
         }
     }
@@ -557,7 +559,8 @@ fun PersonPageContent(
                         },
             )
         }
-        if (tabs.isNotEmpty()) {
+        // Tabs only when both films and shows have something; otherwise just that content
+        if (tabs.size > 1) {
             item {
                 SectionTabStrip(
                     labels = tabLabels,
@@ -601,7 +604,10 @@ fun PersonPageContent(
                             filmCount = { it.itemIds.size },
                             selectedKey = openDirector,
                             onSelect = { openDirector = it },
-                            films = films?.let { ids -> ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size } },
+                            films =
+                                films?.let { ids ->
+                                    ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
+                                },
                             onClickFilm = { index, item ->
                                 position = RowColumn(DIRECTED_ROW, index)
                                 onClickItem(index, item)
@@ -641,7 +647,10 @@ fun PersonPageContent(
                             filmCount = { it.itemIds.size },
                             selectedKey = openTheme,
                             onSelect = { openTheme = it },
-                            films = films?.let { ids -> ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size } },
+                            films =
+                                films?.let { ids ->
+                                    ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
+                                },
                             onClickFilm = { index, item ->
                                 position = RowColumn(THEMES_ROW, index)
                                 onClickItem(index, item)
@@ -666,21 +675,6 @@ fun PersonPageContent(
                         }
                     }
                 }
-                if (c.reunions.isNotEmpty()) {
-                    item {
-                        ReunionsRow(
-                            reunions = c.reunions,
-                            items = connectionItems,
-                            focusIndex = position.column.takeIf { position.row == REUNIONS_ROW },
-                            focusRequester = focusRequester,
-                            onClick = { index, item ->
-                                position = RowColumn(REUNIONS_ROW, index)
-                                onClickItem(index, item)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
                 val coStars = c.coStarGroups.orEmpty()
                 if (coStars.isNotEmpty()) {
                     item {
@@ -697,7 +691,10 @@ fun PersonPageContent(
                             filmCount = { it.itemIds.size },
                             selectedKey = openCoStar,
                             onSelect = { openCoStar = it },
-                            films = films?.let { ids -> ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size } },
+                            films =
+                                films?.let { ids ->
+                                    ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
+                                },
                             onClickFilm = { index, item ->
                                 position = RowColumn(COSTARS_ROW, index)
                                 onClickItem(index, item)
@@ -811,55 +808,17 @@ fun PersonPageContent(
     }
 }
 
+/** Films by release, oldest first */
+private fun List<BaseItem>.oldestFirst(): List<BaseItem> =
+    sortedWith(
+        compareBy<BaseItem>(
+            { it.data.premiereDate ?: it.data.productionYear?.let { y -> java.time.LocalDateTime.of(y, 1, 1, 0, 0) } },
+            { it.name },
+        ),
+    )
+
 /** The first word of a name, for headings like "Anna keeps returning in" */
 private fun firstName(name: String): String = name.trim().substringBefore(' ').ifBlank { name }
-
-/** The person's films sorted by how many familiar faces are in them; opens the film */
-@Composable
-private fun ReunionsRow(
-    reunions: List<ConnectionFilm>,
-    items: Map<UUID, BaseItem>,
-    focusIndex: Int?,
-    focusRequester: FocusRequester,
-    onClick: (Int, BaseItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val firstFocus = remember { FocusRequester() }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(Spacing.item),
-        modifier = modifier,
-    ) {
-        ItemRowTitle(stringResource(R.string.person_reunions))
-        LazyRow(
-            state = rememberLazyListState(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.card),
-            contentPadding =
-                PaddingValues(
-                    start = FluidLayout.rowStart(Spacing.card),
-                    end = Spacing.card,
-                    top = Spacing.sm,
-                    bottom = Spacing.sm,
-                ),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .focusRestorer(firstFocus),
-        ) {
-            itemsIndexed(reunions, key = { _, it -> it.id }) { index, film ->
-                val item = film.uuid?.let { items[it] }
-                ReunionCard(
-                    film = film,
-                    item = item,
-                    onClick = { item?.let { onClick(index, it) } },
-                    modifier =
-                        Modifier
-                            .ifElse(index == 0, Modifier.focusRequester(firstFocus))
-                            .ifElse(index == focusIndex, Modifier.focusRequester(focusRequester)),
-                )
-            }
-        }
-    }
-}
 
 fun rowTitle(
     prefix: String,

@@ -809,16 +809,11 @@
     <string name="person_tab_episodes">Avsnitt (%1$d)</string>
     <string name="person_directed_by">Regisserad av</string>
     <string name="person_themes">%1$s återkommer i</string>
-    <string name="person_reunions">Återseenden</string>
     <string name="person_frequent_costars">Spelar ofta med</string>
     <string name="person_theme_count">%1$d av %2$d</string>
     <plurals name="person_films_together">
         <item quantity="one">%1$d film ihop</item>
         <item quantity="other">%1$d filmer ihop</item>
-    </plurals>
-    <plurals name="person_recurring_costars">
-        <item quantity="one">%1$d bekant ansikte</item>
-        <item quantity="other">%1$d bekanta ansikten</item>
     </plurals>
     <string name="person_group_series">%1$s-gänget</string>
     <string name="person_group_director">%1$s-gänget</string>

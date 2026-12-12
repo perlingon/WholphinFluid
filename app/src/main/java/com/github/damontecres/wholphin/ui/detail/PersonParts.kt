@@ -66,7 +66,6 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CoStarGroup
-import com.github.damontecres.wholphin.data.model.ConnectionFilm
 import com.github.damontecres.wholphin.data.model.ConnectionPerson
 import com.github.damontecres.wholphin.data.model.ConnectionTheme
 import com.github.damontecres.wholphin.ui.AspectRatios
@@ -468,71 +467,6 @@ fun ThemeCard(
             maxLines = 1,
             modifier = Modifier.padding(start = Spacing.xs),
         )
-    }
-}
-
-/**
- * Reunions: one of the person's films, with small face bubbles of the actors in it that the
- * library has more of, and how many they are. Opens the film
- */
-@Composable
-fun ReunionCard(
-    film: ConnectionFilm,
-    item: BaseItem?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cardWidth = Cards.height2x3 * AspectRatios.TALL
-    val faceSize = 24.dp
-    Column(
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-        modifier = modifier.width(cardWidth),
-    ) {
-        SeasonCard(
-            item = item,
-            onClick = onClick,
-            onLongClick = {},
-            imageHeight = Cards.height2x3,
-            aspectRatio = AspectRatios.TALL,
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = Spacing.xs),
-        ) {
-            // Overlapping faces, the first in front
-            val faces = film.recurringCoStars.take(3)
-            Box(modifier = Modifier.width(faceSize + (faceSize * .6f) * (faces.size - 1).coerceAtLeast(0))) {
-                faces.forEachIndexed { index, coStar ->
-                    val url = rememberPersonImageUrl(coStar.uuid, faceSize)
-                    PersonPhoto(
-                        imageUrl = url,
-                        name = coStar.name,
-                        shape = CircleShape,
-                        fontSize = 9.sp,
-                        modifier =
-                            Modifier
-                                .offset(x = faceSize * .6f * index)
-                                .zIndex((faces.size - index).toFloat())
-                                .size(faceSize)
-                                .background(Color.Black, CircleShape)
-                                .padding(1.dp),
-                    )
-                }
-            }
-            Text(
-                text =
-                    pluralStringResource(
-                        R.plurals.person_recurring_costars,
-                        film.recurringCoStars.size,
-                        film.recurringCoStars.size,
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = BackdropContrast.rowText().copy(alpha = .8f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = Spacing.xs),
-            )
-        }
     }
 }
 

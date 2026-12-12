@@ -1214,16 +1214,11 @@
     <string name="person_tab_episodes">Episodes (%1$d)</string>
     <string name="person_directed_by">Directed by</string>
     <string name="person_themes">%1$s keeps returning in</string>
-    <string name="person_reunions">Reunions</string>
     <string name="person_frequent_costars">Frequent co-stars</string>
     <string name="person_theme_count">%1$d of %2$d</string>
     <plurals name="person_films_together">
         <item quantity="one">%1$d film together</item>
         <item quantity="other">%1$d films together</item>
-    </plurals>
-    <plurals name="person_recurring_costars">
-        <item quantity="one">%1$d familiar face</item>
-        <item quantity="other">%1$d familiar faces</item>
     </plurals>
     <string name="person_group_series">The %1$s crew</string>
     <string name="person_group_director">The %1$s crew</string>
