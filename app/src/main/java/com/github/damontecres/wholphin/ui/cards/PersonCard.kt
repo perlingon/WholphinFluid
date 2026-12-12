@@ -236,7 +236,7 @@ private const val FOCUSED_PHOTO_SCALE = 1.1f
  * the favourite heart
  */
 @Composable
-private fun PersonBadge(
+fun PersonBadge(
     background: Color,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,

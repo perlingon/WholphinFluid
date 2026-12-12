@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
+import com.github.damontecres.wholphin.ui.cards.PersonBadge
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.detail.series.SeriesEpisodeCard
@@ -412,6 +413,8 @@ fun CoStarCard(
     modifier: Modifier = Modifier,
     // Null leaves the count out, such as in a group's dialog where it is the same for all
     filmsTogether: Int? = coStar.filmsTogether,
+    // The black badge with the number of titles in the library, shown from 2 up
+    showLibraryCount: Boolean = false,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val photoSize = 88.dp
@@ -422,25 +425,44 @@ fun CoStarCard(
         verticalArrangement = Arrangement.spacedBy(Spacing.text),
         modifier = modifier.width(cardWidth),
     ) {
-        Card(
-            onClick = onClick,
-            onLongClick = onLongClick,
-            shape = CardDefaults.shape(CircleShape),
-            scale = CardDefaults.scale(focusedScale = 1.1f),
-            border =
-                CardDefaults.border(
-                    focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape),
-                ),
-            colors = CardDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.size(photoSize),
-        ) {
-            PersonPhoto(
-                imageUrl = imageUrl,
-                name = coStar.name,
-                shape = CircleShape,
-                fontSize = 24.sp,
-                modifier = Modifier.fillMaxSize(),
-            )
+        Box(modifier = Modifier.size(photoSize)) {
+            Card(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                shape = CardDefaults.shape(CircleShape),
+                scale = CardDefaults.scale(focusedScale = 1.1f),
+                border =
+                    CardDefaults.border(
+                        focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape),
+                    ),
+                colors = CardDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.size(photoSize),
+            ) {
+                PersonPhoto(
+                    imageUrl = imageUrl,
+                    name = coStar.name,
+                    shape = CircleShape,
+                    fontSize = 24.sp,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (showLibraryCount && coStar.libraryCount >= 2) {
+                PersonBadge(
+                    background = Color.Black,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .zIndex(1f),
+                ) {
+                    Text(
+                        text = coStar.libraryCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         Text(
             text = coStar.name,
@@ -698,6 +720,7 @@ fun CoStarGroupDialog(
                     CoStarCard(
                         coStar = member,
                         filmsTogether = null,
+                        showLibraryCount = true,
                         onClick = { onClickMember(member) },
                         onLongClick = {},
                         modifier = Modifier.ifElse(index == 0, Modifier.focusRequester(firstFocus)),
