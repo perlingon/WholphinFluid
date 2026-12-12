@@ -787,7 +787,7 @@ fun PersonPageContent(
                             films?.let(loadFilms)
                         }
                         ConnectionTabRow(
-                            title = stringResource(R.string.person_frequent_costars),
+                            title = stringResource(R.string.person_frequent_costars, firstName(name)),
                             entries = coStars,
                             key = { it.key },
                             filmCount = { it.itemIds.size },

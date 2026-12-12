@@ -1213,7 +1213,7 @@
     <string name="person_tab_shows">TV shows (%1$d)</string>
     <string name="person_directed_by">Directed by</string>
     <string name="person_themes">%1$s keeps returning in</string>
-    <string name="person_frequent_costars">Frequent co-stars</string>
+    <string name="person_frequent_costars">%1$s often acts with</string>
     <string name="person_theme_count">%1$d of %2$d</string>
     <plurals name="person_films_together">
         <item quantity="one">%1$d film together</item>
