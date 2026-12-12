@@ -192,6 +192,8 @@ fun <T> ConnectionTabRow(
     cardFocusIndex: Int? = null,
     // Wide cards in the carousel, for episodes
     wideCarousel: Boolean = false,
+    // How small the other cards get while one is open
+    mutedScale: Float = .88f,
     card: @Composable (index: Int, entry: T, modifier: Modifier) -> Unit,
 ) {
     if (entries.isEmpty()) return
@@ -222,7 +224,7 @@ fun <T> ConnectionTabRow(
                 val entryKey = key(entry)
                 var focused by remember { mutableStateOf(false) }
                 val muted = selectedKey != null && selectedKey != entryKey && !focused
-                val scale by animateFloatAsState(if (muted) .88f else 1f, label = "connection_scale")
+                val scale by animateFloatAsState(if (muted) mutedScale else 1f, label = "connection_scale")
                 val alpha by animateFloatAsState(if (muted) .45f else 1f, label = "connection_alpha")
                 card(
                     index,

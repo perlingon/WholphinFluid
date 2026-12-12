@@ -755,6 +755,8 @@ fun PersonPageContent(
                                 onClickItem(index, item)
                             },
                             carouselFocusIndex = position.column.takeIf { position.row == THEMES_ROW },
+                            // The wide collection cards shrink more than the others
+                            mutedScale = .76f,
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
                             cardFocusIndex = position.column.takeIf { position.row == THEMES_CARDS_ROW },
