@@ -540,6 +540,7 @@ fun coStarGroupTitle(group: CoStarGroup): String {
     val title = group.title
     val name = title?.name?.takeIf { it.isNotBlank() }
     val titles = title?.titles.orEmpty().filter { it.isNotBlank() }
+    val surnames = title?.surnames.orEmpty().filter { it.isNotBlank() }
     return when {
         title?.kind == "series" && name != null -> {
             stringResource(R.string.person_group_series, name)
@@ -547,6 +548,10 @@ fun coStarGroupTitle(group: CoStarGroup): String {
 
         title?.kind == "director" && name != null -> {
             stringResource(R.string.person_group_director, name)
+        }
+
+        title?.kind == "members" && surnames.isNotEmpty() -> {
+            joinNames(surnames)
         }
 
         titles.isNotEmpty() -> {
@@ -560,10 +565,14 @@ fun coStarGroupTitle(group: CoStarGroup): String {
 
         // Surnames: "Papa & Bakula"
         else -> {
-            group.members.joinToString(" & ") { it.name.trim().substringAfterLast(' ') }
+            joinNames(group.members.map { it.name.trim().substringAfterLast(' ') })
         }
     }
 }
+
+/** "A & B", "A, B & C" */
+private fun joinNames(names: List<String>): String =
+    if (names.size <= 2) names.joinToString(" & ") else names.dropLast(1).joinToString(", ") + " & " + names.last()
 
 /**
  * Co-stars who share exactly the same films with the person, as one pill like a single co-star's,

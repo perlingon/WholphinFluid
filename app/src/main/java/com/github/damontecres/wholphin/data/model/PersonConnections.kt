@@ -76,7 +76,7 @@ data class CoStarGroup(
 /**
  * A group's name, worded by the app: [kind] "series" (a film series the library has as a
  * collection, [name] and its [id]), "director" (the one director of all the films) or "films"
- * ([titles] of the first one or two films)
+ * ([titles] of the first one or two films) or "members" ([surnames])
  */
 @Serializable
 data class CoStarGroupTitle(
@@ -84,6 +84,8 @@ data class CoStarGroupTitle(
     @SerialName("name") val name: String? = null,
     @SerialName("id") val id: String? = null,
     @SerialName("titles") val titles: List<String>? = null,
+    /** For [kind] "members" (two or three members): their surnames, in member order */
+    @SerialName("surnames") val surnames: List<String>? = null,
 )
 
 /** A collection the person keeps turning up in: [films] of its [collectionSize] titles ([items]) */
