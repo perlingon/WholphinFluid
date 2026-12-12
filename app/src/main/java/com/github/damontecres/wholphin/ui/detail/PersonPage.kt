@@ -103,7 +103,9 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.PersonKind
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
@@ -338,7 +340,8 @@ class PersonViewModel
                             GetItemsRequest(
                                 personIds = listOf(personId),
                                 includeItemTypes = listOf(BaseItemKind.EPISODE),
-                                fields = ItemRowFields,
+                                // People, to tell guest roles from directing
+                                fields = ItemRowFields + ItemFields.PEOPLE,
                                 recursive = true,
                                 sortBy = listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
                                 sortOrder = listOf(SortOrder.ASCENDING, SortOrder.ASCENDING),
@@ -346,6 +349,24 @@ class PersonViewModel
                             ),
                         ).toBaseItems(api, false)
                         .filter { it.data.seriesId != null && it.data.seriesId !in seriesIds }
+
+                // Directed, acted in, or both (then in both rows). Without people data: acted
+                fun roles(episode: BaseItem): Set<Boolean> {
+                    val credits =
+                        episode.data.people
+                            .orEmpty()
+                            .filter { it.id == personId }
+                            .map { it.type }
+                    if (credits.isEmpty()) return setOf(false)
+                    return buildSet {
+                        if (PersonKind.DIRECTOR in credits) add(true)
+                        if (PersonKind.ACTOR in credits || PersonKind.GUEST_STAR in credits) add(false)
+                    }
+                }
+                val byRole =
+                    episodes
+                        .flatMap { ep -> roles(ep).map { directed -> directed to ep } }
+                        .groupBy({ it.first }, { it.second })
                 val bySeries = episodes.groupBy { it.data.seriesId!! }
                 val series =
                     if (bySeries.isEmpty()) {
@@ -357,13 +378,16 @@ class PersonViewModel
                             .associateBy { it.id }
                     }
                 val groups =
-                    bySeries
-                        .mapNotNull { (id, eps) -> series[id]?.let { EpisodeGroup(it, eps) } }
-                        .sortedByDescending {
-                            it.episodes
-                                .last()
-                                .data.premiereDate
-                        }
+                    byRole.flatMap { (directed, eps) ->
+                        eps
+                            .groupBy { it.data.seriesId!! }
+                            .mapNotNull { (id, list) -> series[id]?.let { EpisodeGroup(it, list, directed) } }
+                            .sortedByDescending {
+                                it.episodes
+                                    .last()
+                                    .data.premiereDate
+                            }
+                    }
                 _state.update { it.copy(episodeGroups = groups) }
             } catch (ex: Exception) {
                 Timber.e(ex, "Error fetching episodes for %s", personId)
@@ -387,6 +411,8 @@ private const val MAX_GROUP_ITEMS = 500
 data class EpisodeGroup(
     val series: BaseItem,
     val episodes: List<BaseItem>,
+    // Directed rather than acted in
+    val directed: Boolean = false,
 )
 
 data class PersonState(
@@ -507,6 +533,8 @@ private const val DIRECTED_CARDS_ROW = 20
 private const val THEMES_CARDS_ROW = 21
 private const val COSTARS_CARDS_ROW = 23
 private const val EPISODE_CARDS_ROW = 24
+private const val DIRECTED_EPISODE_ROW = 15
+private const val DIRECTED_EPISODE_CARDS_ROW = 25
 
 private val PHOTO_HEIGHT = 180.dp
 
@@ -549,7 +577,13 @@ fun PersonPageContent(
     val movieTotal = (movies as? RowLoadingState.Success)?.items?.size ?: movieCount
     val seriesTotal = (series as? RowLoadingState.Success)?.items?.size ?: seriesCount
     // Series counted once, whether credited on the series or only on some of its episodes
-    val showsTotal = seriesTotal + episodeGroups.orEmpty().size
+    val showsTotal =
+        seriesTotal +
+            episodeGroups
+                .orEmpty()
+                .map { it.series.id }
+                .distinct()
+                .size
     val tabs =
         buildList {
             if (movieTotal > 0) add(PersonTab.MOVIES)
@@ -575,7 +609,8 @@ fun PersonPageContent(
     var openDirector by rememberSaveable { mutableStateOf<String?>(null) }
     var openTheme by rememberSaveable { mutableStateOf<String?>(null) }
     var openCoStar by rememberSaveable { mutableStateOf<String?>(null) }
-    var openEpisodeSeries by rememberSaveable { mutableStateOf<String?>(null) }
+    var openGuestSeries by rememberSaveable { mutableStateOf<String?>(null) }
+    var openDirectedSeries by rememberSaveable { mutableStateOf<String?>(null) }
     // A group of co-stars whose members are shown in a dialog, to pick one to open
     var openGroup by remember { mutableStateOf<CoStarGroup?>(null) }
     openGroup?.let { group ->
@@ -800,7 +835,8 @@ fun PersonPageContent(
         if (selectedTab == PersonTab.SHOWS) {
             item {
                 LoadingRow(
-                    title = stringResource(R.string.tv_shows_title),
+                    // Credited on the series as a whole
+                    title = stringResource(R.string.person_main_roles),
                     state = series,
                     rowIndex = SERIES_ROW,
                     position = position,
@@ -811,31 +847,43 @@ fun PersonPageContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            val groups = episodeGroups.orEmpty()
-            if (groups.isNotEmpty()) {
-                item {
+            // Guest roles, then directed episodes, each grouped per series
+            listOf(false, true).forEach { directed ->
+                val groups = episodeGroups.orEmpty().filter { it.directed == directed }
+                if (groups.isEmpty()) return@forEach
+                val carouselRow = if (directed) DIRECTED_EPISODE_ROW else EPISODE_ROW
+                val cardsRow = if (directed) DIRECTED_EPISODE_CARDS_ROW else EPISODE_CARDS_ROW
+                item(key = "episodes_$directed") {
+                    val openKey = if (directed) openDirectedSeries else openGuestSeries
+                    val setOpen: (String) -> Unit = { key ->
+                        if (directed) {
+                            openDirectedSeries = key
+                        } else {
+                            openGuestSeries = key
+                        }
+                    }
                     ConnectionTabRow(
-                        title = stringResource(R.string.episodes),
+                        title = stringResource(if (directed) R.string.person_directed_episodes else R.string.person_guest_roles),
                         entries = groups,
                         key = { it.series.id.toString() },
                         filmCount = { it.episodes.size },
-                        selectedKey = openEpisodeSeries,
-                        onSelect = { openEpisodeSeries = it },
-                        films = groups.firstOrNull { it.series.id.toString() == openEpisodeSeries }?.episodes,
+                        selectedKey = openKey,
+                        onSelect = setOpen,
+                        films = groups.firstOrNull { it.series.id.toString() == openKey }?.episodes,
                         onClickFilm = { index, item ->
-                            position = RowColumn(EPISODE_ROW, index)
+                            position = RowColumn(carouselRow, index)
                             onClickItem(index, item)
                         },
                         wideCarousel = true,
-                        carouselFocusIndex = position.column.takeIf { position.row == EPISODE_ROW },
+                        carouselFocusIndex = position.column.takeIf { position.row == carouselRow },
                         focusRequester = focusRequester,
                         modifier = Modifier.fillMaxWidth(),
-                        cardFocusIndex = position.column.takeIf { position.row == EPISODE_CARDS_ROW },
+                        cardFocusIndex = position.column.takeIf { position.row == cardsRow },
                     ) { index, group, mod ->
                         EpisodeGroupCard(
                             group = group,
                             onClick = {
-                                position = RowColumn(EPISODE_CARDS_ROW, index)
+                                position = RowColumn(cardsRow, index)
                                 onClickItem(index, group.series)
                             },
                             modifier = mod,
