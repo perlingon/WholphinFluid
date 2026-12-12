@@ -101,11 +101,13 @@ fun MoviePlayRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     startPadding: Dp = HeaderUtils.startPadding,
+    // Between the button and the time left
+    timeGap: Dp = Spacing.md,
 ) {
     OnBackdropHeader {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(timeGap),
             modifier = modifier.padding(start = startPadding),
         ) {
             Button(
