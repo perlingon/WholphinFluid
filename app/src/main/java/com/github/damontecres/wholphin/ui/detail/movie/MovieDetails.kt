@@ -99,7 +99,6 @@ import com.github.damontecres.wholphin.util.DiscoverRequestType
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
-import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.sdk.model.serializer.toUUID
@@ -539,12 +538,8 @@ fun MovieDetailsContent(
                                             resume = resumePosition,
                                             width = 124.dp,
                                             height = 70.dp,
-                                            fallbackType =
-                                                if (dto.imageTags?.containsKey(ImageType.THUMB) == true) {
-                                                    ImageType.THUMB
-                                                } else {
-                                                    ImageType.BACKDROP
-                                                },
+                                            // Only the chapter's picture: without one, no picture
+                                            fallbackType = null,
                                         )
                                     }
                                     MoviePlayRow(

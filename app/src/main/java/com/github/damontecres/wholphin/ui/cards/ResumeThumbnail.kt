@@ -20,7 +20,8 @@ import kotlin.time.Duration
 /**
  * The picture beside the play button on a detail page: for a video watched part way, the picture
  * of the chapter it stopped in (when the video has chapter pictures), else the item's own picture
- * ([fallbackType]). Cropped to fit, keeping the left part of the picture
+ * ([fallbackType]); with no fallback type, nothing at all. Cropped to fit, keeping the left part
+ * of the picture
  */
 @Composable
 fun ResumeThumbnail(
@@ -29,7 +30,7 @@ fun ResumeThumbnail(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
-    fallbackType: ImageType = ImageType.PRIMARY,
+    fallbackType: ImageType? = ImageType.PRIMARY,
 ) {
     val density = LocalDensity.current
     val imageUrlService = LocalImageUrlService.current
@@ -49,9 +50,11 @@ fun ResumeThumbnail(
                     fillWidth = widthPx,
                 )
             } else {
-                imageUrlService.getItemImageUrl(item, fallbackType, fillWidth = widthPx)
+                fallbackType?.let { imageUrlService.getItemImageUrl(item, it, fillWidth = widthPx) }
             }
         }
+    // No chapter picture and no other picture wanted
+    if (imageUrl == null && fallbackType == null) return
     ItemCardImage(
         type = ItemCardImageType.from(item.type),
         imageUrl = imageUrl,
