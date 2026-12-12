@@ -633,7 +633,7 @@ fun MovieDetailsContent(
                                                 },
                                                 onLongClick = { index, item ->
                                                     position = FRANCHISE_ROW
-                                                    onLongClickSimilar.invoke(index, item)
+                                                    onLongClickItem.invoke(index, item)
                                                 },
                                                 onFocusChanged = {
                                                     if (it.hasFocus) {
@@ -738,7 +738,7 @@ fun MovieDetailsContent(
                                         },
                                         onLongClickItem = { index, item ->
                                             position = DIRECTOR_ROW
-                                            onLongClickSimilar.invoke(index, item)
+                                            onLongClickItem.invoke(index, item)
                                         },
                                         cardContent = { index, item, mod, onClick, onLongClick ->
                                             SeasonCard(
@@ -769,7 +769,7 @@ fun MovieDetailsContent(
                                             },
                                             onLongClickItem = { index, item ->
                                                 position = ACTOR_ROW
-                                                onLongClickSimilar.invoke(index, item)
+                                                onLongClickItem.invoke(index, item)
                                             },
                                             cardContent = { index, item, mod, onClick, onLongClick ->
                                                 SeasonCard(
@@ -809,7 +809,7 @@ fun MovieDetailsContent(
                                         },
                                         onLongClickItem = { index, similar ->
                                             position = SIMILAR_ROW
-                                            onLongClickSimilar.invoke(index, similar)
+                                            onLongClickItem.invoke(index, similar)
                                         },
                                         cardContent = { index, item, mod, onClick, onLongClick ->
                                             SeasonCard(

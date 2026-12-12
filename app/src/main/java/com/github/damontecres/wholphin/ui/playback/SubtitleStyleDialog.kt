@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,13 +26,17 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.SubtitlePreferences
+import com.github.damontecres.wholphin.preferences.resetSubtitles
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
+import com.github.damontecres.wholphin.ui.preferences.ClickPreference
 import com.github.damontecres.wholphin.ui.preferences.LocalPanelDialogPlacement
 import com.github.damontecres.wholphin.ui.preferences.PanelDialogPlacement
 import com.github.damontecres.wholphin.ui.preferences.PreferencesViewModel
-import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitlePreferencesContent
+import com.github.damontecres.wholphin.ui.preferences.SimplePreferencesContent
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings
+import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Subtitle style settings shown as a side panel over the playing video, so changes can be seen on
@@ -51,6 +56,7 @@ fun SubtitleStyleDialog(
     // The panel keeps its own copy, so every change shows at once and the next change builds on it
     // instead of on a value that hasn't been saved yet
     var prefs by remember { mutableStateOf<SubtitlePreferences?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(isHdr) {
         val interfacePreferences =
             viewModel.preferenceDataStore.data
@@ -83,11 +89,8 @@ fun SubtitleStyleDialog(
                     LocalPanelDialogPlacement provides
                         if (atStart) null else PanelDialogPlacement(width = panelWidth, endInset = sideInset),
                 ) {
-                    SubtitlePreferencesContent(
-                        title = stringResource(if (isHdr) R.string.hdr_subtitle_style else R.string.subtitle_style),
-                        preferences = current,
-                        prefList = SubtitleSettings.preferences,
-                        onPreferenceChange = { newSubtitlePrefs ->
+                    val onPreferenceChange =
+                        suspend { newSubtitlePrefs: SubtitlePreferences ->
                             prefs = newSubtitlePrefs
                             // Show it on the playing video right away
                             onChange(newSubtitlePrefs)
@@ -98,6 +101,36 @@ fun SubtitleStyleDialog(
                                     } else {
                                         subtitlesPreferences = newSubtitlePrefs
                                     }
+                                }
+                            }
+                        }
+                    SimplePreferencesContent(
+                        title = stringResource(if (isHdr) R.string.hdr_subtitle_style else R.string.subtitle_style),
+                        preferences = current,
+                        prefList = SubtitleSettings.preferences,
+                        onPreferenceChange = onPreferenceChange,
+                        preferenceContent = @Composable { pref, interactionSource, mod, defaultContent ->
+                            when (pref) {
+                                SubtitleSettings.Reset -> {
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        onClick = {
+                                            scope.launch(ExceptionHandler()) {
+                                                val newValue =
+                                                    SubtitlePreferences
+                                                        .newBuilder()
+                                                        .apply { resetSubtitles() }
+                                                        .build()
+                                                onPreferenceChange.invoke(newValue)
+                                            }
+                                        },
+                                        interactionSource = interactionSource,
+                                        modifier = mod,
+                                    )
+                                }
+
+                                else -> {
+                                    defaultContent.invoke()
                                 }
                             }
                         },

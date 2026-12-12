@@ -68,6 +68,10 @@ private fun playedPercentColor(): Color =
         AppThemeColors.RED,
         AppThemeColors.BOLD_BLUE,
         AppThemeColors.OLED_BLACK,
+        AppThemeColors.VIVID,
+        AppThemeColors.MUTED,
+        AppThemeColors.DARK,
+        AppThemeColors.DARKEST,
         -> MaterialTheme.colorScheme.tertiary
 
         AppThemeColors.BROWN -> MaterialTheme.colorScheme.primary
