@@ -76,7 +76,7 @@ fun ItemCardImage(
     PrebakeBackdrop(item)
     val imageUrlService = LocalImageUrlService.current
     val hasSize = fillWidth.gt(0) || fillHeight.gt(0)
-    // A partly watched movie shows the chapter image nearest to where it resumes
+    // A partly watched movie shows the image of the chapter it stopped in
     val cardImage =
         imageUrlService.rememberCardImageUrl(
             item = item?.takeIf { hasSize },

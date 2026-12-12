@@ -20,7 +20,6 @@ import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.time.Duration
 
@@ -372,8 +371,8 @@ class ImageUrlService
         private val chapterImages = ConcurrentHashMap<UUID, List<Chapter>>()
 
         /**
-         * A movie that has been partly watched shows the chapter image nearest to where it will
-         * resume on its wide (thumb/backdrop) cards, instead of its backdrop
+         * A movie that has been partly watched shows the image of the chapter it stopped in on its
+         * wide (thumb/backdrop) cards, instead of its backdrop
          */
         fun usesResumeChapterImage(
             item: BaseItem,
@@ -419,8 +418,8 @@ class ImageUrlService
         }
 
         /**
-         * The image of the chapter whose start is nearest to the movie's resume position, or null
-         * when it has no chapter images
+         * The image of the chapter the movie stopped in (the last chapter with an image that starts
+         * at or before the resume position), or null when there is none
          */
         fun resumeChapterImageUrl(
             item: BaseItem,
@@ -429,9 +428,7 @@ class ImageUrlService
             fillHeight: Int? = null,
         ): String? {
             val position = item.playbackPosition
-            val chapter =
-                chapters.minByOrNull { abs((it.position - position).inWholeMilliseconds) }
-                    ?: return null
+            val chapter = chapters.lastOrNull { it.position <= position } ?: return null
             return getItemImageUrl(
                 itemId = item.id,
                 imageType = ImageType.CHAPTER,
@@ -444,7 +441,7 @@ class ImageUrlService
 
         /**
          * The image URL for an item's card. Like [getItemImageUrl], except that a partly watched
-         * movie shows the chapter image nearest to its resume position where it has one (see
+         * movie shows the image of the chapter it stopped in where it has one (see
          * [usesResumeChapterImage]). While its chapters are being looked up, [CardImageUrl.pending]
          * is true and there is no URL yet, so the card doesn't first show the backdrop and then
          * swap it

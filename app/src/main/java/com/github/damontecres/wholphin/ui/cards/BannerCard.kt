@@ -88,7 +88,7 @@ fun BannerCard(
                 null
             }
         }
-    // A partly watched movie shows the chapter image nearest to where it resumes
+    // A partly watched movie shows the image of the chapter it stopped in
     val cardImage =
         imageUrlService.rememberCardImageUrl(
             item = item,
