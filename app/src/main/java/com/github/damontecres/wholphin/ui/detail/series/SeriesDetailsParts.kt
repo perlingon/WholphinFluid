@@ -151,9 +151,10 @@ fun SeriesContinueBlock(
     playModifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val thumbWidth = 124.dp
     // As tall as the episode's name and the play row beside it, measured; a guess until then
     var thumbHeight by remember { mutableStateOf(70.dp) }
+    // 16:9, so the picture is shown whole
+    val thumbWidth = thumbHeight * 16f / 9f
     val density = LocalDensity.current
     val resume = episode.resumeMs.milliseconds
     val heading =
