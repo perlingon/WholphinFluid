@@ -807,9 +807,10 @@ fun PersonPageContent(
                         ) { index, group, mod ->
                             val single = group.members.singleOrNull()
                             if (single != null) {
-                                CoStarCard(
-                                    coStar = single,
-                                    filmsTogether = group.filmsTogether,
+                                // Same pill as Directed by
+                                DirectorPill(
+                                    director = single.copy(filmsTogether = group.filmsTogether),
+                                    selected = group.key == openCoStar,
                                     onClick = {
                                         single.uuid?.let {
                                             position = RowColumn(COSTARS_CARDS_ROW, index)
