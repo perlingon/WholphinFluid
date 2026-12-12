@@ -30,11 +30,18 @@ data class PersonConnections(
      * 1.20 and later; null before, then [directedBy] is used)
      */
     @SerialName("directorGroups") val directorGroups: List<CoStarGroup>? = null,
+    /** How many films the person directed (plugin 1.21 and later) */
+    @SerialName("directedFilms") val directedFilms: Int = 0,
+    /** Actors the person directed in 2+ films, like [frequentCoStars] */
+    @SerialName("frequentlyDirected") val frequentlyDirected: List<ConnectionPerson>? = null,
+    /** The same actors, those in exactly the same films as one entry, like [coStarGroups] */
+    @SerialName("directedGroups") val directedGroups: List<CoStarGroup>? = null,
 ) {
     val isEmpty: Boolean
         get() =
             directedBy.isEmpty() && reunions.isEmpty() && frequentCoStars.isEmpty() && themes.isEmpty() &&
-                coStarGroups.isNullOrEmpty()
+                coStarGroups.isNullOrEmpty() && directorGroups.isNullOrEmpty() && frequentlyDirected.isNullOrEmpty() &&
+                directedGroups.isNullOrEmpty()
 }
 
 /** A director or co-star, with the films made together ([items]) */

@@ -260,6 +260,14 @@ class PersonViewModel
                                     CoStarGroup(members = listOf(it), filmsTogether = it.filmsTogether, items = it.items)
                                 }
                         ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
+                    // For a director: the actors they often direct, grouped like the co-stars
+                    directedGroups =
+                        (
+                            connections.directedGroups
+                                ?: connections.frequentlyDirected.orEmpty().map {
+                                    CoStarGroup(members = listOf(it), filmsTogether = it.filmsTogether, items = it.items)
+                                }
+                        ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
                 )
             _state.update { it.copy(connections = shown) }
             val images =
@@ -541,6 +549,8 @@ private const val DIRECTED_CARDS_ROW = 20
 private const val THEMES_CARDS_ROW = 21
 private const val COSTARS_CARDS_ROW = 23
 private const val EPISODE_CARDS_ROW = 24
+private const val DIRECTING_ROW = 16
+private const val DIRECTING_CARDS_ROW = 26
 private const val DIRECTED_EPISODE_ROW = 15
 private const val DIRECTED_EPISODE_CARDS_ROW = 25
 
@@ -617,6 +627,7 @@ fun PersonPageContent(
     var openDirector by rememberSaveable { mutableStateOf<String?>(null) }
     var openTheme by rememberSaveable { mutableStateOf<String?>(null) }
     var openCoStar by rememberSaveable { mutableStateOf<String?>(null) }
+    var openDirecting by rememberSaveable { mutableStateOf<String?>(null) }
     var openGuestSeries by rememberSaveable { mutableStateOf<String?>(null) }
     var openDirectedSeries by rememberSaveable { mutableStateOf<String?>(null) }
     // A group of co-stars whose members are shown in a dialog, to pick one to open
@@ -808,10 +819,15 @@ fun PersonPageContent(
                         }
                     }
                 }
-                val coStars = c.coStarGroups.orEmpty()
-                if (coStars.isNotEmpty()) {
-                    item {
-                        val coStarKey = openCoStar ?: coStars.first().key
+                // The actors the person often acts with, then (for a director) the actors they
+                // often direct; the same pills and group cards
+                listOf(false, true).forEach { directing ->
+                    val coStars = if (directing) c.directedGroups.orEmpty() else c.coStarGroups.orEmpty()
+                    if (coStars.isEmpty()) return@forEach
+                    val carouselRow = if (directing) DIRECTING_ROW else COSTARS_ROW
+                    val cardsRow = if (directing) DIRECTING_CARDS_ROW else COSTARS_CARDS_ROW
+                    item(key = "costars_$directing") {
+                        val coStarKey = (if (directing) openDirecting else openCoStar) ?: coStars.first().key
                         val films = coStars.firstOrNull { it.key == coStarKey }?.itemIds
                         LaunchedEffect(films) {
                             // Focus moving quickly along the row doesn't load every card's films
@@ -819,24 +835,34 @@ fun PersonPageContent(
                             films?.let(loadFilms)
                         }
                         ConnectionTabRow(
-                            title = stringResource(R.string.person_frequent_costars, firstName(name)),
+                            title =
+                                stringResource(
+                                    if (directing) R.string.person_often_directs else R.string.person_frequent_costars,
+                                    firstName(name),
+                                ),
                             entries = coStars,
                             key = { it.key },
                             filmCount = { it.itemIds.size },
                             selectedKey = coStarKey,
-                            onSelect = { openCoStar = it },
+                            onSelect = { key ->
+                                if (directing) {
+                                    openDirecting = key
+                                } else {
+                                    openCoStar = key
+                                }
+                            },
                             films =
                                 films?.let { ids ->
                                     ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
                                 },
                             onClickFilm = { index, item ->
-                                position = RowColumn(COSTARS_ROW, index)
+                                position = RowColumn(carouselRow, index)
                                 onClickItem(index, item)
                             },
-                            carouselFocusIndex = position.column.takeIf { position.row == COSTARS_ROW },
+                            carouselFocusIndex = position.column.takeIf { position.row == carouselRow },
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
-                            cardFocusIndex = position.column.takeIf { position.row == COSTARS_CARDS_ROW },
+                            cardFocusIndex = position.column.takeIf { position.row == cardsRow },
                         ) { index, group, mod ->
                             val single = group.members.singleOrNull()
                             if (single != null) {
@@ -846,7 +872,7 @@ fun PersonPageContent(
                                     selected = group.key == coStarKey,
                                     onClick = {
                                         single.uuid?.let {
-                                            position = RowColumn(COSTARS_CARDS_ROW, index)
+                                            position = RowColumn(cardsRow, index)
                                             onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
                                         }
                                     },
@@ -858,8 +884,9 @@ fun PersonPageContent(
                                     group = group,
                                     selected = group.key == coStarKey,
                                     onClick = {
-                                        position = RowColumn(COSTARS_CARDS_ROW, index)
-                                        openGroupIsDirectors = false
+                                        position = RowColumn(cardsRow, index)
+                                        // The page's own person is first among co-stars, not among the actors they direct
+                                        openGroupIsDirectors = directing
                                         openGroup = group
                                     },
                                     modifier = mod,

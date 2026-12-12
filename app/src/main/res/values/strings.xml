@@ -1230,4 +1230,5 @@
     <string name="person_main_roles">Main roles</string>
     <string name="person_guest_roles">Guest roles</string>
     <string name="person_directed_episodes">Directed episodes</string>
+    <string name="person_often_directs">%1$s often directs</string>
 </resources>

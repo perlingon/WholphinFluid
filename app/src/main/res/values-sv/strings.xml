@@ -825,4 +825,5 @@
     <string name="person_main_roles">Huvudroller</string>
     <string name="person_guest_roles">Gästroller</string>
     <string name="person_directed_episodes">Regisserade avsnitt</string>
+    <string name="person_often_directs">%1$s regisserar ofta</string>
 </resources>
