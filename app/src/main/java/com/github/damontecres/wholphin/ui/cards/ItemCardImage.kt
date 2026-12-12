@@ -75,19 +75,17 @@ fun ItemCardImage(
 ) {
     PrebakeBackdrop(item)
     val imageUrlService = LocalImageUrlService.current
-    val imageUrl =
-        remember(item, imageType, fillWidth, fillHeight) {
-            if (item != null && (fillWidth.gt(0) || fillHeight.gt(0))) {
-                imageUrlService.getItemImageUrl(
-                    item,
-                    imageType,
-                    fillWidth = fillWidth,
-                    fillHeight = fillHeight,
-                )
-            } else {
-                null
-            }
-        }
+    val hasSize = fillWidth.gt(0) || fillHeight.gt(0)
+    // A partly watched movie shows the chapter image nearest to where it resumes
+    val cardImage =
+        imageUrlService.rememberCardImageUrl(
+            item = item?.takeIf { hasSize },
+            imageType = imageType,
+            fillWidth = fillWidth,
+            fillHeight = fillHeight,
+            useImageUrlOverride = false,
+        )
+    val imageUrl = cardImage.url
     ItemCardImage(
         type = ItemCardImageType.from(item?.type),
         imageUrl = imageUrl,
@@ -102,6 +100,18 @@ fun ItemCardImage(
         useFallbackText = useFallbackText,
         contentScale = contentScale,
         fullSize = fullSize,
+        fallback =
+            if (cardImage.pending) {
+                {}
+            } else {
+                {
+                    ItemCardImageFallback(
+                        name = name,
+                        useFallbackText = useFallbackText,
+                        modifier = Modifier,
+                    )
+                }
+            },
     )
 }
 

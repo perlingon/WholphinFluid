@@ -88,21 +88,16 @@ fun BannerCard(
                 null
             }
         }
-    val imageUrl =
-        remember(item, fillHeight, imageType, useSeriesForPrimary) {
-            if (item != null) {
-                item.imageUrlOverride
-                    ?: imageUrlService.getItemImageUrl(
-                        item,
-                        imageType,
-                        fillWidth = null,
-                        fillHeight = fillHeight,
-                        useSeriesForPrimary = useSeriesForPrimary,
-                    )
-            } else {
-                null
-            }
-        }
+    // A partly watched movie shows the chapter image nearest to where it resumes
+    val cardImage =
+        imageUrlService.rememberCardImageUrl(
+            item = item,
+            imageType = imageType,
+            fillWidth = null,
+            fillHeight = fillHeight,
+            useSeriesForPrimary = useSeriesForPrimary,
+        )
+    val imageUrl = cardImage.url
     var imageError by remember(imageUrl) { mutableStateOf(false) }
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
@@ -136,7 +131,7 @@ fun BannerCard(
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
+            } else if (!cardImage.pending) {
                 Text(
                     text = name ?: "",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
