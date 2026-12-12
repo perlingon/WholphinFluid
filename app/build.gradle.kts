@@ -379,6 +379,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.coil.gif)
     implementation(libs.coil.svg)
+    // On-device text recognition, to skip chapter images with text on cards
+    implementation(libs.mlkit.text.recognition)
 
     implementation(libs.jellyfin.core)
     implementation(libs.jellyfin.api)

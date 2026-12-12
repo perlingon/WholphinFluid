@@ -31,11 +31,13 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.transformations
 import coil3.size.Size
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.WatchedIndicatorType
+import com.github.damontecres.wholphin.services.VerticalCrop
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -104,6 +106,7 @@ fun ItemCardImage(
         fullSize = fullSize,
         // A chapter image doesn't say which title it is, so it gets the logo
         logoItem = item?.takeIf { cardImage.isChapter },
+        crop = cardImage.crop,
         fallback =
             if (cardImage.pending) {
                 {}
@@ -139,6 +142,8 @@ fun ItemCardImage(
     alignment: Alignment = Alignment.Center,
     // Shows this item's logo in the bottom left corner over the image, see ChapterCardLogo
     logoItem: BaseItem? = null,
+    // Part of the image to keep, see VerticalCropTransformation
+    crop: VerticalCrop? = null,
     fallback: @Composable BoxScope.() -> Unit = {
         ItemCardImageFallback(
             name = name,
@@ -156,15 +161,16 @@ fun ItemCardImage(
             AsyncImage(
                 model =
                     if (fullSize) {
-                        remember(imageUrl) {
+                        remember(imageUrl, crop) {
                             ImageRequest
                                 .Builder(context)
                                 .data(imageUrl)
                                 .size(Size.ORIGINAL)
+                                .apply { if (crop != null) transformations(VerticalCropTransformation(crop)) }
                                 .build()
                         }
                     } else {
-                        imageUrl
+                        remember(imageUrl, crop) { croppedImageModel(context, imageUrl, crop) }
                     },
                 contentDescription = name,
                 contentScale = contentScale,

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -124,8 +125,9 @@ fun BannerCard(
 //                    .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             if (!imageError && imageUrl != null) {
+                val context = LocalContext.current
                 AsyncImage(
-                    model = imageUrl,
+                    model = remember(imageUrl, cardImage.crop) { croppedImageModel(context, imageUrl, cardImage.crop) },
                     contentDescription = null,
                     // A chapter image fills the card, cropped from the left (its right part stays)
                     contentScale = if (cardImage.isChapter) ContentScale.Crop else imageContentScale,
