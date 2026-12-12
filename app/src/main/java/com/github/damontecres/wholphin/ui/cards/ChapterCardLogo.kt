@@ -52,15 +52,15 @@ fun BoxScope.ChapterCardLogo(
             modifier
                 .align(Alignment.BottomStart)
                 // A little more room at the bottom, clear of the progress bar
-                .padding(start = Spacing.sm, bottom = Spacing.sm + Spacing.xs)
+                .padding(start = Spacing.sm, bottom = Spacing.md + Spacing.xs)
                 .fillMaxWidth(LOGO_WIDTH_SHARE)
                 .fillMaxHeight(LOGO_HEIGHT_SHARE),
     )
 }
 
 // Share of the card's width and height the logo may take at most
-private const val LOGO_WIDTH_SHARE = 0.4f
-private const val LOGO_HEIGHT_SHARE = 0.3f
+private const val LOGO_WIDTH_SHARE = 0.45f
+private const val LOGO_HEIGHT_SHARE = 0.34f
 
 // Logos are only shown small on cards, so there is no need to fetch them bigger
 private const val LOGO_MAX_WIDTH_PX = 400
