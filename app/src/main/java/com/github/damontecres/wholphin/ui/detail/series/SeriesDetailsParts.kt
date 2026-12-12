@@ -80,6 +80,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
+import com.github.damontecres.wholphin.ui.cards.ResumeThumbnail
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEnd
@@ -150,7 +151,7 @@ fun SeriesContinueBlock(
     playModifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val thumbWidth = 104.dp
+    val thumbWidth = 124.dp
     // As tall as the episode's name and the play row beside it, measured; a guess until then
     var thumbHeight by remember { mutableStateOf(70.dp) }
     val density = LocalDensity.current
@@ -178,21 +179,12 @@ fun SeriesContinueBlock(
             ) {
                 // Only once started: the first episode's picture could give away what happens
                 if (started) {
-                    ItemCardImage(
+                    // For an episode watched part way, the picture of the chapter it stopped in
+                    ResumeThumbnail(
                         item = episode,
-                        name = episode.name,
-                        showOverlay = true,
-                        favorite = false,
-                        watched = false,
-                        unwatchedCount = -1,
-                        watchedPercent = episode.data.userData?.playedPercentage,
-                        numberOfVersions = -1,
-                        contentScale = ContentScale.Crop,
-                        fillWidth = with(density) { thumbWidth.roundToPx() },
-                        modifier =
-                            Modifier
-                                .size(thumbWidth, thumbHeight)
-                                .clip(RoundedCornerShape(3.dp)),
+                        resume = resume,
+                        width = thumbWidth,
+                        height = thumbHeight,
                     )
                 }
                 Column(

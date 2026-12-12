@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,6 +62,7 @@ import com.github.damontecres.wholphin.ui.cards.ChapterRow
 import com.github.damontecres.wholphin.ui.cards.ExtrasRow
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.PersonRow
+import com.github.damontecres.wholphin.ui.cards.ResumeThumbnail
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.cards.splitCastAndCrew
 import com.github.damontecres.wholphin.ui.components.ContextMenu
@@ -96,6 +99,7 @@ import com.github.damontecres.wholphin.util.DiscoverRequestType
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.sdk.model.serializer.toUUID
@@ -522,22 +526,45 @@ fun MovieDetailsContent(
                                     )
                                 }
                                 Spacer(Modifier.height(Spacing.lg))
-                                MoviePlayRow(
-                                    resumePosition = resumePosition,
-                                    runtime = dto.runTimeTicks?.ticks,
-                                    playOnClick = {
-                                        position = HEADER_ROW
-                                        playOnClick.invoke(it)
-                                    },
-                                    onLongClick = resumeLongClick,
-                                    onFocusChanged = {
-                                        if (it.isFocused) {
+                                // As on the series page: once watched part way, the picture of the
+                                // chapter it stopped in before the play button
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = HeaderUtils.startPadding),
+                                ) {
+                                    if (resumePosition > Duration.ZERO) {
+                                        ResumeThumbnail(
+                                            item = movie,
+                                            resume = resumePosition,
+                                            width = 124.dp,
+                                            height = 70.dp,
+                                            fallbackType =
+                                                if (dto.imageTags?.containsKey(ImageType.THUMB) == true) {
+                                                    ImageType.THUMB
+                                                } else {
+                                                    ImageType.BACKDROP
+                                                },
+                                        )
+                                    }
+                                    MoviePlayRow(
+                                        resumePosition = resumePosition,
+                                        runtime = dto.runTimeTicks?.ticks,
+                                        playOnClick = {
                                             position = HEADER_ROW
-                                            scrollToFirstScreen()
-                                        }
-                                    },
-                                    modifier = Modifier.focusRequester(focusRequesters[HEADER_ROW]),
-                                )
+                                            playOnClick.invoke(it)
+                                        },
+                                        onLongClick = resumeLongClick,
+                                        onFocusChanged = {
+                                            if (it.isFocused) {
+                                                position = HEADER_ROW
+                                                scrollToFirstScreen()
+                                            }
+                                        },
+                                        startPadding = 0.dp,
+                                        modifier = Modifier.focusRequester(focusRequesters[HEADER_ROW]),
+                                    )
+                                }
                             }
                             if (insightCards.isNotEmpty()) {
                                 // Runs to the right edge of the screen, the first card level with the title
