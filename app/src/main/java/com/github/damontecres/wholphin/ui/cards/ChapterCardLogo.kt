@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,12 +60,10 @@ fun BoxScope.ChapterCardLogo(
         }
     var error by remember(logoUrl) { mutableStateOf(false) }
     if (logoUrl == null || error) return
-    AsyncImage(
-        model = logoUrl,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        alignment = Alignment.BottomStart,
-        onError = { error = true },
+    // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
+    // in its bottom left corner, so wide and tall logos all rest on the same line
+    Box(
+        contentAlignment = Alignment.BottomStart,
         modifier =
             modifier
                 .align(Alignment.BottomStart)
@@ -83,7 +82,16 @@ fun BoxScope.ChapterCardLogo(
                             .fillMaxHeight(LOGO_HEIGHT_SHARE)
                     },
                 ),
-    )
+    ) {
+        // No size of its own: it takes the logo's shape, scaled down to fit the box
+        AsyncImage(
+            model = logoUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.BottomStart,
+            onError = { error = true },
+        )
+    }
 }
 
 // Share of the card's width and height the logo may take at most
