@@ -76,6 +76,7 @@ import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.detail.series.SeriesEpisodeCard
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
@@ -293,17 +294,28 @@ fun FilmCarousel(
                 .focusRestorer(firstFocus),
     ) {
         itemsIndexed(films) { index, film ->
-            SeasonCard(
-                item = film,
-                onClick = { film?.let { onClickFilm(index, it) } },
-                onLongClick = {},
-                imageHeight = if (wide) Cards.heightEpisode else Cards.height2x3,
-                aspectRatio = if (wide) film?.aspectRatio ?: AspectRatios.WIDE else film?.aspectRatio ?: AspectRatios.TALL,
-                modifier =
-                    Modifier
-                        .ifElse(index == 0, Modifier.focusRequester(firstFocus))
-                        .ifElse(index == focusIndex, Modifier.focusRequester(focusRequester)),
-            )
+            val cardModifier =
+                Modifier
+                    .ifElse(index == 0, Modifier.focusRequester(firstFocus))
+                    .ifElse(index == focusIndex, Modifier.focusRequester(focusRequester))
+            if (wide) {
+                // Episodes as on a series page: picture, "3.  Name", length and rating
+                SeriesEpisodeCard(
+                    episode = film,
+                    onClick = { film?.let { onClickFilm(index, it) } },
+                    onLongClick = {},
+                    modifier = cardModifier,
+                )
+            } else {
+                SeasonCard(
+                    item = film,
+                    onClick = { film?.let { onClickFilm(index, it) } },
+                    onLongClick = {},
+                    imageHeight = Cards.height2x3,
+                    aspectRatio = film?.aspectRatio ?: AspectRatios.TALL,
+                    modifier = cardModifier,
+                )
+            }
         }
     }
 }
