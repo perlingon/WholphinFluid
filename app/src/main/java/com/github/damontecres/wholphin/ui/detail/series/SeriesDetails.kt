@@ -1400,14 +1400,21 @@ fun SeriesDetailsHeader(
                         .padding(start = HeaderUtils.startPadding)
                         .width(FluidLayout.headlineWidth()),
             ) {
-                // "2025 · Comedy · 2 seasons", then the age rating and the star rating
+                // "2025 · Comedy · 2 seasons · Network", then the age rating and the star rating
                 val year = series.data.productionYear?.toString()
                 val genre = series.data.genres?.firstOrNull()
                 val seasons = seasonCount?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.season_count, it, it) }
+                // The TV channel or streaming service: Jellyfin lists a series' networks first
+                // among its studios
+                val network =
+                    series.data.studios
+                        ?.firstOrNull()
+                        ?.name
+                        ?.takeIf { it.isNotBlank() }
                 val basic =
-                    remember(year, genre, seasons) {
+                    remember(year, genre, seasons, network) {
                         buildAnnotatedString {
-                            listOfNotNull(year, genre, seasons).forEachIndexed { index, part ->
+                            listOfNotNull(year, genre, seasons, network).forEachIndexed { index, part ->
                                 if (index > 0) dot()
                                 append(part)
                             }
