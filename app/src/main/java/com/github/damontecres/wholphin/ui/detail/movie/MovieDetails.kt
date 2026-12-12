@@ -536,7 +536,8 @@ fun MovieDetailsContent(
                                         ResumeThumbnail(
                                             item = movie,
                                             resume = resumePosition,
-                                            width = 124.dp,
+                                            // 16:9, so the picture is shown whole
+                                            width = 70.dp * 16f / 9f,
                                             height = 70.dp,
                                             // Only the chapter's picture: without one, no picture
                                             fallbackType = null,
