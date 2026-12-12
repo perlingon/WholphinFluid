@@ -31,11 +31,13 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.transformations
 import coil3.size.Size
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.WatchedIndicatorType
+import com.github.damontecres.wholphin.services.VerticalCrop
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -98,8 +100,13 @@ fun ItemCardImage(
         numberOfVersions = numberOfVersions,
         modifier = modifier,
         useFallbackText = useFallbackText,
-        contentScale = contentScale,
+        // A chapter image fills the card, cropped from the left (its right part stays)
+        contentScale = if (cardImage.isChapter) ContentScale.Crop else contentScale,
+        alignment = if (cardImage.isChapter) Alignment.CenterEnd else Alignment.Center,
         fullSize = fullSize,
+        // A chapter image doesn't say which title it is, so it gets the logo
+        logoItem = item?.takeIf { cardImage.isChapter },
+        crop = cardImage.crop,
         fallback =
             if (cardImage.pending) {
                 {}
@@ -133,6 +140,10 @@ fun ItemCardImage(
     fullSize: Boolean = false,
     // Which part of the image stays when it is cropped
     alignment: Alignment = Alignment.Center,
+    // Shows this item's logo in the bottom left corner over the image, see ChapterCardLogo
+    logoItem: BaseItem? = null,
+    // Part of the image to keep, see VerticalCropTransformation
+    crop: VerticalCrop? = null,
     fallback: @Composable BoxScope.() -> Unit = {
         ItemCardImageFallback(
             name = name,
@@ -150,15 +161,16 @@ fun ItemCardImage(
             AsyncImage(
                 model =
                     if (fullSize) {
-                        remember(imageUrl) {
+                        remember(imageUrl, crop) {
                             ImageRequest
                                 .Builder(context)
                                 .data(imageUrl)
                                 .size(Size.ORIGINAL)
+                                .apply { if (crop != null) transformations(VerticalCropTransformation(crop)) }
                                 .build()
                         }
                     } else {
-                        imageUrl
+                        remember(imageUrl, crop) { croppedImageModel(context, imageUrl, crop) }
                     },
                 contentDescription = name,
                 contentScale = contentScale,
@@ -172,6 +184,9 @@ fun ItemCardImage(
                         .fillMaxSize()
                         .align(Alignment.TopCenter),
             )
+            if (logoItem != null) {
+                ChapterCardLogo(logoItem)
+            }
         } else {
             fallback.invoke(this)
         }

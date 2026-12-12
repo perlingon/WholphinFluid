@@ -32,7 +32,11 @@ class LatestNextUpSchedulerServiceTest {
     private val mockActivity = mockk<AppCompatActivity>(relaxed = true)
     private val mockServerRepository = mockk<ServerRepository>(relaxed = true)
     private val mockWorkManager = mockk<WorkManager>(relaxed = true)
-    private val lifecycleRegistry = LifecycleRegistry(mockk<LifecycleOwner>(relaxed = true))
+
+    // LifecycleRegistry only keeps a weak reference to its owner, so the test keeps it alive;
+    // otherwise it can be garbage collected and handleLifecycleEvent then throws
+    private val lifecycleOwner = mockk<LifecycleOwner>(relaxed = true)
+    private val lifecycleRegistry = LifecycleRegistry(lifecycleOwner)
 
     @Before
     fun setUp() {

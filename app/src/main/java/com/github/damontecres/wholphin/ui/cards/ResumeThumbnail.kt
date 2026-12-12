@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -12,7 +13,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import org.jellyfin.sdk.model.api.ImageType
 import kotlin.time.Duration
@@ -35,23 +35,18 @@ fun ResumeThumbnail(
     val density = LocalDensity.current
     val imageUrlService = LocalImageUrlService.current
     val widthPx = with(density) { width.roundToPx() }
+    // The chapter it stopped in, unless that picture shows text; black bars cut away (see
+    // ChapterImageAnalyzer)
+    val chapterImage = imageUrlService.rememberStoppedInChapterImage(item, resume, fillWidth = widthPx)
+    if (chapterImage.pending) {
+        // Keeps its place while the picture is being checked
+        Spacer(modifier.size(width, height))
+        return
+    }
     val imageUrl =
-        remember(item.id, resume, widthPx, fallbackType) {
-            val chapter =
-                resume
-                    .takeIf { it > Duration.ZERO }
-                    ?.let { Chapter.stoppedIn(Chapter.fromDto(item.data), it) }
-            if (chapter != null) {
-                imageUrlService.getItemImageUrl(
-                    itemId = chapter.itemId,
-                    imageType = ImageType.CHAPTER,
-                    tag = chapter.tag,
-                    imageIndex = chapter.index,
-                    fillWidth = widthPx,
-                )
-            } else {
-                fallbackType?.let { imageUrlService.getItemImageUrl(item, it, fillWidth = widthPx) }
-            }
+        remember(item.id, chapterImage, widthPx, fallbackType) {
+            chapterImage.url
+                ?: fallbackType?.let { imageUrlService.getItemImageUrl(item, it, fillWidth = widthPx) }
         }
     // No chapter picture and no other picture wanted
     if (imageUrl == null && fallbackType == null) return
@@ -66,6 +61,7 @@ fun ResumeThumbnail(
         watchedPercent = item.data.userData?.playedPercentage,
         numberOfVersions = -1,
         contentScale = ContentScale.Crop,
+        crop = chapterImage.crop,
         alignment = Alignment.CenterEnd,
         modifier =
             modifier

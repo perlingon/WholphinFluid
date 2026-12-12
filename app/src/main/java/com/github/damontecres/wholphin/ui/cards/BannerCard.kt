@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -98,6 +99,14 @@ fun BannerCard(
             useSeriesForPrimary = useSeriesForPrimary,
         )
     val imageUrl = cardImage.url
+    // An episode card showing the episode's own picture rather than the series' (see
+    // ImageUrlService.getItemImageUrl)
+    val showsEpisodeImage =
+        item != null &&
+            item.type == BaseItemKind.EPISODE &&
+            !useSeriesForPrimary &&
+            item.imageUrlOverride == null &&
+            (imageType == ImageType.PRIMARY || imageType == ImageType.THUMB)
     var imageError by remember(imageUrl) { mutableStateOf(false) }
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
@@ -124,13 +133,20 @@ fun BannerCard(
 //                    .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             if (!imageError && imageUrl != null) {
+                val context = LocalContext.current
                 AsyncImage(
-                    model = imageUrl,
+                    model = remember(imageUrl, cardImage.crop) { croppedImageModel(context, imageUrl, cardImage.crop) },
                     contentDescription = null,
-                    contentScale = imageContentScale,
+                    // A chapter image fills the card, cropped from the left (its right part stays)
+                    contentScale = if (cardImage.isChapter) ContentScale.Crop else imageContentScale,
+                    alignment = if (cardImage.isChapter) Alignment.CenterEnd else Alignment.Center,
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
+                // A chapter image or an episode's own picture doesn't say which title it is
+                if (item != null && (cardImage.isChapter || showsEpisodeImage)) {
+                    ChapterCardLogo(item)
+                }
             } else if (!cardImage.pending) {
                 Text(
                     text = name ?: "",

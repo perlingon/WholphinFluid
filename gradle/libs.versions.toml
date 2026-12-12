@@ -28,6 +28,7 @@ activityCompose = "1.13.0"
 androidx-media3 = "1.11.1"
 exoplayerhdrutils = "0.4.1"
 coil = "3.6.3"
+mlkit-text-recognition = "16.0.1"
 jellyfin-sdk = "1.9.4"
 nav3Core = "1.2.2"
 lifecycleViewmodelNav3 = "2.11.1"
@@ -128,6 +129,7 @@ coil-network-cachecontrol = { module = "io.coil-kt.coil3:coil-network-cache-cont
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
 coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
+mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-text-recognition" }
 
 jellyfin-core = { module = "org.jellyfin.sdk:jellyfin-core", version.ref = "jellyfin-sdk" }
 jellyfin-api = { module = "org.jellyfin.sdk:jellyfin-api", version.ref = "jellyfin-sdk" }

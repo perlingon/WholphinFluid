@@ -20,6 +20,7 @@ import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.time.Duration
 
@@ -33,6 +34,8 @@ class ImageUrlService
     @Inject
     constructor(
         private val api: ApiClient,
+        // Null in tests; skips the checks, so chapter images are shown as they are
+        private val chapterImageAnalyzer: ChapterImageAnalyzer? = null,
     ) {
         fun getItemImageUrl(
             itemId: UUID,
@@ -418,33 +421,169 @@ class ImageUrlService
         }
 
         /**
-         * The image of the chapter the movie stopped in (the last chapter with an image that starts
-         * at or before the resume position), or null when there is none
+         * The image of the chapter a video stopped in at [position] (the last chapter with an
+         * image that starts at or before it), once it has been checked: none when the video has no
+         * chapter images there or the image shows text, and cropped when it has black bars at the
+         * top and bottom (see [ChapterImageAnalyzer]). Null when that isn't known yet, see
+         * [loadStoppedInChapterImage]
          */
-        fun resumeChapterImageUrl(
+        fun knownStoppedInChapterImage(
             item: BaseItem,
-            chapters: List<Chapter>,
+            position: Duration,
             fillWidth: Int? = null,
             fillHeight: Int? = null,
-        ): String? {
-            val position = item.playbackPosition
-            val chapter = Chapter.stoppedIn(chapters, position) ?: return null
-            return getItemImageUrl(
-                itemId = item.id,
+        ): ChapterImageState? {
+            val chapters = knownChapterImages(item) ?: return null
+            val chapter = Chapter.stoppedIn(chapters, position) ?: return ChapterImageState.NONE
+            val analyzer = chapterImageAnalyzer ?: return chapterImageState(chapter, null, null, fillWidth, fillHeight)
+            val check = analyzer.cached(analysisKey(chapter)) ?: return null
+            if (check.hasText == true || check.crop == null) {
+                return chapterImageState(chapter, check, null, fillWidth, fillHeight)
+            }
+            // Bars found: the chapters on either side decide whether they are really bars
+            val neighbourChecks =
+                neighbours(chapters, chapter).map { analyzer.cached(analysisKey(it), needText = false) ?: return null }
+            return chapterImageState(chapter, check, barsConfirmed(check.crop, neighbourChecks), fillWidth, fillHeight)
+        }
+
+        /** Like [knownStoppedInChapterImage], looking up and checking what isn't known yet */
+        suspend fun loadStoppedInChapterImage(
+            item: BaseItem,
+            position: Duration,
+            fillWidth: Int? = null,
+            fillHeight: Int? = null,
+        ): ChapterImageState {
+            knownStoppedInChapterImage(item, position, fillWidth, fillHeight)?.let { return it }
+            val chapters = loadChapterImages(item)
+            val chapter = Chapter.stoppedIn(chapters, position) ?: return ChapterImageState.NONE
+            val analyzer = chapterImageAnalyzer ?: return chapterImageState(chapter, null, null, fillWidth, fillHeight)
+            // When a check fails, the image is shown as it is
+            val check =
+                analyzer.analyze(analysisKey(chapter), chapterUrl(chapter, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH))
+                    ?: return chapterImageState(chapter, null, null, fillWidth, fillHeight)
+            if (check.hasText == true || check.crop == null) {
+                return chapterImageState(chapter, check, null, fillWidth, fillHeight)
+            }
+            val neighbourChecks =
+                neighbours(chapters, chapter).map {
+                    analyzer.analyze(
+                        analysisKey(it),
+                        chapterUrl(it, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH),
+                        needText = false,
+                    ) ?: return chapterImageState(chapter, check, null, fillWidth, fillHeight)
+                }
+            return chapterImageState(chapter, check, barsConfirmed(check.crop, neighbourChecks), fillWidth, fillHeight)
+        }
+
+        /** The chapters with an image just before and just after [chapter] */
+        private fun neighbours(
+            chapters: List<Chapter>,
+            chapter: Chapter,
+        ): List<Chapter> {
+            val index = chapters.indexOf(chapter)
+            return listOfNotNull(chapters.getOrNull(index - 1), chapters.getOrNull(index + 1))
+        }
+
+        /**
+         * [crop] when the chapter images either side have the same black bars (so it's the
+         * film's letterboxing, not a dark scene), else null. With no chapter on either side, the
+         * image's own bars are trusted
+         */
+        private fun barsConfirmed(
+            crop: VerticalCrop,
+            neighbourChecks: List<ChapterImageCheck>,
+        ): VerticalCrop? =
+            crop.takeIf {
+                neighbourChecks.all { other ->
+                    val otherCrop = other.crop
+                    otherCrop != null &&
+                        abs(otherCrop.top - crop.top) <= SAME_BARS_TOLERANCE &&
+                        abs(otherCrop.bottom - crop.bottom) <= SAME_BARS_TOLERANCE
+                }
+            }
+
+        private fun analysisKey(chapter: Chapter) = "${chapter.itemId}-${chapter.index}-${chapter.tag}"
+
+        private fun chapterUrl(
+            chapter: Chapter,
+            fillWidth: Int? = null,
+            fillHeight: Int? = null,
+        ): String =
+            getItemImageUrl(
+                itemId = chapter.itemId,
                 imageType = ImageType.CHAPTER,
                 fillWidth = fillWidth,
                 fillHeight = fillHeight,
                 tag = chapter.tag,
                 imageIndex = chapter.index,
+            ).orEmpty()
+
+        private fun chapterImageState(
+            chapter: Chapter,
+            check: ChapterImageCheck?,
+            crop: VerticalCrop?,
+            fillWidth: Int?,
+            fillHeight: Int?,
+        ): ChapterImageState {
+            if (check?.hasText == true) return ChapterImageState.NONE
+            // Fetched taller when the bars are cut away, so what is left still fills the height
+            val height =
+                if (crop != null && fillHeight != null) {
+                    ceil(fillHeight / crop.keptShare).toInt()
+                } else {
+                    fillHeight
+                }
+            return ChapterImageState(
+                pending = false,
+                url = chapterUrl(chapter, fillWidth, height),
+                crop = crop,
             )
         }
 
         /**
+         * [loadStoppedInChapterImage] for compose: pending until it is known, so the caller can wait
+         * rather than first show another image and then swap it. Not pending and no URL when
+         * [enabled] is false
+         */
+        @Composable
+        fun rememberStoppedInChapterImage(
+            item: BaseItem?,
+            position: Duration,
+            fillWidth: Int? = null,
+            fillHeight: Int? = null,
+            enabled: Boolean = true,
+        ): ChapterImageState {
+            val wanted = enabled && item != null && position > Duration.ZERO
+            val state by produceState(
+                initialValue =
+                    if (wanted && item != null) {
+                        knownStoppedInChapterImage(item, position, fillWidth, fillHeight) ?: ChapterImageState.PENDING
+                    } else {
+                        ChapterImageState.NONE
+                    },
+                item?.id,
+                position,
+                fillWidth,
+                fillHeight,
+                wanted,
+            ) {
+                value =
+                    if (wanted && item != null) {
+                        knownStoppedInChapterImage(item, position, fillWidth, fillHeight)
+                            ?: loadStoppedInChapterImage(item, position, fillWidth, fillHeight)
+                    } else {
+                        ChapterImageState.NONE
+                    }
+            }
+            return state
+        }
+
+        /**
          * The image URL for an item's card. Like [getItemImageUrl], except that a partly watched
-         * movie shows the image of the chapter it stopped in where it has one (see
-         * [usesResumeChapterImage]). While its chapters are being looked up, [CardImageUrl.pending]
-         * is true and there is no URL yet, so the card doesn't first show the backdrop and then
-         * swap it
+         * movie shows the image of the chapter it stopped in where it has a usable one (see
+         * [usesResumeChapterImage] and [rememberStoppedInChapterImage]). While that is being looked
+         * up, [CardImageUrl.pending] is true and there is no URL yet, so the card doesn't first
+         * show the backdrop and then swap it
          */
         @Composable
         fun rememberCardImageUrl(
@@ -456,24 +595,22 @@ class ImageUrlService
             useImageUrlOverride: Boolean = true,
         ): CardImageUrl {
             val wantsChapter = remember(item, imageType) { item != null && usesResumeChapterImage(item, imageType) }
-            val chapters by produceState(
-                initialValue = if (wantsChapter && item != null) knownChapterImages(item) else null,
-                item?.id,
-                wantsChapter,
-            ) {
-                if (wantsChapter && item != null && value == null) {
-                    value = loadChapterImages(item)
-                }
-            }
-            val pending = wantsChapter && chapters == null
+            val chapterImage =
+                rememberStoppedInChapterImage(
+                    item = item,
+                    position = item?.playbackPosition ?: Duration.ZERO,
+                    fillWidth = fillWidth,
+                    fillHeight = fillHeight,
+                    enabled = wantsChapter,
+                )
+            val pending = wantsChapter && chapterImage.pending
+            val chapterUrl = chapterImage.url?.takeIf { wantsChapter }
             val url =
-                remember(item, imageType, fillWidth, fillHeight, useSeriesForPrimary, useImageUrlOverride, chapters, pending) {
+                remember(item, imageType, fillWidth, fillHeight, useSeriesForPrimary, useImageUrlOverride, chapterUrl, pending) {
                     if (item == null || pending) {
                         null
                     } else {
-                        chapters
-                            ?.takeIf { wantsChapter }
-                            ?.let { resumeChapterImageUrl(item, it, fillWidth, fillHeight) }
+                        chapterUrl
                             ?: item.imageUrlOverride?.takeIf { useImageUrlOverride }
                             ?: getItemImageUrl(
                                 item,
@@ -484,7 +621,10 @@ class ImageUrlService
                             )
                     }
                 }
-            return remember(url, pending) { CardImageUrl(url, pending) }
+            val crop = chapterImage.crop.takeIf { chapterUrl != null }
+            return remember(url, pending, chapterUrl, crop) {
+                CardImageUrl(url, pending, isChapter = chapterUrl != null, crop = crop)
+            }
         }
 
         /**
@@ -510,6 +650,10 @@ class ImageUrlService
         companion object {
             private const val QUALITY = 96
 
+            // Bars on neighbouring chapter images count as the same within this share of the
+            // height (a guess)
+            private const val SAME_BARS_TOLERANCE = 0.015f
+
             // Share of the screen's width the page backdrop is fetched at
             private const val PAGE_BACKDROP_SHARE = 0.65
         }
@@ -522,4 +666,27 @@ class ImageUrlService
 data class CardImageUrl(
     val url: String?,
     val pending: Boolean,
+    // The URL is a chapter image rather than the item's own image
+    val isChapter: Boolean = false,
+    // Black bars to cut away, see ChapterImageAnalyzer
+    val crop: VerticalCrop? = null,
 )
+
+/**
+ * A chapter image to show, see [ImageUrlService.rememberStoppedInChapterImage]
+ *
+ * @param pending not known yet
+ * @param url the image, or null to show none (no chapter image there, or it shows text)
+ * @param crop black bars to cut away, see [com.github.damontecres.wholphin.ui.cards.VerticalCropTransformation]
+ */
+@Immutable
+data class ChapterImageState(
+    val pending: Boolean,
+    val url: String?,
+    val crop: VerticalCrop? = null,
+) {
+    companion object {
+        val PENDING = ChapterImageState(pending = true, url = null)
+        val NONE = ChapterImageState(pending = false, url = null)
+    }
+}
