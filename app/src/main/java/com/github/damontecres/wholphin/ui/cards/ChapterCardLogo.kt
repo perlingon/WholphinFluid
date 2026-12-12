@@ -19,6 +19,7 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import kotlin.time.Duration
 
 /**
  * The item's logo (for an episode, its series' logo), scaled down in the bottom left corner of a
@@ -58,6 +59,7 @@ fun BoxScope.ChapterCardLogo(
                 }
             }
         }
+    val partlyWatched = !item.played && item.playbackPosition > Duration.ZERO
     var error by remember(logoUrl) { mutableStateOf(false) }
     if (logoUrl == null || error) return
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
@@ -67,8 +69,11 @@ fun BoxScope.ChapterCardLogo(
         modifier =
             modifier
                 .align(Alignment.BottomStart)
-                .padding(start = Spacing.sm + Spacing.xs, bottom = Spacing.sm + Spacing.xs)
-                .fillMaxWidth(LOGO_WIDTH_SHARE)
+                .padding(
+                    start = Spacing.sm + Spacing.xs,
+                    // Partly watched (Continue watching): a little higher, clear of the progress bar
+                    bottom = if (partlyWatched) Spacing.md + Spacing.xs else Spacing.sm + Spacing.xs,
+                ).fillMaxWidth(LOGO_WIDTH_SHARE)
                 .fillMaxHeight(LOGO_HEIGHT_SHARE),
     ) {
         // No size of its own: it takes the logo's shape, scaled down to fit the box
