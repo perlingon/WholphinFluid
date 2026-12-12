@@ -20,8 +20,8 @@ import kotlin.time.Duration
 /**
  * The picture beside the play button on a detail page: for a video watched part way, the picture
  * of the chapter it stopped in (when the video has chapter pictures), else the item's own picture
- * ([fallbackType]); with no fallback type, nothing at all. Cropped to fit, keeping the left part
- * of the picture
+ * ([fallbackType]); with no fallback type, nothing at all. Cropped to fit (callers size it 16:9,
+ * so normally nothing is cut), keeping the right part of the picture
  */
 @Composable
 fun ResumeThumbnail(
@@ -62,7 +62,7 @@ fun ResumeThumbnail(
         numberOfVersions = -1,
         contentScale = ContentScale.Crop,
         crop = chapterImage.crop,
-        alignment = Alignment.CenterStart,
+        alignment = Alignment.CenterEnd,
         modifier =
             modifier
                 .size(width, height)
