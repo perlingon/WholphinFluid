@@ -41,6 +41,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -186,118 +187,122 @@ class HomeViewModel
 
                 val semaphore = Semaphore(4)
 
-                val deferred =
-                    settings.rows
-                        .map { row ->
-                            viewModelScope.async(WholphinDispatchers.IO) {
-                                val rowData =
-                                    semaphore.withPermit {
-                                        Timber.v("Fetching row: %s", row)
-                                        try {
-                                            homeDataService.fetchDataForRow(
-                                                row = row.config,
-                                                scope = viewModelScope,
-                                                prefs = prefs,
-                                                userDto = userDto,
-                                                libraries = libraries,
-                                                limit = prefs.maxItemsPerRow,
-                                                isRefresh = refresh,
-                                            )
-                                        } catch (ex: InvalidStatusException) {
-                                            if (ex.status == 404) {
-                                                Timber.w(ex, "404 on row %s", row)
-                                                HomeRowLoadingState.Success(
-                                                    row.title,
-                                                    emptyList(),
+                coroutineScope {
+                    val deferred =
+                        settings.rows
+                            .map { row ->
+                                async(WholphinDispatchers.IO) {
+                                    val rowData =
+                                        semaphore.withPermit {
+                                            Timber.v("Fetching row: %s", row)
+                                            try {
+                                                homeDataService.fetchDataForRow(
+                                                    row = row.config,
+                                                    scope = viewModelScope,
+                                                    prefs = prefs,
+                                                    userDto = userDto,
+                                                    libraries = libraries,
+                                                    limit = prefs.maxItemsPerRow,
+                                                    isRefresh = refresh,
                                                 )
-                                            } else {
-                                                Timber.e(
-                                                    ex,
-                                                    "Error %s on row %s",
-                                                    ex.status,
-                                                    row,
-                                                )
+                                            } catch (ex: CancellationException) {
+                                                throw ex
+                                            } catch (ex: InvalidStatusException) {
+                                                if (ex.status == 404) {
+                                                    Timber.w(ex, "404 on row %s", row)
+                                                    HomeRowLoadingState.Success(
+                                                        row.title,
+                                                        emptyList(),
+                                                    )
+                                                } else {
+                                                    Timber.e(
+                                                        ex,
+                                                        "Error %s on row %s",
+                                                        ex.status,
+                                                        row,
+                                                    )
+                                                    HomeRowLoadingState.Error(
+                                                        row.title,
+                                                        exception = ex,
+                                                    )
+                                                }
+                                            } catch (ex: Exception) {
+                                                Timber.e(ex, "Error on row %s", row)
                                                 HomeRowLoadingState.Error(
                                                     row.title,
                                                     exception = ex,
                                                 )
                                             }
-                                        } catch (ex: Exception) {
-                                            Timber.e(ex, "Error on row %s", row)
-                                            HomeRowLoadingState.Error(
-                                                row.title,
-                                                exception = ex,
-                                            )
                                         }
+                                    // On a first load the spinner stays until every row is in, so
+                                    // start preparing each row's first backdrops as soon as it arrives
+                                    if (!refresh && rowData is HomeRowLoadingState.Success) {
+                                        BackdropPrebaker.requestFirst(rowData.items, imageUrlService)
                                     }
-                                // On a first load the spinner stays until every row is in, so
-                                // start preparing each row's first backdrops as soon as it arrives
-                                if (!refresh && rowData is HomeRowLoadingState.Success) {
-                                    BackdropPrebaker.requestFirst(rowData.items, imageUrlService)
+                                    // The short plots for the header, so they don't pop in on focus
+                                    if (rowData is HomeRowLoadingState.Success) {
+                                        mediaInsightsService.prefetch(rowData.items)
+                                    }
+                                    rowData
                                 }
-                                // The short plots for the header, so they don't pop in on focus
-                                if (rowData is HomeRowLoadingState.Success) {
-                                    mediaInsightsService.prefetch(rowData.items)
+                            }
+
+                    if (refresh) {
+                        // Replace rows as they complete
+                        val remaining = deferred.withIndex().toMutableList()
+                        while (remaining.isNotEmpty()) {
+                            val (rowIndex, rowData) =
+                                select {
+                                    // "Return" the first remaining that is completed
+                                    remaining
+                                        .forEach { (rowIndex, deferred) ->
+                                            deferred.onAwait { rowIndex to it }
+                                        }
                                 }
-                                rowData
+                            Timber.v("Got row data index=%s", rowIndex)
+                            remaining.removeIf { it.index == rowIndex }
+                            _state.update { state ->
+                                val newRows =
+                                    state.homeRows.toMutableList().apply {
+                                        set(rowIndex, rowData)
+                                    }
+                                state.copy(
+                                    homeRows = newRows,
+                                )
                             }
                         }
-
-                if (refresh) {
-                    // Replace rows as they complete
-                    val remaining = deferred.withIndex().toMutableList()
-                    while (remaining.isNotEmpty()) {
-                        val (rowIndex, rowData) =
-                            select {
-                                // "Return" the first remaining that is completed
-                                remaining
-                                    .forEach { (rowIndex, deferred) ->
-                                        deferred.onAwait { rowIndex to it }
-                                    }
-                            }
-                        Timber.v("Got row data index=%s", rowIndex)
-                        remaining.removeIf { it.index == rowIndex }
-                        _state.update { state ->
-                            val newRows =
-                                state.homeRows.toMutableList().apply {
-                                    set(rowIndex, rowData)
-                                }
-                            state.copy(
-                                homeRows = newRows,
+                        _state.update {
+                            it.copy(
+                                loadingState = LoadingState.Success,
+                                refreshState = LoadingState.Success,
                             )
                         }
-                    }
-                    _state.update {
-                        it.copy(
-                            loadingState = LoadingState.Success,
-                            refreshState = LoadingState.Success,
-                        )
-                    }
-                } else {
-                    val rows = deferred.awaitAll()
-                    Timber.v("Got all rows")
-                    // The row that gets focus first goes to the front of the queue
-                    val firstItems =
-                        rows
-                            .filterIsInstance<HomeRowLoadingState.Success>()
-                            .firstOrNull { it.items.isNotEmpty() }
-                            ?.items
-                    if (firstItems != null) {
-                        BackdropPrebaker.requestFirst(firstItems, imageUrlService)
-                        // Keep the spinner a moment longer so the first backdrop is ready when
-                        // the page appears, but never hold up a slow device for long
-                        BackdropPrebaker.awaitPrepared(
-                            firstItems.firstOrNull { it != null },
-                            imageUrlService,
-                            FIRST_BACKDROP_WAIT_MS,
-                        )
-                    }
-                    _state.update {
-                        it.copy(
-                            loadingState = LoadingState.Success,
-                            refreshState = LoadingState.Success,
-                            homeRows = rows,
-                        )
+                    } else {
+                        val rows = deferred.awaitAll()
+                        Timber.v("Got all rows")
+                        // The row that gets focus first goes to the front of the queue
+                        val firstItems =
+                            rows
+                                .filterIsInstance<HomeRowLoadingState.Success>()
+                                .firstOrNull { it.items.isNotEmpty() }
+                                ?.items
+                        if (firstItems != null) {
+                            BackdropPrebaker.requestFirst(firstItems, imageUrlService)
+                            // Keep the spinner a moment longer so the first backdrop is ready when
+                            // the page appears, but never hold up a slow device for long
+                            BackdropPrebaker.awaitPrepared(
+                                firstItems.firstOrNull { it != null },
+                                imageUrlService,
+                                FIRST_BACKDROP_WAIT_MS,
+                            )
+                        }
+                        _state.update {
+                            it.copy(
+                                loadingState = LoadingState.Success,
+                                refreshState = LoadingState.Success,
+                                homeRows = rows,
+                            )
+                        }
                     }
                 }
                 Timber.d("Home page load complete")

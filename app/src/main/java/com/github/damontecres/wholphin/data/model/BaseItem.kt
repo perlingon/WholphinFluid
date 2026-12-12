@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.ui.dot
 import com.github.damontecres.wholphin.ui.formatDateTime
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatEpisodeNumber
+import com.github.damontecres.wholphin.ui.formatSeasonNumberShort
 import com.github.damontecres.wholphin.ui.getDateFormatter
 import com.github.damontecres.wholphin.ui.joinNotBlank
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -213,6 +214,12 @@ data class BaseItem(
                 } else {
                     null
                 },
+            seasonText =
+                if (type == BaseItemKind.EPISODE) {
+                    data.parentIndexNumber?.let(::formatSeasonNumberShort)
+                } else {
+                    null
+                },
             episodeUnplayedCornerText =
                 when (type) {
                     BaseItemKind.EPISODE -> {
@@ -376,6 +383,7 @@ val BaseItemDto.alphabetSortName: String get() = sortName ?: name ?: ""
 data class BaseItemUi(
     val episodeCornerText: String?,
     val episodeUnplayedCornerText: String?,
+    val seasonText: String?,
     val quickDetails: QuickDetailsData,
 )
 

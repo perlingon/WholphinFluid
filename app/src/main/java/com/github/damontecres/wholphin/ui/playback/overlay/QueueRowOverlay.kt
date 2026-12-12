@@ -52,6 +52,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Playlist
 import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.cards.ItemCardImageType
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.cards.rememberImageUrl
 import com.github.damontecres.wholphin.ui.components.HiddenFocusBox
@@ -342,6 +343,7 @@ fun QueueRowOverlay(
                         }
                     }
                     SeasonCard(
+                        type = ItemCardImageType.from(item.item.type),
                         title = queueItemTitle(item.item),
                         subtitle = null,
                         name = item.item.name,

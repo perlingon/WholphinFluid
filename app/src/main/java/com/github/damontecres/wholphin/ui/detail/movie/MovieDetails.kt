@@ -243,7 +243,7 @@ fun MovieDetails(
                                 ),
                         )
                 },
-                onLongClickSimilar = { _, similar ->
+                onLongClickItem = { _, similar ->
                     showContextMenu =
                         ContextMenu.ForBaseItem(
                             fromLongClick = true,
@@ -319,7 +319,8 @@ private const val CREW_ROW = PEOPLE_ROW + 1
 private const val TRAILER_ROW = CREW_ROW + 1
 private const val CHAPTER_ROW = TRAILER_ROW + 1
 private const val EXTRAS_ROW = CHAPTER_ROW + 1
-private const val SIMILAR_ROW = EXTRAS_ROW + 1
+private const val COLLECTIONS_ROW = EXTRAS_ROW + 1
+private const val SIMILAR_ROW = COLLECTIONS_ROW + 1
 private const val DISCOVER_ROW = SIMILAR_ROW + 1
 private const val DIRECTOR_ROW = DISCOVER_ROW + 1
 private const val FRANCHISE_ROW = DIRECTOR_ROW + 1
@@ -344,7 +345,7 @@ fun MovieDetailsContent(
     onClickItem: (Int, BaseItem) -> Unit,
     onClickPerson: (Person) -> Unit,
     onLongClickPerson: (Int, Person) -> Unit,
-    onLongClickSimilar: (Int, BaseItem) -> Unit,
+    onLongClickItem: (Int, BaseItem) -> Unit,
     onClickExtra: (Int, ExtrasItem) -> Unit,
     onClickDiscover: (Int, DiscoverItem) -> Unit,
     canDelete: Boolean,
@@ -632,7 +633,7 @@ fun MovieDetailsContent(
                                                 },
                                                 onLongClick = { index, item ->
                                                     position = FRANCHISE_ROW
-                                                    onLongClickSimilar.invoke(index, item)
+                                                    onLongClickItem.invoke(index, item)
                                                 },
                                                 onFocusChanged = {
                                                     if (it.hasFocus) {
@@ -737,7 +738,7 @@ fun MovieDetailsContent(
                                         },
                                         onLongClickItem = { index, item ->
                                             position = DIRECTOR_ROW
-                                            onLongClickSimilar.invoke(index, item)
+                                            onLongClickItem.invoke(index, item)
                                         },
                                         cardContent = { index, item, mod, onClick, onLongClick ->
                                             SeasonCard(
@@ -768,7 +769,7 @@ fun MovieDetailsContent(
                                             },
                                             onLongClickItem = { index, item ->
                                                 position = ACTOR_ROW
-                                                onLongClickSimilar.invoke(index, item)
+                                                onLongClickItem.invoke(index, item)
                                             },
                                             cardContent = { index, item, mod, onClick, onLongClick ->
                                                 SeasonCard(
@@ -808,7 +809,7 @@ fun MovieDetailsContent(
                                         },
                                         onLongClickItem = { index, similar ->
                                             position = SIMILAR_ROW
-                                            onLongClickSimilar.invoke(index, similar)
+                                            onLongClickItem.invoke(index, similar)
                                         },
                                         cardContent = { index, item, mod, onClick, onLongClick ->
                                             SeasonCard(

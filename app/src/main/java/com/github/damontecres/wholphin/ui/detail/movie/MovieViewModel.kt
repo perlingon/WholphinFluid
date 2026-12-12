@@ -424,6 +424,7 @@ data class MovieState(
     // The "More movies with <actor>" row, see ActorMovies
     val actorMovies: ActorMovies? = null,
     val discovered: List<DiscoverItem> = emptyList(),
+    val collections: List<BaseItem> = emptyList(),
     val chosenStreams: ChosenStreams? = null,
     val canDelete: Boolean = false,
     val insights: MediaInsights? = null,
