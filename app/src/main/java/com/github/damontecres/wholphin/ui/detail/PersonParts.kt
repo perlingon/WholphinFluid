@@ -189,6 +189,8 @@ fun <T> ConnectionTabRow(
     focusRequester: FocusRequester = remember { FocusRequester() },
     // The card to put [focusRequester] on, when coming back from a page a card opened
     cardFocusIndex: Int? = null,
+    // Wide cards in the carousel, for episodes
+    wideCarousel: Boolean = false,
     card: @Composable (index: Int, entry: T, modifier: Modifier) -> Unit,
 ) {
     if (entries.isEmpty()) return
@@ -255,6 +257,7 @@ fun <T> ConnectionTabRow(
             FilmCarousel(
                 films = lastShown[0],
                 onClickFilm = onClickFilm,
+                wide = wideCarousel,
                 focusIndex = carouselFocusIndex,
                 focusRequester = focusRequester,
             )
@@ -270,6 +273,8 @@ fun FilmCarousel(
     modifier: Modifier = Modifier,
     focusIndex: Int? = null,
     focusRequester: FocusRequester = remember { FocusRequester() },
+    // Episodes: wide cards
+    wide: Boolean = false,
 ) {
     val firstFocus = remember { FocusRequester() }
     LazyRow(
@@ -292,7 +297,8 @@ fun FilmCarousel(
                 item = film,
                 onClick = { film?.let { onClickFilm(index, it) } },
                 onLongClick = {},
-                imageHeight = Cards.height2x3,
+                imageHeight = if (wide) Cards.heightEpisode else Cards.height2x3,
+                aspectRatio = if (wide) film?.aspectRatio ?: AspectRatios.WIDE else film?.aspectRatio ?: AspectRatios.TALL,
                 modifier =
                     Modifier
                         .ifElse(index == 0, Modifier.focusRequester(firstFocus))
@@ -656,4 +662,36 @@ fun CoStarGroupDialog(
         }
     }
     LaunchedEffect(Unit) { firstFocus.tryRequestFocus() }
+}
+
+/**
+ * A series the person is only in some episodes of: its poster and title, with how many episodes.
+ * Focus shows the episodes under the row; clicking opens the series
+ */
+@Composable
+fun EpisodeGroupCard(
+    group: EpisodeGroup,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardWidth = Cards.height2x3 * AspectRatios.TALL
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.text),
+        modifier = modifier.width(cardWidth),
+    ) {
+        SeasonCard(
+            item = group.series,
+            onClick = onClick,
+            onLongClick = {},
+            imageHeight = Cards.height2x3,
+            aspectRatio = AspectRatios.TALL,
+        )
+        Text(
+            text = pluralStringResource(R.plurals.episode_count, group.episodes.size, group.episodes.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = BackdropContrast.rowText().copy(alpha = .8f),
+            maxLines = 1,
+            modifier = Modifier.padding(start = Spacing.xs),
+        )
+    }
 }
