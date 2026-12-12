@@ -346,7 +346,7 @@ fun PlaylistDetails(
             }
 
             MediaType.AUDIO -> {
-                viewModel.play(item, index, shuffle)
+                viewModel.play(item, index, shuffle, state.filter, state.sortAndDirection)
             }
 
             else -> {
