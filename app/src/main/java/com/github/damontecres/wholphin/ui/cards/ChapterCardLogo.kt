@@ -67,21 +67,9 @@ fun BoxScope.ChapterCardLogo(
         modifier =
             modifier
                 .align(Alignment.BottomStart)
-                .then(
-                    if (item.type == BaseItemKind.EPISODE) {
-                        // Episode pictures: a little lower, further in and bigger than on movie cards
-                        Modifier
-                            .padding(start = Spacing.sm + Spacing.xs, bottom = Spacing.sm + Spacing.xs)
-                            .fillMaxWidth(EPISODE_LOGO_WIDTH_SHARE)
-                            .fillMaxHeight(EPISODE_LOGO_HEIGHT_SHARE)
-                    } else {
-                        // A little more room at the bottom, clear of the progress bar
-                        Modifier
-                            .padding(start = Spacing.sm, bottom = Spacing.md + Spacing.xs)
-                            .fillMaxWidth(LOGO_WIDTH_SHARE)
-                            .fillMaxHeight(LOGO_HEIGHT_SHARE)
-                    },
-                ),
+                .padding(start = Spacing.sm + Spacing.xs, bottom = Spacing.sm + Spacing.xs)
+                .fillMaxWidth(LOGO_WIDTH_SHARE)
+                .fillMaxHeight(LOGO_HEIGHT_SHARE),
     ) {
         // No size of its own: it takes the logo's shape, scaled down to fit the box
         AsyncImage(
@@ -95,10 +83,8 @@ fun BoxScope.ChapterCardLogo(
 }
 
 // Share of the card's width and height the logo may take at most
-private const val LOGO_WIDTH_SHARE = 0.45f
-private const val LOGO_HEIGHT_SHARE = 0.34f
-private const val EPISODE_LOGO_WIDTH_SHARE = 0.5f
-private const val EPISODE_LOGO_HEIGHT_SHARE = 0.38f
+private const val LOGO_WIDTH_SHARE = 0.5f
+private const val LOGO_HEIGHT_SHARE = 0.38f
 
 // Logos are only shown small on cards, so there is no need to fetch them bigger
 private const val LOGO_MAX_WIDTH_PX = 400
