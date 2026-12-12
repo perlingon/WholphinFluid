@@ -28,5 +28,14 @@ data class Chapter(
                     )
                 }?.sortedBy { it.position }
                 .orEmpty()
+
+        /**
+         * The chapter a video stopped in at [position]: the last chapter with a picture that
+         * starts at or before it. [chapters] must be sorted by position, as [fromDto] returns them
+         */
+        fun stoppedIn(
+            chapters: List<Chapter>,
+            position: Duration,
+        ): Chapter? = chapters.lastOrNull { it.tag != null && it.position <= position }
     }
 }

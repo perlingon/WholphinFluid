@@ -2,17 +2,26 @@ package com.github.damontecres.wholphin.services
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.Chapter
+import kotlinx.coroutines.CancellationException
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
+import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
+import kotlin.time.Duration
 
 /**
  * Provides image URLs for items with several convenience methods
@@ -356,6 +365,129 @@ class ImageUrlService
         }
 
         /**
+         * Chapters with an image, per movie, so each movie is looked up once per app session. An
+         * empty list means the movie has no chapter images
+         */
+        private val chapterImages = ConcurrentHashMap<UUID, List<Chapter>>()
+
+        /**
+         * A movie that has been partly watched shows the image of the chapter it stopped in on its
+         * wide (thumb/backdrop) cards, instead of its backdrop
+         */
+        fun usesResumeChapterImage(
+            item: BaseItem,
+            imageType: ImageType,
+        ): Boolean =
+            item.type == BaseItemKind.MOVIE &&
+                (imageType == ImageType.THUMB || imageType == ImageType.BACKDROP) &&
+                item.imageUrlOverride == null &&
+                !item.played &&
+                item.playbackPosition > Duration.ZERO
+
+        /**
+         * The movie's chapters with an image if they are already known (fetched with the item or
+         * looked up before), else null
+         */
+        fun knownChapterImages(item: BaseItem): List<Chapter>? =
+            chapterImages[item.id]
+                ?: item.data.chapters?.let {
+                    Chapter.fromDto(item.data).filter { chapter -> chapter.tag != null }.also { chapters ->
+                        chapterImages[item.id] = chapters
+                    }
+                }
+
+        /**
+         * Looks up the movie's chapters with an image. Rows don't fetch chapters with their items
+         * (that would make every row's response much larger), so this asks for the one movie
+         */
+        suspend fun loadChapterImages(item: BaseItem): List<Chapter> {
+            knownChapterImages(item)?.let { return it }
+            return try {
+                val dto = api.libraryApi.getItem(item.id).content
+                Chapter
+                    .fromDto(dto)
+                    .filter { it.tag != null }
+                    .also { chapterImages[item.id] = it }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                // Not cached, so it is tried again next time the card is shown
+                Timber.w(ex, "Could not look up chapters for %s", item.id)
+                emptyList()
+            }
+        }
+
+        /**
+         * The image of the chapter the movie stopped in (the last chapter with an image that starts
+         * at or before the resume position), or null when there is none
+         */
+        fun resumeChapterImageUrl(
+            item: BaseItem,
+            chapters: List<Chapter>,
+            fillWidth: Int? = null,
+            fillHeight: Int? = null,
+        ): String? {
+            val position = item.playbackPosition
+            val chapter = Chapter.stoppedIn(chapters, position) ?: return null
+            return getItemImageUrl(
+                itemId = item.id,
+                imageType = ImageType.CHAPTER,
+                fillWidth = fillWidth,
+                fillHeight = fillHeight,
+                tag = chapter.tag,
+                imageIndex = chapter.index,
+            )
+        }
+
+        /**
+         * The image URL for an item's card. Like [getItemImageUrl], except that a partly watched
+         * movie shows the image of the chapter it stopped in where it has one (see
+         * [usesResumeChapterImage]). While its chapters are being looked up, [CardImageUrl.pending]
+         * is true and there is no URL yet, so the card doesn't first show the backdrop and then
+         * swap it
+         */
+        @Composable
+        fun rememberCardImageUrl(
+            item: BaseItem?,
+            imageType: ImageType,
+            fillWidth: Int? = null,
+            fillHeight: Int? = null,
+            useSeriesForPrimary: Boolean? = null,
+            useImageUrlOverride: Boolean = true,
+        ): CardImageUrl {
+            val wantsChapter = remember(item, imageType) { item != null && usesResumeChapterImage(item, imageType) }
+            val chapters by produceState(
+                initialValue = if (wantsChapter && item != null) knownChapterImages(item) else null,
+                item?.id,
+                wantsChapter,
+            ) {
+                if (wantsChapter && item != null && value == null) {
+                    value = loadChapterImages(item)
+                }
+            }
+            val pending = wantsChapter && chapters == null
+            val url =
+                remember(item, imageType, fillWidth, fillHeight, useSeriesForPrimary, useImageUrlOverride, chapters, pending) {
+                    if (item == null || pending) {
+                        null
+                    } else {
+                        chapters
+                            ?.takeIf { wantsChapter }
+                            ?.let { resumeChapterImageUrl(item, it, fillWidth, fillHeight) }
+                            ?: item.imageUrlOverride?.takeIf { useImageUrlOverride }
+                            ?: getItemImageUrl(
+                                item,
+                                imageType,
+                                fillWidth = fillWidth,
+                                fillHeight = fillHeight,
+                                useSeriesForPrimary = useSeriesForPrimary,
+                            )
+                    }
+                }
+            return remember(url, pending) { CardImageUrl(url, pending) }
+        }
+
+        /**
          * The backdrop shown behind pages. It covers at most about 60% of the screen's width (see
          * FluidLayout.backdropImageWidth), so it is fetched at that size rather than full size,
          * which makes it quicker to download, decode and bake. The screensaver shows backdrops
@@ -382,3 +514,12 @@ class ImageUrlService
             private const val PAGE_BACKDROP_SHARE = 0.65
         }
     }
+
+/**
+ * A card's image URL, see [ImageUrlService.rememberCardImageUrl]
+ */
+@Immutable
+data class CardImageUrl(
+    val url: String?,
+    val pending: Boolean,
+)
