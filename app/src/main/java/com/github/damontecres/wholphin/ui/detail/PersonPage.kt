@@ -250,7 +250,14 @@ class PersonViewModel
                         ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
                     frequentCoStars = connections.frequentCoStars.filter { it.filmsTogether >= 2 && it.itemIds.isNotEmpty() },
                     reunions = emptyList(),
-                    themes = connections.themes.filter { it.uuid != null && it.itemIds.isNotEmpty() },
+                    // Acting and directing alike: a collection in both keeps the one with more films
+                    themes =
+                        (connections.themes + connections.directedThemes.orEmpty())
+                            .filter { it.uuid != null && it.itemIds.isNotEmpty() }
+                            .groupBy { it.id }
+                            .map { (_, same) -> same.maxBy { it.films } }
+                            .sortedByDescending { it.films }
+                            .take(MAX_THEMES),
                     // The co-stars row: the plugin's groups when it has them (co-stars with
                     // exactly the same films in one card), otherwise one card per co-star
                     coStarGroups =
@@ -422,6 +429,7 @@ class PersonViewModel
 private const val THEME_IMAGE_WIDTH = 480
 
 private const val MAX_GROUP_ITEMS = 500
+private const val MAX_THEMES = 4
 
 /** A series and the person's episodes in it, oldest first */
 data class EpisodeGroup(

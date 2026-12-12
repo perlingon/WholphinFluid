@@ -36,10 +36,12 @@ data class PersonConnections(
     @SerialName("frequentlyDirected") val frequentlyDirected: List<ConnectionPerson>? = null,
     /** The same actors, those in exactly the same films as one entry, like [coStarGroups] */
     @SerialName("directedGroups") val directedGroups: List<CoStarGroup>? = null,
+    /** Collections the person keeps returning in as a director, like [themes] */
+    @SerialName("directedThemes") val directedThemes: List<ConnectionTheme>? = null,
 ) {
     val isEmpty: Boolean
         get() =
-            directedBy.isEmpty() && reunions.isEmpty() && frequentCoStars.isEmpty() && themes.isEmpty() &&
+            directedBy.isEmpty() && reunions.isEmpty() && frequentCoStars.isEmpty() && themes.isEmpty() && directedThemes.isNullOrEmpty() &&
                 coStarGroups.isNullOrEmpty() && directorGroups.isNullOrEmpty() && frequentlyDirected.isNullOrEmpty() &&
                 directedGroups.isNullOrEmpty()
 }
