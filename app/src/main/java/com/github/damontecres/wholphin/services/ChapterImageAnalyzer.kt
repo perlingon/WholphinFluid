@@ -70,8 +70,7 @@ class ChapterImageAnalyzer
         private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
         /** The result for the image with [tag] if it has been checked before, else null */
-        fun cached(tag: String): ChapterImageCheck? =
-            memory[tag] ?: prefs.getString(tag, null)?.let(::decode)?.also { memory[tag] = it }
+        fun cached(tag: String): ChapterImageCheck? = memory[tag] ?: prefs.getString(tag, null)?.let(::decode)?.also { memory[tag] = it }
 
         /**
          * Checks the image at [url] (fetched small, [ANALYSIS_WIDTH] wide is plenty). Null if it
