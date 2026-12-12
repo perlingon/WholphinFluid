@@ -116,7 +116,10 @@ fun continueEpisodeTitle(
     // How many episodes the episode's season has, when known
     episodesInSeason: Int?,
 ): String {
-    val season = episode.data.parentIndexNumber?.takeIf { !miniseries }?.let { "S$it" }
+    val season =
+        episode.data.parentIndexNumber
+            ?.takeIf { !miniseries }
+            ?.let { "S$it" }
     val number =
         episode.data.indexNumber?.let { n ->
             episodesInSeason
