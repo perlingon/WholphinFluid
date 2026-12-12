@@ -492,6 +492,18 @@ fun SeriesDetailsContent(
             (nextUp?.data?.indexNumber ?: 1) > 1 ||
             (nextUp?.data?.parentIndexNumber ?: 1) > 1
 
+    // What is known about the next season, only once the series has been begun (or finished):
+    // before that it is not what the person is looking for
+    val shownRenewal = renewal?.takeIf { started || played }
+    // The season of the episode to start or continue with
+    val nextUpSeason =
+        nextUp?.let { episode ->
+            allSeasons.firstOrNull {
+                it?.id == episode.data.seasonId ||
+                    (it?.indexNumber != null && it.indexNumber == episode.data.parentIndexNumber)
+            }
+        }
+
     val episodeList = (episodes as? EpisodeList.Success)
     // A miniseries has one tab for its episodes ("6 episodes"), its specials left out
     val seasons =
@@ -827,10 +839,10 @@ fun SeriesDetailsContent(
             ) {
                 item {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
-                        // The first screen: logo, details, plot and the episode to watch at the
-                        // top, the insights at the bottom
+                        // The first screen: logo, details, plot and the episode to watch, with
+                        // the insights a little below them (not pinned to the screen's bottom)
                         Column(
-                            verticalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.Top,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -855,19 +867,14 @@ fun SeriesDetailsContent(
                                     // With an episode to continue with: its season's own description,
                                     // when the season has one
                                     overview =
-                                        nextUp
+                                        nextUpSeason
                                             ?.takeIf { started }
-                                            ?.let { episode ->
-                                                allSeasons.firstOrNull {
-                                                    it?.id == episode.data.seasonId ||
-                                                        (it?.indexNumber != null && it.indexNumber == episode.data.parentIndexNumber)
-                                                }
-                                            }?.data
+                                            ?.data
                                             ?.overview
                                             ?.takeIf { it.isNotBlank() }
                                             ?: insights?.plotShort
                                             ?: series.data.overview,
-                                    renewal = renewal,
+                                    renewal = shownRenewal,
                                     showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                                     overviewOnClick = { dialogCards.firstOrNull()?.let { openInsight = it } ?: overviewOnClick() },
                                     onFocusChanged = {
@@ -886,6 +893,7 @@ fun SeriesDetailsContent(
                                         episode = nextUp,
                                         started = started,
                                         miniseries = miniseries,
+                                        episodesInSeason = nextUpSeason?.data?.childCount,
                                         onPlay = {
                                             position = HEADER_ROW
                                             playOnClick.invoke(false)
@@ -927,7 +935,9 @@ fun SeriesDetailsContent(
                                     modifier =
                                         Modifier
                                             .pageStartPadding()
-                                            .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.xl - Spacing.sm)
+                                            // About 40 dp above the headings, as in the design (the row
+                                            // adds 8 dp of its own)
+                                            .padding(top = Spacing.xl, bottom = Spacing.xl - Spacing.sm)
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
                             }
@@ -991,7 +1001,7 @@ fun SeriesDetailsContent(
                                             },
                                             // What is known about the next season, also under the consensus
                                             below =
-                                                renewal?.let {
+                                                shownRenewal?.let {
                                                     @Composable {
                                                         SeriesRenewalLine(
                                                             renewal = it,
