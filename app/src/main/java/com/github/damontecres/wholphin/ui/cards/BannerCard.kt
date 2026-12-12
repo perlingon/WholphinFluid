@@ -127,10 +127,15 @@ fun BannerCard(
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = null,
-                    contentScale = imageContentScale,
+                    // A chapter image fills the card, cropped from the left (its right part stays)
+                    contentScale = if (cardImage.isChapter) ContentScale.Crop else imageContentScale,
+                    alignment = if (cardImage.isChapter) Alignment.CenterEnd else Alignment.Center,
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (cardImage.isChapter && item != null) {
+                    ChapterCardLogo(item)
+                }
             } else if (!cardImage.pending) {
                 Text(
                     text = name ?: "",

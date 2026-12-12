@@ -466,14 +466,20 @@ class ImageUrlService
                 }
             }
             val pending = wantsChapter && chapters == null
+            val chapterUrl =
+                remember(item, fillWidth, fillHeight, chapters, wantsChapter) {
+                    if (item != null && wantsChapter) {
+                        chapters?.let { resumeChapterImageUrl(item, it, fillWidth, fillHeight) }
+                    } else {
+                        null
+                    }
+                }
             val url =
-                remember(item, imageType, fillWidth, fillHeight, useSeriesForPrimary, useImageUrlOverride, chapters, pending) {
+                remember(item, imageType, fillWidth, fillHeight, useSeriesForPrimary, useImageUrlOverride, chapterUrl, pending) {
                     if (item == null || pending) {
                         null
                     } else {
-                        chapters
-                            ?.takeIf { wantsChapter }
-                            ?.let { resumeChapterImageUrl(item, it, fillWidth, fillHeight) }
+                        chapterUrl
                             ?: item.imageUrlOverride?.takeIf { useImageUrlOverride }
                             ?: getItemImageUrl(
                                 item,
@@ -484,7 +490,7 @@ class ImageUrlService
                             )
                     }
                 }
-            return remember(url, pending) { CardImageUrl(url, pending) }
+            return remember(url, pending, chapterUrl) { CardImageUrl(url, pending, isChapter = chapterUrl != null) }
         }
 
         /**
@@ -522,4 +528,6 @@ class ImageUrlService
 data class CardImageUrl(
     val url: String?,
     val pending: Boolean,
+    // The URL is a chapter image rather than the item's own image
+    val isChapter: Boolean = false,
 )

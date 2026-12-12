@@ -98,8 +98,12 @@ fun ItemCardImage(
         numberOfVersions = numberOfVersions,
         modifier = modifier,
         useFallbackText = useFallbackText,
-        contentScale = contentScale,
+        // A chapter image fills the card, cropped from the left (its right part stays)
+        contentScale = if (cardImage.isChapter) ContentScale.Crop else contentScale,
+        alignment = if (cardImage.isChapter) Alignment.CenterEnd else Alignment.Center,
         fullSize = fullSize,
+        // A chapter image doesn't say which title it is, so it gets the logo
+        logoItem = item?.takeIf { cardImage.isChapter },
         fallback =
             if (cardImage.pending) {
                 {}
@@ -133,6 +137,8 @@ fun ItemCardImage(
     fullSize: Boolean = false,
     // Which part of the image stays when it is cropped
     alignment: Alignment = Alignment.Center,
+    // Shows this item's logo in the bottom left corner over the image, see ChapterCardLogo
+    logoItem: BaseItem? = null,
     fallback: @Composable BoxScope.() -> Unit = {
         ItemCardImageFallback(
             name = name,
@@ -172,6 +178,9 @@ fun ItemCardImage(
                         .fillMaxSize()
                         .align(Alignment.TopCenter),
             )
+            if (logoItem != null) {
+                ChapterCardLogo(logoItem)
+            }
         } else {
             fallback.invoke(this)
         }
