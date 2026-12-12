@@ -73,7 +73,7 @@ class ChapterImageAnalyzer
         fun cached(tag: String): ChapterImageCheck? = memory[tag] ?: prefs.getString(tag, null)?.let(::decode)?.also { memory[tag] = it }
 
         /**
-         * Checks the image at [url] (fetched small, [ANALYSIS_WIDTH] wide is plenty). Null if it
+         * Checks the image at [url] (fetched [ANALYSIS_WIDTH] wide). Null if it
          * couldn't be fetched or checked; that isn't saved, so it is tried again next time
          */
         suspend fun analyze(
@@ -127,8 +127,12 @@ class ChapterImageAnalyzer
         }
 
         companion object {
-            /** Width chapter images are fetched at for checking */
-            const val ANALYSIS_WIDTH = 480
+            /**
+             * Width chapter images are fetched at for checking. A small caption (a short
+             * place-and-year line near the bottom) has letters only about 5% of the height; ML Kit
+             * wants them at least around 16 px tall, which this width gives for a 16:9 frame
+             */
+            const val ANALYSIS_WIDTH = 720
 
             private const val PREFS_NAME = "chapter_image_checks"
             private const val MIN_TEXT_LETTERS = 4
