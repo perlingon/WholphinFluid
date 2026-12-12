@@ -410,7 +410,8 @@ fun CoStarCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
-    filmsTogether: Int = coStar.filmsTogether,
+    // Null leaves the count out, such as in a group's dialog where it is the same for all
+    filmsTogether: Int? = coStar.filmsTogether,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val photoSize = 88.dp
@@ -451,18 +452,20 @@ fun CoStarCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = Spacing.xs),
         )
-        Text(
-            text =
-                pluralStringResource(
-                    R.plurals.person_films_together,
-                    filmsTogether,
-                    filmsTogether,
-                ),
-            style = MaterialTheme.typography.bodySmall,
-            color = BackdropContrast.rowText().copy(alpha = .8f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        filmsTogether?.let { count ->
+            Text(
+                text =
+                    pluralStringResource(
+                        R.plurals.person_films_together,
+                        count,
+                        count,
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = BackdropContrast.rowText().copy(alpha = .8f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -694,7 +697,7 @@ fun CoStarGroupDialog(
                 itemsIndexed(group.members, key = { _, it -> it.id ?: it.name }) { index, member ->
                     CoStarCard(
                         coStar = member,
-                        filmsTogether = group.filmsTogether,
+                        filmsTogether = null,
                         onClick = { onClickMember(member) },
                         onLongClick = {},
                         modifier = Modifier.ifElse(index == 0, Modifier.focusRequester(firstFocus)),
