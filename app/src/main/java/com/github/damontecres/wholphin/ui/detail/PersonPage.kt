@@ -48,6 +48,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.CoStarGroup
 import com.github.damontecres.wholphin.data.model.ConnectionFilm
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.PersonConnections
@@ -235,6 +236,15 @@ class PersonViewModel
                     frequentCoStars = connections.frequentCoStars.filter { it.filmsTogether >= 2 && it.itemIds.isNotEmpty() },
                     reunions = connections.reunions.filter { it.recurringCoStars.isNotEmpty() && it.uuid != null }.take(MAX_REUNIONS),
                     themes = connections.themes.filter { it.uuid != null && it.itemIds.isNotEmpty() },
+                    // The co-stars row: the plugin's groups when it has them (co-stars with
+                    // exactly the same films in one card), otherwise one card per co-star
+                    coStarGroups =
+                        (
+                            connections.coStarGroups
+                                ?: connections.frequentCoStars.map {
+                                    CoStarGroup(members = listOf(it), filmsTogether = it.filmsTogether, items = it.items)
+                                }
+                        ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
                 )
             _state.update { it.copy(connections = shown) }
             loadFilms(shown.reunions.mapNotNull { it.uuid })
@@ -500,6 +510,18 @@ fun PersonPageContent(
     var openDirector by rememberSaveable { mutableStateOf<String?>(null) }
     var openTheme by rememberSaveable { mutableStateOf<String?>(null) }
     var openCoStar by rememberSaveable { mutableStateOf<String?>(null) }
+    // A group of co-stars whose members are shown in a dialog, to pick one to open
+    var openGroup by remember { mutableStateOf<CoStarGroup?>(null) }
+    openGroup?.let { group ->
+        CoStarGroupDialog(
+            group = group,
+            onClickMember = { member ->
+                openGroup = null
+                member.uuid?.let { onOpen(Destination.MediaItem(it, BaseItemKind.PERSON)) }
+            },
+            onDismissRequest = { openGroup = null },
+        )
+    }
 
     LaunchedEffect(Unit) {
         when {
@@ -659,9 +681,10 @@ fun PersonPageContent(
                         )
                     }
                 }
-                if (c.frequentCoStars.isNotEmpty()) {
+                val coStars = c.coStarGroups.orEmpty()
+                if (coStars.isNotEmpty()) {
                     item {
-                        val films = c.frequentCoStars.firstOrNull { (it.id ?: it.name) == openCoStar }?.itemIds
+                        val films = coStars.firstOrNull { it.key == openCoStar }?.itemIds
                         LaunchedEffect(films) {
                             // Focus moving quickly along the row doesn't load every card's films
                             delay(300)
@@ -669,8 +692,8 @@ fun PersonPageContent(
                         }
                         ConnectionTabRow(
                             title = stringResource(R.string.person_frequent_costars),
-                            entries = c.frequentCoStars,
-                            key = { it.id ?: it.name },
+                            entries = coStars,
+                            key = { it.key },
                             filmCount = { it.itemIds.size },
                             selectedKey = openCoStar,
                             onSelect = { openCoStar = it },
@@ -683,18 +706,31 @@ fun PersonPageContent(
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
                             cardFocusIndex = position.column.takeIf { position.row == COSTARS_CARDS_ROW },
-                        ) { index, coStar, mod ->
-                            CoStarCard(
-                                coStar = coStar,
-                                onClick = {
-                                    coStar.uuid?.let {
+                        ) { index, group, mod ->
+                            val single = group.members.singleOrNull()
+                            if (single != null) {
+                                CoStarCard(
+                                    coStar = single,
+                                    filmsTogether = group.filmsTogether,
+                                    onClick = {
+                                        single.uuid?.let {
+                                            position = RowColumn(COSTARS_CARDS_ROW, index)
+                                            onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
+                                        }
+                                    },
+                                    onLongClick = {},
+                                    modifier = mod,
+                                )
+                            } else {
+                                CoStarGroupCard(
+                                    group = group,
+                                    onClick = {
                                         position = RowColumn(COSTARS_CARDS_ROW, index)
-                                        onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
-                                    }
-                                },
-                                onLongClick = {},
-                                modifier = mod,
-                            )
+                                        openGroup = group
+                                    },
+                                    modifier = mod,
+                                )
+                            }
                         }
                     }
                 }

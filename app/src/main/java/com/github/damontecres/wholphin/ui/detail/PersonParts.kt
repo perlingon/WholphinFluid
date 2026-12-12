@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
@@ -62,6 +65,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.CoStarGroup
 import com.github.damontecres.wholphin.data.model.ConnectionFilm
 import com.github.damontecres.wholphin.data.model.ConnectionPerson
 import com.github.damontecres.wholphin.data.model.ConnectionTheme
@@ -72,10 +76,12 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
+import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
 import kotlin.math.absoluteValue
@@ -376,6 +382,7 @@ fun CoStarCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    filmsTogether: Int = coStar.filmsTogether,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val photoSize = 88.dp
@@ -420,8 +427,8 @@ fun CoStarCard(
             text =
                 pluralStringResource(
                     R.plurals.person_films_together,
-                    coStar.filmsTogether,
-                    coStar.filmsTogether,
+                    filmsTogether,
+                    filmsTogether,
                 ),
             style = MaterialTheme.typography.bodySmall,
             color = BackdropContrast.rowText().copy(alpha = .8f),
@@ -559,4 +566,160 @@ fun FavoriteBubble(
             )
         }
     }
+}
+
+/**
+ * The heading of a group of co-stars: "The Ocean's crew" for a film series or one director,
+ * "From Heat and Ronin" for films, else the members' names
+ */
+@Composable
+fun coStarGroupTitle(group: CoStarGroup): String {
+    val title = group.title
+    val name = title?.name?.takeIf { it.isNotBlank() }
+    val titles = title?.titles.orEmpty().filter { it.isNotBlank() }
+    return when {
+        title?.kind == "series" && name != null -> {
+            stringResource(R.string.person_group_series, name)
+        }
+
+        title?.kind == "director" && name != null -> {
+            stringResource(R.string.person_group_director, name)
+        }
+
+        titles.isNotEmpty() -> {
+            stringResource(R.string.person_group_films, titles.joinToString(stringResource(R.string.person_group_and)))
+        }
+
+        else -> {
+            group.members.joinToString(", ") { it.name }
+        }
+    }
+}
+
+/**
+ * Co-stars who share exactly the same films with the person, as one card: their faces
+ * overlapping, the group's name, and how many films together. Clicking it lists the members
+ */
+@Composable
+fun CoStarGroupCard(
+    group: CoStarGroup,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val faceSize = 64.dp
+    val step = 36.dp
+    val cardWidth = 168.dp
+    val faces = group.members.take(3)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.text),
+        modifier = modifier.width(cardWidth),
+    ) {
+        Card(
+            onClick = onClick,
+            shape = CardDefaults.shape(CircleShape),
+            scale = CardDefaults.scale(focusedScale = 1.1f),
+            border =
+                CardDefaults.border(
+                    focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape),
+                ),
+            colors =
+                CardDefaults.colors(
+                    containerColor = Color.White.copy(alpha = .08f),
+                    focusedContainerColor = Color.White.copy(alpha = .2f),
+                ),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .padding(Spacing.md - Spacing.xs)
+                        .size(height = faceSize, width = faceSize + step * (faces.size - 1).coerceAtLeast(0)),
+            ) {
+                faces.forEachIndexed { index, member ->
+                    val url = rememberPersonImageUrl(member.uuid, faceSize)
+                    PersonPhoto(
+                        imageUrl = url,
+                        name = member.name,
+                        shape = CircleShape,
+                        fontSize = 18.sp,
+                        modifier =
+                            Modifier
+                                .offset(x = step * index)
+                                .zIndex((faces.size - index).toFloat())
+                                .size(faceSize)
+                                .background(Color(0xFF2C3036), CircleShape)
+                                .padding(2.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = coStarGroupTitle(group),
+            style = MaterialTheme.typography.titleSmall,
+            color = BackdropContrast.rowText(),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
+        Text(
+            text =
+                pluralStringResource(R.plurals.person_group_members, group.members.size, group.members.size) +
+                    " · " +
+                    pluralStringResource(R.plurals.person_films_together, group.filmsTogether, group.filmsTogether),
+            style = MaterialTheme.typography.bodySmall,
+            color = BackdropContrast.rowText().copy(alpha = .8f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The members of a group of co-stars, to pick one and open their page */
+@Composable
+fun CoStarGroupDialog(
+    group: CoStarGroup,
+    onClickMember: (ConnectionPerson) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val firstFocus = remember { FocusRequester() }
+    BasicDialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier =
+                Modifier
+                    .widthIn(max = 760.dp)
+                    .padding(Spacing.lg),
+        ) {
+            Text(
+                text = coStarGroupTitle(group),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.card),
+                contentPadding = PaddingValues(vertical = Spacing.sm),
+                modifier = Modifier.focusRestorer(firstFocus),
+            ) {
+                itemsIndexed(group.members, key = { _, it -> it.id ?: it.name }) { index, member ->
+                    CoStarCard(
+                        coStar = member,
+                        filmsTogether = group.filmsTogether,
+                        onClick = { onClickMember(member) },
+                        onLongClick = {},
+                        modifier = Modifier.ifElse(index == 0, Modifier.focusRequester(firstFocus)),
+                    )
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { firstFocus.tryRequestFocus() }
 }

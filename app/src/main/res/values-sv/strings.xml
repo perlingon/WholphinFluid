@@ -820,4 +820,12 @@
         <item quantity="one">%1$d bekant ansikte</item>
         <item quantity="other">%1$d bekanta ansikten</item>
     </plurals>
+    <string name="person_group_series">%1$s-gänget</string>
+    <string name="person_group_director">%1$s-gänget</string>
+    <string name="person_group_films">Från %1$s</string>
+    <string name="person_group_and">" och "</string>
+    <plurals name="person_group_members">
+        <item quantity="one">%1$d skådespelare</item>
+        <item quantity="other">%1$d skådespelare</item>
+    </plurals>
 </resources>

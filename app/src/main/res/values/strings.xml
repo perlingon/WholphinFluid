@@ -1225,4 +1225,12 @@
         <item quantity="one">%1$d familiar face</item>
         <item quantity="other">%1$d familiar faces</item>
     </plurals>
+    <string name="person_group_series">The %1$s crew</string>
+    <string name="person_group_director">The %1$s crew</string>
+    <string name="person_group_films">From %1$s</string>
+    <string name="person_group_and">" and "</string>
+    <plurals name="person_group_members">
+        <item quantity="one">%1$d actor</item>
+        <item quantity="other">%1$d actors</item>
+    </plurals>
 </resources>

@@ -20,9 +20,16 @@ data class PersonConnections(
     @SerialName("reunions") val reunions: List<ConnectionFilm> = emptyList(),
     @SerialName("frequentCoStars") val frequentCoStars: List<ConnectionPerson> = emptyList(),
     @SerialName("themes") val themes: List<ConnectionTheme> = emptyList(),
+    /**
+     * Co-stars sharing exactly the same films with the person, one entry per set of films (plugin
+     * 1.18 and later; null before). A single member is an ordinary co-star
+     */
+    @SerialName("coStarGroups") val coStarGroups: List<CoStarGroup>? = null,
 ) {
     val isEmpty: Boolean
-        get() = directedBy.isEmpty() && reunions.isEmpty() && frequentCoStars.isEmpty() && themes.isEmpty()
+        get() =
+            directedBy.isEmpty() && reunions.isEmpty() && frequentCoStars.isEmpty() && themes.isEmpty() &&
+                coStarGroups.isNullOrEmpty()
 }
 
 /** A director or co-star, with the films made together ([items]) */
@@ -49,6 +56,35 @@ data class ConnectionFilm(
 ) {
     val uuid: UUID? get() = id.toUuid()
 }
+
+/** Co-stars in exactly the same [items] films with the person */
+@Serializable
+data class CoStarGroup(
+    @SerialName("members") val members: List<ConnectionPerson> = emptyList(),
+    @SerialName("filmsTogether") val filmsTogether: Int = 0,
+    /** Oldest first */
+    @SerialName("items") val items: List<String> = emptyList(),
+    /** What to call a group of two or more */
+    @SerialName("title") val title: CoStarGroupTitle? = null,
+) {
+    val itemIds: List<UUID> get() = items.mapNotNull { it.toUuid() }
+
+    /** Stable across loads: the members' ids */
+    val key: String get() = members.joinToString(",") { it.id ?: it.name }
+}
+
+/**
+ * A group's name, worded by the app: [kind] "series" (a film series the library has as a
+ * collection, [name] and its [id]), "director" (the one director of all the films) or "films"
+ * ([titles] of the first one or two films)
+ */
+@Serializable
+data class CoStarGroupTitle(
+    @SerialName("kind") val kind: String = "films",
+    @SerialName("name") val name: String? = null,
+    @SerialName("id") val id: String? = null,
+    @SerialName("titles") val titles: List<String>? = null,
+)
 
 /** A collection the person keeps turning up in: [films] of its [collectionSize] titles ([items]) */
 @Serializable
