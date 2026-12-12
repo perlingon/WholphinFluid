@@ -249,7 +249,7 @@ class RecommendedViewModel
             watched: Boolean,
         ) {
             viewModelScope.launchIO {
-                favoriteWatchManager.setWatched(itemId, watched)
+                favoriteWatchManager.trySetWatched(itemId, watched)
                 refreshItem(position, itemId)
             }
         }
@@ -260,7 +260,7 @@ class RecommendedViewModel
             watched: Boolean,
         ) {
             viewModelScope.launchIO {
-                favoriteWatchManager.setFavorite(itemId, watched)
+                favoriteWatchManager.trySetFavorite(itemId, watched)
                 refreshItem(position, itemId)
             }
         }

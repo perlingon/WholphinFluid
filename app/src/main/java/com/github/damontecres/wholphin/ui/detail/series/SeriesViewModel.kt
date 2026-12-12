@@ -55,7 +55,6 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -549,7 +548,7 @@ class SeriesViewModel
             played: Boolean,
             listIndex: Int?,
         ) = viewModelScope.launch(WholphinDispatchers.IO + ExceptionHandler()) {
-            favoriteWatchManager.setWatched(itemId, played)
+            favoriteWatchManager.trySetWatched(itemId, played)
             listIndex?.let {
                 refreshEpisode(itemId, listIndex)
             }
@@ -584,7 +583,7 @@ class SeriesViewModel
             favorite: Boolean,
             listIndex: Int?,
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            favoriteWatchManager.setFavorite(itemId, favorite)
+            favoriteWatchManager.trySetFavorite(itemId, favorite)
             if (listIndex != null) {
                 refreshEpisode(itemId, listIndex)
             } else {
@@ -602,7 +601,7 @@ class SeriesViewModel
 
         fun setWatchedSeries(played: Boolean) =
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                favoriteWatchManager.setWatched(seriesId, played)
+                favoriteWatchManager.trySetWatched(seriesId, played)
                 updateSeries()
             }
 

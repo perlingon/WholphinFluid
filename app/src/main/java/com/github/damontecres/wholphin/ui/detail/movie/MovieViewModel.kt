@@ -29,6 +29,7 @@ import com.github.damontecres.wholphin.services.ThemeSongPlayer
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
+import com.github.damontecres.wholphin.services.withPlayed
 import com.github.damontecres.wholphin.ui.ItemRowFields
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -285,15 +286,25 @@ class MovieViewModel
             itemId: UUID,
             played: Boolean,
         ) = viewModelScope.launchDefault {
+            // Show the new status at once; the server call runs meanwhile
+            _state.update { st ->
+                val movie = (st.loading as? DataLoadingState.Success)?.data
+                if (movie != null && movie.id == itemId) {
+                    st.copy(loading = DataLoadingState.Success(movie.withPlayed(played)))
+                } else {
+                    st
+                }
+            }
+            favoriteWatchManager.trySetWatched(itemId, played)
             try {
-                favoriteWatchManager.setWatched(itemId, played)
+                // Show what the server has, which also undoes the change if saving failed
                 getMovie().let { movie ->
                     _state.update {
                         it.copy(loading = DataLoadingState.Success(movie))
                     }
                 }
             } catch (ex: Exception) {
-                Timber.e(ex, "Error updating watch status for movie %s", itemId)
+                Timber.e(ex, "Error refreshing movie %s", itemId)
                 showToast(context, "Something went wrong...")
             }
         }
@@ -303,7 +314,7 @@ class MovieViewModel
             favorite: Boolean,
         ) = viewModelScope.launchDefault {
             try {
-                favoriteWatchManager.setFavorite(itemId, favorite)
+                favoriteWatchManager.trySetFavorite(itemId, favorite)
                 val movie = getMovie()
                 _state.update {
                     it.copy(loading = DataLoadingState.Success(movie))

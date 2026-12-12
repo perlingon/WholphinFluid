@@ -34,6 +34,8 @@ import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.ThemeSongPlayer
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
+import com.github.damontecres.wholphin.services.withFavorite
+import com.github.damontecres.wholphin.services.withPlayed
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.components.ContextMenuProvider
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
@@ -167,10 +169,12 @@ class HomeRowGridViewModel
             played: Boolean,
         ) {
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                favoriteWatchManager.setWatched(itemId, played)
-                (state.value.loading as? HomeRowLoadingState.Success)?.let {
-                    (it.items as? ApiRequestPager<*>)?.refreshItem(position, itemId)
-                }
+                val pager = (state.value.loading as? HomeRowLoadingState.Success)?.items as? ApiRequestPager<*>
+                // Show it at once, then save; the refresh afterwards shows what the server has,
+                // which also undoes the change if saving failed
+                pager?.updateItem(position, itemId) { it.withPlayed(played) }
+                favoriteWatchManager.trySetWatched(itemId, played)
+                pager?.refreshItem(position, itemId)
             }
         }
 
@@ -180,10 +184,10 @@ class HomeRowGridViewModel
             favorite: Boolean,
         ) {
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                favoriteWatchManager.setFavorite(itemId, favorite)
-                (state.value.loading as? HomeRowLoadingState.Success)?.let {
-                    (it.items as? ApiRequestPager<*>)?.refreshItem(position, itemId)
-                }
+                val pager = (state.value.loading as? HomeRowLoadingState.Success)?.items as? ApiRequestPager<*>
+                pager?.updateItem(position, itemId) { it.withFavorite(favorite) }
+                favoriteWatchManager.trySetFavorite(itemId, favorite)
+                pager?.refreshItem(position, itemId)
             }
         }
 

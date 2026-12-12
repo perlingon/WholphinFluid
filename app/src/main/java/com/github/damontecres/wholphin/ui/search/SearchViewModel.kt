@@ -432,7 +432,7 @@ class SearchViewModel
             played: Boolean,
         ) {
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                favoriteWatchManager.setWatched(itemId, played)
+                favoriteWatchManager.trySetWatched(itemId, played)
                 refreshItem(itemId)
             }
         }
@@ -443,7 +443,7 @@ class SearchViewModel
             favorite: Boolean,
         ) {
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                favoriteWatchManager.setFavorite(itemId, favorite)
+                favoriteWatchManager.trySetFavorite(itemId, favorite)
                 refreshItem(itemId)
             }
         }
