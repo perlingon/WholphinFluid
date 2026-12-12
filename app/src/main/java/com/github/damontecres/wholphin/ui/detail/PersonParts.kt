@@ -1,0 +1,512 @@
+package com.github.damontecres.wholphin.ui.detail
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.ConnectionFilm
+import com.github.damontecres.wholphin.data.model.ConnectionPerson
+import com.github.damontecres.wholphin.data.model.ConnectionTheme
+import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.Cards
+import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.cards.GenreCard
+import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
+import com.github.damontecres.wholphin.ui.cards.PersonCard
+import com.github.damontecres.wholphin.ui.cards.SeasonCard
+import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.nav.BackdropContrast
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
+import com.github.damontecres.wholphin.ui.theme.Spacing
+import org.jellyfin.sdk.model.api.ImageType
+import java.util.UUID
+import kotlin.math.absoluteValue
+
+/**
+ * Shown instead of a person's photo when there is none: their initials on a muted colour worked
+ * out from the name, so the same person always gets the same colour
+ */
+@Composable
+fun PersonPlaceholder(
+    name: String?,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 24.sp,
+) {
+    val colors =
+        remember(name) {
+            val hue = ((name ?: "").hashCode().absoluteValue % 360).toFloat()
+            listOf(
+                Color.hsv(hue, .28f, .48f),
+                Color.hsv(hue, .30f, .28f),
+            )
+        }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.background(Brush.linearGradient(colors)),
+    ) {
+        Text(
+            text = remember(name) { initials(name) },
+            color = Color(0xFFEDECE8),
+            fontSize = fontSize,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** "Anna Lena Berg" -> "AB", "Cher" -> "C" */
+fun initials(name: String?): String {
+    val words = name.orEmpty().split(' ', '-').filter { it.firstOrNull()?.isLetter() == true }
+    return when {
+        words.isEmpty() -> ""
+        words.size == 1 -> words[0].take(1).uppercase()
+        else -> (words.first().take(1) + words.last().take(1)).uppercase()
+    }
+}
+
+/** A person's photo, or [PersonPlaceholder] when there is none or it can't be loaded */
+@Composable
+fun PersonPhoto(
+    imageUrl: String?,
+    name: String?,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 24.sp,
+) {
+    var failed by remember(imageUrl) { mutableStateOf(imageUrl == null) }
+    Box(modifier = modifier.clip(shape)) {
+        if (failed) {
+            PersonPlaceholder(name = name, fontSize = fontSize, modifier = Modifier.fillMaxSize())
+        } else {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                onError = { failed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/** The photo URL of a person by id, at about [height] */
+@Composable
+fun rememberPersonImageUrl(
+    id: UUID?,
+    height: Dp,
+): String? {
+    val imageUrlService = LocalImageUrlService.current
+    val px = with(LocalDensity.current) { height.roundToPx() }
+    return remember(id, px) {
+        id?.let { imageUrlService.getItemImageUrl(itemId = it, imageType = ImageType.PRIMARY, fillHeight = px) }
+    }
+}
+
+/**
+ * A row of cards that act like tabs: nothing is open at first; choosing a card opens a carousel of
+ * its films right under the row, choosing it again closes it. While one is open the other cards
+ * are smaller and muted
+ */
+@Composable
+fun <T> ConnectionTabRow(
+    title: String,
+    entries: List<T>,
+    key: (T) -> String,
+    // How many films the carousel will hold, for empty cards while they load
+    filmCount: (T) -> Int,
+    selectedKey: String?,
+    onSelect: (String?) -> Unit,
+    // The chosen card's films once loaded
+    films: List<BaseItem>?,
+    onClickFilm: (Int, BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
+    // The carousel card to put [focusRequester] on, when coming back from a film opened here
+    carouselFocusIndex: Int? = null,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    card: @Composable (entry: T, modifier: Modifier, onClick: () -> Unit) -> Unit,
+) {
+    if (entries.isEmpty()) return
+    val firstFocus = remember { FocusRequester() }
+    var lastFocused by remember { mutableStateOf(0) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.item),
+        modifier = modifier,
+    ) {
+        ItemRowTitle(title)
+        LazyRow(
+            state = rememberLazyListState(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding =
+                PaddingValues(
+                    start = FluidLayout.rowStart(Spacing.card),
+                    end = Spacing.card,
+                    top = Spacing.sm,
+                    bottom = Spacing.sm,
+                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .focusRestorer(firstFocus),
+        ) {
+            itemsIndexed(entries, key = { _, it -> key(it) }) { index, entry ->
+                val entryKey = key(entry)
+                var focused by remember { mutableStateOf(false) }
+                val muted = selectedKey != null && selectedKey != entryKey && !focused
+                val scale by animateFloatAsState(if (muted) .88f else 1f, label = "connection_scale")
+                val alpha by animateFloatAsState(if (muted) .45f else 1f, label = "connection_alpha")
+                card(
+                    entry,
+                    Modifier
+                        .ifElse(index == lastFocused, Modifier.focusRequester(firstFocus))
+                        .onFocusChanged {
+                            focused = it.hasFocus
+                            if (it.hasFocus) lastFocused = index
+                        }.graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            this.alpha = alpha
+                        },
+                ) { onSelect(if (selectedKey == entryKey) null else entryKey) }
+            }
+        }
+        val selected = entries.firstOrNull { key(it) == selectedKey }
+        AnimatedVisibility(
+            visible = selected != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            // Kept while closing, so the carousel doesn't empty out as it shrinks
+            val lastShown = remember { arrayOf<List<BaseItem?>>(emptyList()) }
+            if (selected != null) {
+                lastShown[0] = films ?: List(filmCount(selected).coerceAtLeast(1)) { null }
+            }
+            FilmCarousel(
+                films = lastShown[0],
+                onClickFilm = onClickFilm,
+                focusIndex = carouselFocusIndex,
+                focusRequester = focusRequester,
+            )
+        }
+    }
+}
+
+/** Posters in a row, without a headline (it belongs to the row above) */
+@Composable
+fun FilmCarousel(
+    films: List<BaseItem?>,
+    onClickFilm: (Int, BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
+    focusIndex: Int? = null,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+) {
+    val firstFocus = remember { FocusRequester() }
+    LazyRow(
+        state = rememberLazyListState(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.card),
+        contentPadding =
+            PaddingValues(
+                start = FluidLayout.rowStart(Spacing.card),
+                end = Spacing.card,
+                top = Spacing.sm,
+                bottom = Spacing.sm,
+            ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .focusRestorer(firstFocus),
+    ) {
+        itemsIndexed(films) { index, film ->
+            SeasonCard(
+                item = film,
+                onClick = { film?.let { onClickFilm(index, it) } },
+                onLongClick = {},
+                imageHeight = Cards.height2x3,
+                modifier =
+                    Modifier
+                        .ifElse(index == 0, Modifier.focusRequester(firstFocus))
+                        .ifElse(index == focusIndex, Modifier.focusRequester(focusRequester)),
+            )
+        }
+    }
+}
+
+/** "Directed by": a pill with the director's photo, name and how many films together */
+@Composable
+fun DirectorPill(
+    director: ConnectionPerson,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val photoSize = 48.dp
+    val imageUrl = rememberPersonImageUrl(director.uuid, photoSize)
+    Surface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.White.copy(alpha = if (selected) .22f else .08f),
+                focusedContainerColor = Color.White.copy(alpha = .28f),
+                contentColor = Color(0xFFEDECE8),
+                focusedContentColor = Color.White,
+            ),
+        border =
+            ClickableSurfaceDefaults.border(
+                border =
+                    if (selected) {
+                        Border(BorderStroke(2.dp, Color(0xFFEDECE8)), shape = CircleShape)
+                    } else {
+                        Border.None
+                    },
+                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CircleShape),
+            ),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.padding(start = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs, end = Spacing.md),
+        ) {
+            PersonPhoto(
+                imageUrl = imageUrl,
+                name = director.name,
+                shape = CircleShape,
+                fontSize = 16.sp,
+                modifier = Modifier.size(photoSize),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.text)) {
+                Text(
+                    text = director.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text =
+                        pluralStringResource(
+                            R.plurals.person_films_together,
+                            director.filmsTogether,
+                            director.filmsTogether,
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** A frequent co-star: round photo, name and how many films together */
+@Composable
+fun CoStarCard(
+    coStar: ConnectionPerson,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val imageUrl = rememberPersonImageUrl(coStar.uuid, 96.dp)
+    PersonCard(
+        name = coStar.name,
+        role =
+            pluralStringResource(
+                R.plurals.person_films_together,
+                coStar.filmsTogether,
+                coStar.filmsTogether,
+            ),
+        imageUrl = imageUrl,
+        favorite = false,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    )
+}
+
+/** A collection the person keeps returning in, like on the Collections page, with "3 of 8" under it */
+@Composable
+fun ThemeCard(
+    theme: ConnectionTheme,
+    imageUrl: String?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardWidth = 228.dp
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.text),
+        modifier = modifier.width(cardWidth),
+    ) {
+        GenreCard(
+            genreId = theme.uuid,
+            name = theme.name,
+            imageUrl = imageUrl,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            aspectRatio = AspectRatios.WIDE,
+            modifier = Modifier.width(cardWidth),
+        )
+        Text(
+            text = stringResource(R.string.person_theme_count, theme.films, theme.collectionSize),
+            style = MaterialTheme.typography.bodySmall,
+            color = BackdropContrast.rowText().copy(alpha = .8f),
+            maxLines = 1,
+            modifier = Modifier.padding(start = Spacing.xs),
+        )
+    }
+}
+
+/**
+ * Reunions: one of the person's films, with small face bubbles of the actors in it that the
+ * library has more of, and how many they are. Opens the film
+ */
+@Composable
+fun ReunionCard(
+    film: ConnectionFilm,
+    item: BaseItem?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardWidth = Cards.height2x3 * AspectRatios.TALL
+    val faceSize = 24.dp
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = modifier.width(cardWidth),
+    ) {
+        SeasonCard(
+            item = item,
+            onClick = onClick,
+            onLongClick = {},
+            imageHeight = Cards.height2x3,
+            aspectRatio = AspectRatios.TALL,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = Spacing.xs),
+        ) {
+            // Overlapping faces, the first in front
+            val faces = film.recurringCoStars.take(3)
+            Box(modifier = Modifier.width(faceSize + (faceSize * .6f) * (faces.size - 1).coerceAtLeast(0))) {
+                faces.forEachIndexed { index, coStar ->
+                    val url = rememberPersonImageUrl(coStar.uuid, faceSize)
+                    PersonPhoto(
+                        imageUrl = url,
+                        name = coStar.name,
+                        shape = CircleShape,
+                        fontSize = 9.sp,
+                        modifier =
+                            Modifier
+                                .offset(x = faceSize * .6f * index)
+                                .zIndex((faces.size - index).toFloat())
+                                .size(faceSize)
+                                .background(Color.Black, CircleShape)
+                                .padding(1.dp),
+                    )
+                }
+            }
+            Text(
+                text =
+                    pluralStringResource(
+                        R.plurals.person_recurring_costars,
+                        film.recurringCoStars.size,
+                        film.recurringCoStars.size,
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = BackdropContrast.rowText().copy(alpha = .8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = Spacing.xs),
+            )
+        }
+    }
+}
+
+/** The round heart button beside the person's photo */
+@Composable
+fun FavoriteBubble(
+    favorite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+) {
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color(0xFF2C3036),
+                focusedContainerColor = Color.White,
+                contentColor = if (favorite) Color(0xFFE53935) else Color(0xFFEDECE8),
+                focusedContentColor = if (favorite) Color(0xFFE53935) else Color.Black,
+            ),
+        modifier = modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = stringResource(R.string.fa_heart),
+                fontFamily = FontAwesome,
+                fontSize = 16.sp,
+            )
+        }
+    }
+}

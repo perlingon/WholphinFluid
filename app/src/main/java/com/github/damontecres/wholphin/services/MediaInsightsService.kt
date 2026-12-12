@@ -5,6 +5,7 @@ import android.util.LruCache
 import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
+import com.github.damontecres.wholphin.data.model.PersonConnections
 import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.MediaInsightsPreferences
@@ -236,6 +237,49 @@ class MediaInsightsService
             }
         }
 
+        // Person id -> library connections, for going back and forth between person pages
+        private val connectionsCache = LruCache<UUID, PersonConnections>(50)
+
+        /**
+         * Library connections for a person page (directors, reunions, co-stars, recurring
+         * collections), or null when the plugin isn't there, has them turned off, or the user hid them
+         */
+        suspend fun personConnections(personId: UUID): PersonConnections? {
+            settings().let { if (it.disabled || it.hideConnections) return null }
+            connectionsCache.get(personId)?.let { return it.takeUnless { c -> c.isEmpty } }
+            val base = api.baseUrl ?: return null
+            val url =
+                base.trimEnd('/') + "/MediaInsights/Persons/" + personId.toString().replace("-", "") + "/Connections"
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url.toHttpUrl())).execute().use { res ->
+                        when {
+                            res.code == 200 -> {
+                                json.decodeFromString<PersonConnections>(res.body.string()).also {
+                                    connectionsCache.put(personId, it)
+                                }
+                            }
+
+                            // Unknown person, connections turned off, or no plugin (or an older one)
+                            res.code == 404 -> {
+                                PersonConnections().also { connectionsCache.put(personId, it) }
+                            }
+
+                            else -> {
+                                Timber.w("Media Insights: %d for the connections of %s", res.code, personId)
+                                null
+                            }
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: connections request failed for %s", personId)
+                    null
+                }
+            }?.takeUnless { it.isEmpty }
+        }
+
         /** The type, "" when the plugin doesn't know it, or null when the request failed */
         private fun fetchSeriesType(itemId: UUID): String? {
             val base = api.baseUrl ?: return null
@@ -342,6 +386,7 @@ class MediaInsightsService
 
         fun clear() {
             cache.evictAll()
+            connectionsCache.evictAll()
             try {
                 diskDir.deleteRecursively()
             } catch (ex: Exception) {
