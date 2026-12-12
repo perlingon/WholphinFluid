@@ -28,6 +28,8 @@ data class PlaybackState(
     val seriesEnded: Boolean? = null,
     // Every episode of the playing episode's series, for the episode row in the player
     val seriesEpisodes: List<BaseItem> = emptyList(),
+    // Playing episode's item id to its season id, for season-wide video adjustments
+    val episodeSeason: Pair<String, String>? = null,
     val maxBitrate: Long = -1L,
 ) {
     val hasNext: Boolean get() = (playlistIndex + 1) < playlist.items.size

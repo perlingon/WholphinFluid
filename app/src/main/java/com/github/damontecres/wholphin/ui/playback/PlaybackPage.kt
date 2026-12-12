@@ -200,12 +200,13 @@ fun PlaybackPageContent(
     val currentMediaId = rememberCurrentMediaId(player)
     // Episodes share their adjustment with the rest of the season
     val currentSeasonId =
-        remember(currentMediaId, state.seriesEpisodes) {
-            state.seriesEpisodes
-                .firstOrNull { it.id.toString() == currentMediaId }
-                ?.data
-                ?.seasonId
-                ?.toString()
+        remember(currentMediaId, state.episodeSeason, state.seriesEpisodes) {
+            state.episodeSeason?.takeIf { it.first == currentMediaId }?.second
+                ?: state.seriesEpisodes
+                    .firstOrNull { it.id.toString() == currentMediaId }
+                    ?.data
+                    ?.seasonId
+                    ?.toString()
         }
     var videoTransform by remember(currentMediaId, currentSeasonId) {
         mutableStateOf(videoTransformStore.get(currentMediaId, currentSeasonId))
