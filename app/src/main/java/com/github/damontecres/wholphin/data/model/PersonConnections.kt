@@ -25,6 +25,11 @@ data class PersonConnections(
      * 1.18 and later; null before). A single member is an ordinary co-star
      */
     @SerialName("coStarGroups") val coStarGroups: List<CoStarGroup>? = null,
+    /**
+     * Directors, with co-directors of the same films as one entry titled kind "directors" (plugin
+     * 1.20 and later; null before, then [directedBy] is used)
+     */
+    @SerialName("directorGroups") val directorGroups: List<CoStarGroup>? = null,
 ) {
     val isEmpty: Boolean
         get() =

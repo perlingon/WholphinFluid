@@ -609,6 +609,8 @@ fun CoStarGroupCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // "3 actors · " before the film count; left out for directors
+    showMemberCount: Boolean = true,
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val photoSize = 48.dp
@@ -673,9 +675,13 @@ fun CoStarGroupCard(
                 )
                 Text(
                     text =
-                        pluralStringResource(R.plurals.person_group_members, group.members.size, group.members.size) +
-                            " · " +
-                            pluralStringResource(R.plurals.person_films_together, group.filmsTogether, group.filmsTogether),
+                        (
+                            if (showMemberCount) {
+                                pluralStringResource(R.plurals.person_group_members, group.members.size, group.members.size) + " · "
+                            } else {
+                                ""
+                            }
+                        ) + pluralStringResource(R.plurals.person_films_together, group.filmsTogether, group.filmsTogether),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

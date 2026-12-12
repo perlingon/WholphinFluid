@@ -240,6 +240,14 @@ class PersonViewModel
                 connections.copy(
                     // Older plugins also list people with a single film together
                     directedBy = connections.directedBy.filter { it.filmsTogether >= 2 && it.itemIds.isNotEmpty() },
+                    // Co-directors of the same films as one card when the plugin groups them
+                    directorGroups =
+                        (
+                            connections.directorGroups
+                                ?: connections.directedBy.map {
+                                    CoStarGroup(members = listOf(it), filmsTogether = it.filmsTogether, items = it.items)
+                                }
+                        ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
                     frequentCoStars = connections.frequentCoStars.filter { it.filmsTogether >= 2 && it.itemIds.isNotEmpty() },
                     reunions = emptyList(),
                     themes = connections.themes.filter { it.uuid != null && it.itemIds.isNotEmpty() },
@@ -613,10 +621,12 @@ fun PersonPageContent(
     var openDirectedSeries by rememberSaveable { mutableStateOf<String?>(null) }
     // A group of co-stars whose members are shown in a dialog, to pick one to open
     var openGroup by remember { mutableStateOf<CoStarGroup?>(null) }
+    // Directors' dialog leaves out the page's own person
+    var openGroupIsDirectors by remember { mutableStateOf(false) }
     openGroup?.let { group ->
         CoStarGroupDialog(
             group = group,
-            self = connections?.person?.takeIf { it.name.isNotBlank() },
+            self = connections?.person?.takeIf { it.name.isNotBlank() && !openGroupIsDirectors },
             onClickMember = { member ->
                 openGroup = null
                 member.uuid?.let { onOpen(Destination.MediaItem(it, BaseItemKind.PERSON)) }
@@ -690,11 +700,12 @@ fun PersonPageContent(
                 )
             }
             connections?.let { c ->
-                if (c.directedBy.isNotEmpty()) {
+                val directors = c.directorGroups.orEmpty()
+                if (directors.isNotEmpty()) {
                     item {
                         // The first card is open until another gets focus
-                        val directorKey = openDirector ?: c.directedBy.first().let { it.id ?: it.name }
-                        val films = c.directedBy.firstOrNull { (it.id ?: it.name) == directorKey }?.itemIds
+                        val directorKey = openDirector ?: directors.first().key
+                        val films = directors.firstOrNull { it.key == directorKey }?.itemIds
                         LaunchedEffect(films) {
                             // Focus moving quickly along the row doesn't load every card's films
                             delay(300)
@@ -702,8 +713,8 @@ fun PersonPageContent(
                         }
                         ConnectionTabRow(
                             title = stringResource(R.string.person_directed_by, firstName(name)),
-                            entries = c.directedBy,
-                            key = { it.id ?: it.name },
+                            entries = directors,
+                            key = { it.key },
                             filmCount = { it.itemIds.size },
                             selectedKey = directorKey,
                             onSelect = { openDirector = it },
@@ -719,19 +730,35 @@ fun PersonPageContent(
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
                             cardFocusIndex = position.column.takeIf { position.row == DIRECTED_CARDS_ROW },
-                        ) { index, director, mod ->
-                            DirectorPill(
-                                director = director,
-                                selected = (director.id ?: director.name) == directorKey,
-                                onClick = {
-                                    director.uuid?.let {
+                        ) { index, group, mod ->
+                            val single = group.members.singleOrNull()
+                            if (single != null) {
+                                DirectorPill(
+                                    director = single.copy(filmsTogether = group.filmsTogether),
+                                    selected = group.key == directorKey,
+                                    onClick = {
+                                        single.uuid?.let {
+                                            position = RowColumn(DIRECTED_CARDS_ROW, index)
+                                            onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
+                                        }
+                                    },
+                                    onLongClick = {},
+                                    modifier = mod,
+                                )
+                            } else {
+                                // "Joel & Ethan Coen": one pill, the dialog lists them
+                                CoStarGroupCard(
+                                    group = group,
+                                    selected = group.key == directorKey,
+                                    showMemberCount = false,
+                                    onClick = {
                                         position = RowColumn(DIRECTED_CARDS_ROW, index)
-                                        onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
-                                    }
-                                },
-                                onLongClick = {},
-                                modifier = mod,
-                            )
+                                        openGroupIsDirectors = true
+                                        openGroup = group
+                                    },
+                                    modifier = mod,
+                                )
+                            }
                         }
                     }
                 }
@@ -832,6 +859,7 @@ fun PersonPageContent(
                                     selected = group.key == coStarKey,
                                     onClick = {
                                         position = RowColumn(COSTARS_CARDS_ROW, index)
+                                        openGroupIsDirectors = false
                                         openGroup = group
                                     },
                                     modifier = mod,
