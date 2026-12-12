@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,10 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -33,19 +32,17 @@ import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.playback.audioStreamCount
-import com.github.damontecres.wholphin.ui.playback.embeddedSubtitleCount
-import com.github.damontecres.wholphin.ui.playback.externalSubtitlesCount
 import com.github.damontecres.wholphin.ui.theme.DmSans
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.util.StreamFormatting.concatWithSpace
-import com.github.damontecres.wholphin.ui.util.StreamFormatting.formatAudioCodec
-import com.github.damontecres.wholphin.ui.util.StreamFormatting.formatSubtitleCodec
 import com.github.damontecres.wholphin.ui.util.StreamFormatting.formatVideoRange
 import com.github.damontecres.wholphin.ui.util.StreamFormatting.resolutionString
-import com.github.damontecres.wholphin.util.languageName
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaStream
+import org.jellyfin.sdk.model.api.MediaStreamType
+import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 @NonRestartableComposable
@@ -62,6 +59,7 @@ fun VideoStreamDetails(
     modifier,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoStreamDetails(
     source: MediaSourceInfo?,
@@ -72,8 +70,10 @@ fun VideoStreamDetails(
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
-    Row(
+    // Wraps onto a second line when the labels don't fit
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         modifier = modifier,
     ) {
         val video =
@@ -111,7 +111,11 @@ fun VideoStreamDetails(
         videoStream?.codec?.uppercase()?.let {
             StreamLabel(it)
         }
+        // The picture's shape, such as 2.39, when it isn't plain 16:9
+        val aspect = remember(videoStream) { videoStream?.let { aspectRatioLabel(it.width, it.height) } }
+        aspect?.let { StreamLabel(it) }
 
+        // Audio: language code, codec and channels, such as "ENG DD+ 5.1"
         val audioCount = remember(source) { source?.audioStreamCount ?: 0 }
         val audio =
             remember(audioCount, audioStream) {
@@ -119,51 +123,109 @@ fun VideoStreamDetails(
                     resources.getString(R.string.none)
                 } else {
                     listOfNotNull(
-                        languageName(audioStream.language),
-                        formatAudioCodec(resources, audioStream.codec, audioStream.profile),
-                        audioStream.channelLayout,
+                        audioStream.language?.takeIf { it.isNotBlank() && it != "und" }?.uppercase(),
+                        shortAudioCodec(audioStream.codec, audioStream.profile),
+                        audioStream.channelLayout?.substringBefore('('),
                     ).joinToString(" ")
                 }
             }
         StreamLabel(
             text = audio,
-            count = audioCount,
             icon = R.string.fa_volume_high,
             modifier = Modifier.widthIn(max = 200.dp),
         )
 
-        val subtitleCount =
+        // Subtitles: the chosen language and the device's language, then how many more there are,
+        // such as "ENG, SWE + 23"
+        val subtitleLanguages =
             remember(source) {
-                (source?.embeddedSubtitleCount ?: 0) + (source?.externalSubtitlesCount ?: 0)
+                source
+                    ?.mediaStreams
+                    ?.filter { it.type == MediaStreamType.SUBTITLE }
+                    ?.map { it.language?.takeIf { lang -> lang.isNotBlank() && lang != "und" }?.uppercase() }
+                    .orEmpty()
             }
-        var disabled by remember { mutableStateOf(false) }
         val subtitle =
-            remember(subtitleCount, subtitleStream) {
-                if (subtitleCount > 0 && subtitleStream == null) {
-                    disabled = true
-                    resources.getString(R.string.none)
-                } else if (subtitleCount == 0 || subtitleStream == null) {
+            remember(subtitleLanguages, subtitleStream) {
+                if (subtitleLanguages.isEmpty()) {
                     null
                 } else {
-                    disabled = false
-                    listOfNotNull(
-                        languageName(subtitleStream.language),
-                        "SDH".takeIf { subtitleStream.isHearingImpaired },
-                        formatSubtitleCodec(subtitleStream.codec),
-                    ).joinToString(" ")
+                    val deviceLanguage =
+                        runCatching { Locale.getDefault().isO3Language.uppercase() }.getOrNull()
+                    val chosen = subtitleStream?.language?.uppercase()
+                    val shown =
+                        listOfNotNull(chosen, deviceLanguage)
+                            .plus(subtitleLanguages.filterNotNull())
+                            .distinct()
+                            .filter { it in subtitleLanguages }
+                            .take(2)
+                    val more = subtitleLanguages.size - subtitleLanguages.count { it in shown }
+                    when {
+                        shown.isEmpty() -> subtitleLanguages.size.toString()
+                        more > 0 -> shown.joinToString(", ") + " + $more"
+                        else -> shown.joinToString(", ")
+                    }
                 }
             }
         subtitle?.let {
             StreamLabel(
                 text = it,
-                count = subtitleCount,
                 icon = R.string.fa_closed_captioning,
                 modifier = Modifier.widthIn(max = 160.dp),
-                disabled = disabled,
+                // Dimmed while subtitles are off
+                disabled = subtitleStream == null,
             )
         }
     }
 }
+
+/**
+ * The picture's width to height as a short label such as "2.39", or null for a 16:9 (or
+ * unknown) picture
+ */
+private fun aspectRatioLabel(
+    width: Int?,
+    height: Int?,
+): String? {
+    if (width == null || height == null || width <= 0 || height <= 0) return null
+    val ratio = width.toFloat() / height
+    if (abs(ratio - 16f / 9f) < 0.04f) return null
+    return String.format(Locale.US, "%.2f", ratio)
+}
+
+/** Short codec names for the audio label, such as DD+ for Dolby Digital Plus */
+private fun shortAudioCodec(
+    codec: String?,
+    profile: String?,
+): String? =
+    when {
+        profile?.contains("Atmos", true) == true -> {
+            "Atmos"
+        }
+
+        profile?.contains("DTS:X", true) == true || profile?.contains("DTS-X", true) == true -> {
+            "DTS:X"
+        }
+
+        profile?.contains("MA", false) == true && profile.contains("DTS", true) -> {
+            "DTS-HD MA"
+        }
+
+        profile?.contains("DTS-HD", true) == true -> {
+            "DTS-HD"
+        }
+
+        else -> {
+            when (codec?.lowercase()) {
+                null -> null
+                "ac3" -> "DD"
+                "eac3" -> "DD+"
+                "truehd" -> "TrueHD"
+                "dca", "dts" -> "DTS"
+                else -> codec.uppercase()
+            }
+        }
+    }
 
 @Composable
 fun StreamLabel(

@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
+import com.github.damontecres.wholphin.ui.components.rememberShortPlot
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
@@ -591,7 +592,8 @@ fun HomePageHeader(
     HomePageHeader(
         title = title,
         subtitle = subtitle,
-        overview = item?.data?.overview,
+        // The short plot from Media Insights when it has one
+        overview = rememberShortPlot(item),
         overviewTwoLines = isEpisode,
         quickDetails = item?.ui?.quickDetails,
         timeRemaining = item?.timeRemainingOrRuntime,
@@ -627,6 +629,9 @@ fun HomePageHeader(
                 title = title,
                 logoImageUrl = logoImageUrl,
                 showLogo = showLogo,
+                // A little smaller than the detail pages' logo, so the rows fit below it
+                logoMaxWidth = 240.dp,
+                logoMaxHeight = 72.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
             Column(
@@ -647,7 +652,7 @@ fun HomePageHeader(
                         .padding(0.dp)
                         .height(48.dp + if (!overviewTwoLines) 12.dp else 0.dp)
                         .fillMaxWidth()
-                        .widthIn(max = overviewMaxWidth)
+                        .widthIn(max = minOf(overviewMaxWidth, FluidLayout.plotWidth()))
                 if (overview.isNotNullOrBlank()) {
                     Text(
                         text = overview,
@@ -682,7 +687,7 @@ fun HomePageCardContent(
                 imageUrl = item.imageUrlOverride,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                modifier = modifier.height(viewOptions.heightDp.dp),
+                modifier = modifier.height(viewOptions.homeCardHeight()),
             )
         }
 
@@ -693,7 +698,7 @@ fun HomePageCardContent(
                 imageUrl = item.imageUrlOverride,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                modifier = modifier.height(viewOptions.heightDp.dp),
+                modifier = modifier.height(viewOptions.homeCardHeight()),
             )
         }
 
@@ -739,7 +744,7 @@ fun HomePageCardContent(
                     onClick = onClick,
                     onLongClick = onLongClick,
                     modifier = modifier,
-                    cardHeight = viewOptions.heightDp.dp,
+                    cardHeight = viewOptions.homeCardHeight(),
                     useSeriesForPrimary = viewOptions.useSeries,
                 )
             } else {
@@ -759,7 +764,7 @@ fun HomePageCardContent(
                     onLongClick = onLongClick,
                     modifier = modifier,
                     interactionSource = null,
-                    cardHeight = viewOptions.heightDp.dp,
+                    cardHeight = viewOptions.homeCardHeight(),
                     useSeriesForPrimary = viewOptions.useSeries,
                 )
             }
@@ -788,7 +793,13 @@ fun HomePageViewMoreCard(
         onLongClick = onLongClick,
         modifier = modifier,
         aspectRatio = aspectRatio,
-        size = DpSize(height = viewOptions.heightDp.dp, width = Dp.Unspecified),
+        size = DpSize(height = viewOptions.homeCardHeight(), width = Dp.Unspecified),
         showTitle = viewOptions.showTitles,
     )
 }
+
+// Tuning value: the home rows' cards at this share of the height set for the row, so the rows
+// fit on a wide (21:9) screen
+private const val HOME_CARD_SCALE = 0.88f
+
+private fun HomeRowViewOptions.homeCardHeight() = (heightDp * HOME_CARD_SCALE).dp

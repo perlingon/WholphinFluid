@@ -106,6 +106,100 @@ data class BaseItem(
                 else -> data.timeRemaining ?: data.runTimeTicks?.ticks
             }
 
+    private val timeLeft: String?
+        get() =
+            data.timeRemaining
+                ?.roundMinutes
+                ?.let {
+                    val resources = WholphinApplication.instance.resources
+                    resources.getString(
+                        R.string.time_left,
+                        resources.formatDuration(it),
+                    )
+                }
+
+    private fun basicQuickDetails(
+        timeLeft: String?,
+        withRuntime: Boolean = true,
+    ): AnnotatedString =
+        buildAnnotatedString {
+            val details =
+                buildList {
+                    when (type) {
+                        BaseItemKind.EPISODE -> {
+                            data.seasonEpisode?.let(::add)
+                            data.premiereDate?.let {
+                                add(
+                                    getDateFormatter().format(
+                                        it,
+                                    ),
+                                )
+                            }
+                        }
+
+                        BaseItemKind.SEASON -> {
+                            data.childCount?.let { childCount ->
+                                add(
+                                    WholphinApplication.instance.resources.getQuantityString(
+                                        R.plurals.episodes_count,
+                                        childCount,
+                                        childCount,
+                                    ),
+                                )
+                            }
+                            data.productionYear?.let { add(it.toString()) }
+                        }
+
+                        BaseItemKind.SERIES -> {
+                            data.seriesProductionYears?.let(::add)
+                        }
+
+                        BaseItemKind.PHOTO -> {
+                            if (data.productionYear != null) {
+                                add(data.productionYear!!.toString())
+                            } else if (data.premiereDate != null) {
+                                add(data.premiereDate!!.toLocalDate().toString())
+                            }
+                        }
+
+                        BaseItemKind.BOX_SET -> {
+                            data.productionYear?.let { add(it.toString()) }
+                            data.childCount?.let { add("$it items") }
+                        }
+
+                        BaseItemKind.PROGRAM -> {
+                            data.channelName?.let(::add)
+                            if (data.isSeries == true) {
+                                // TV episode
+                                data.seasonEpisode?.let(::add)
+                                data.premiereDate?.let {
+                                    add(getDateFormatter().format(it))
+                                }
+                            } else {
+                                data.productionYear?.let { add(it.toString()) }
+                            }
+                        }
+
+                        else -> {
+                            data.productionYear?.let { add(it.toString()) }
+                        }
+                    }
+                    data.runTimeTicks
+                        ?.takeIf { withRuntime }
+                        ?.ticks
+                        ?.roundMinutes
+                        ?.takeIf { it > Duration.ZERO }
+                        ?.let { add(WholphinApplication.instance.resources.formatDuration(it)) }
+                    timeLeft?.let(::add)
+                }
+            details.forEachIndexed { index, string ->
+                append(string)
+                if (index != details.lastIndex) {
+                    dot()
+                }
+            }
+        }
+
     /**
      * Contains pre computed UI elements that would be expensive to create on the main thread
      */
@@ -141,93 +235,11 @@ data class BaseItem(
                 },
             quickDetails =
                 QuickDetailsData(
-                    basic =
-                        buildAnnotatedString {
-                            val details =
-                                buildList {
-                                    when (type) {
-                                        BaseItemKind.EPISODE -> {
-                                            data.seasonEpisode?.let(::add)
-                                            data.premiereDate?.let {
-                                                add(
-                                                    getDateFormatter().format(
-                                                        it,
-                                                    ),
-                                                )
-                                            }
-                                        }
-
-                                        BaseItemKind.SEASON -> {
-                                            data.childCount?.let { childCount ->
-                                                add(
-                                                    WholphinApplication.instance.resources.getQuantityString(
-                                                        R.plurals.episodes_count,
-                                                        childCount,
-                                                        childCount,
-                                                    ),
-                                                )
-                                            }
-                                            data.productionYear?.let { add(it.toString()) }
-                                        }
-
-                                        BaseItemKind.SERIES -> {
-                                            data.seriesProductionYears?.let(::add)
-                                        }
-
-                                        BaseItemKind.PHOTO -> {
-                                            if (data.productionYear != null) {
-                                                add(data.productionYear!!.toString())
-                                            } else if (data.premiereDate != null) {
-                                                add(data.premiereDate!!.toLocalDate().toString())
-                                            }
-                                        }
-
-                                        BaseItemKind.BOX_SET -> {
-                                            data.productionYear?.let { add(it.toString()) }
-                                            data.childCount?.let { add("$it items") }
-                                        }
-
-                                        BaseItemKind.PROGRAM -> {
-                                            data.channelName?.let(::add)
-                                            if (data.isSeries == true) {
-                                                // TV episode
-                                                data.seasonEpisode?.let(::add)
-                                                data.premiereDate?.let {
-                                                    add(getDateFormatter().format(it))
-                                                }
-                                            } else {
-                                                data.productionYear?.let { add(it.toString()) }
-                                            }
-                                        }
-
-                                        else -> {
-                                            data.productionYear?.let { add(it.toString()) }
-                                        }
-                                    }
-                                    data.runTimeTicks
-                                        ?.ticks
-                                        ?.roundMinutes
-                                        ?.takeIf { it > Duration.ZERO }
-                                        ?.let { add(WholphinApplication.instance.resources.formatDuration(it)) }
-                                    data.timeRemaining
-                                        ?.roundMinutes
-                                        ?.let {
-                                            val resources = WholphinApplication.instance.resources
-                                            add(
-                                                resources.getString(
-                                                    R.string.time_left,
-                                                    resources.formatDuration(it),
-                                                ),
-                                            )
-                                        }
-                                }
-                            details.forEachIndexed { index, string ->
-                                append(string)
-                                if (index != details.lastIndex) {
-                                    dot()
-                                }
-                            }
-                        },
+                    basic = basicQuickDetails(timeLeft),
+                    // The movie page shows the time left beside its play button instead
+                    basicWithoutTimeLeft = basicQuickDetails(null),
+                    // Movie and series pages show the length beside the play button instead
+                    basicWithoutRuntime = basicQuickDetails(null, withRuntime = false),
                     officialRating =
                         data.officialRating?.let {
                             buildAnnotatedString {
@@ -369,6 +381,8 @@ data class BaseItemUi(
 
 data class QuickDetailsData(
     val basic: AnnotatedString,
+    val basicWithoutTimeLeft: AnnotatedString = basic,
+    val basicWithoutRuntime: AnnotatedString = basicWithoutTimeLeft,
     val officialRating: AnnotatedString? = null,
     val criticRating: AnnotatedString? = null,
     val communityRating: AnnotatedString? = null,

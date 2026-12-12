@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -19,10 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -38,6 +43,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -51,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -78,8 +85,11 @@ import com.github.damontecres.wholphin.ui.theme.LocalFluidTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -137,7 +147,7 @@ fun Backdrop(
     // and the sharp image crossfades to the new one a moment later
     val fadeOutShare = 0.4f // how long the background takes to darken
     val fadeInShare = 1f // how long each crossfade takes, and the darkening takes to lift
-    val imageDelayShare = 0.2f // how long the sharp image waits after the background starts
+    val imageDelayShare = 0.05f // how long the sharp image waits after the background starts
     // How dark the background gets in between: 0 = not at all, 1 = fully black
     val dipDepth = 1f
     val dipColor = Color.Black
@@ -272,6 +282,16 @@ fun Backdrop(
             val heightMax = vh * 1.8f
 
             val imageWidth = FluidLayout.backdropImageWidth()
+            // When the width changes (the movie page has a wider image than the carousels), the
+            // sharp image grows or shrinks to it smoothly. Drawn scaled, so nothing is laid out or
+            // loaded again on the way. Tuning value, kept local so Live Edit picks it up
+            val imageResizeDuration = 250 // ms
+            val shownImageWidth =
+                animateDpAsState(
+                    imageWidth,
+                    animationSpec = tween(imageResizeDuration, easing = FastOutSlowInEasing),
+                    label = "backdrop_image_width",
+                )
             // The image stops short of the screen's right edge by the right margin (see FluidLayout)
             val imageEdgeMargin = FluidLayout.rightMargin()
             val imageHeight = (imageWidth / imageAspect).coerceAtMost(heightMax)
@@ -622,10 +642,19 @@ fun Backdrop(
             // the change only happens once the new background is ready and the dimming is done
             val shownImageUrl = remember { mutableStateOf(backdrop.imageUrl) }
             val shownBackground = remember { mutableStateOf<ImageBitmap?>(null) }
+            // The sharp image's width each background was made for, so a background can be scaled
+            // along with the image while the width changes (see shownImageWidth)
+            val bakedImageWidths = remember { WeakHashMap<ImageBitmap, Dp>() }
             // The sharp image that has finished loading, to know when it is safe to lift the black
             val loadedImageUrl = remember { mutableStateOf<String?>(null) }
             // How much black is over the backdrop at the moment, 0 to 1
             val dip = remember { Animatable(0f) }
+            // How visible the sharp image is, 0 to 1. Right after opening a page that asked for it
+            // (see BackdropInstant), the old backdrop is gone at once: the image is hidden and the
+            // background covered in black, and the new ones fade in over the black when ready
+            val imageShown = remember { Animatable(1f) }
+            // The last page opening (BackdropInstant.requests) that has blacked out the backdrop
+            val handledInstant = remember { IntArray(1) }
             if (bakeBackground) {
                 val context = LocalContext.current
                 val density = LocalDensity.current
@@ -797,6 +826,7 @@ fun Backdrop(
                     if (backdrop.colorsPending) return@produceState
                     // Already made for this backdrop
                     bakedBackgrounds.load(bakeKey)?.let {
+                        bakedImageWidths[it] = imageWidth
                         value = backdrop.imageUrl to it
                         return@produceState
                     }
@@ -811,6 +841,7 @@ fun Backdrop(
                     // Keep showing the previous background if this one could not be made
                     if (result != null) {
                         bakedBackgrounds.put(bakeKey, result)
+                        bakedImageWidths[result] = imageWidth
                         value = backdrop.imageUrl to result
                     }
                 }
@@ -877,8 +908,39 @@ fun Backdrop(
 
                 // Runs the change from one backdrop to the next. It restarts whenever the
                 // backdrop or its background changes, and picks up from however dark it is
-                LaunchedEffect(backdrop.itemId, backdrop.imageUrl, backdrop.colorsPending, baked) {
+                LaunchedEffect(backdrop.itemId, backdrop.imageUrl, backdrop.colorsPending, baked, BackdropInstant.requests) {
                     val imageUrl = backdrop.imageUrl
+                    if (BackdropInstant.active()) {
+                        val lifting = tween<Float>(fadeIn.inWholeMilliseconds.toInt())
+                        val ready = baked
+                        val isReady = imageUrl != null && !backdrop.colorsPending && ready != null && ready.first == imageUrl
+                        if (handledInstant[0] != BackdropInstant.requests) {
+                            // A page was just opened: the old backdrop goes at once
+                            handledInstant[0] = BackdropInstant.requests
+                            dip.snapTo(1f)
+                            imageShown.snapTo(0f)
+                            // If the new page keeps the same backdrop nothing changes, so after a
+                            // while it comes back by itself (a change before that restarts this)
+                            if (!isReady) return@LaunchedEffect
+                            delay(1_500)
+                        } else if (!isReady) {
+                            // Still on its way: stay black
+                            dip.snapTo(1f)
+                            imageShown.snapTo(0f)
+                            return@LaunchedEffect
+                        }
+                        // Ready: in place under the black, then both fade in once the image has loaded
+                        shownBackground.value = ready!!.second
+                        shownImageUrl.value = imageUrl
+                        withTimeoutOrNull(1_500) { snapshotFlow { loadedImageUrl.value }.first { it == imageUrl } }
+                        coroutineScope {
+                            launch { imageShown.animateTo(1f, lifting) }
+                            dip.animateTo(0f, lifting)
+                        }
+                        return@LaunchedEffect
+                    }
+                    // Outside a page opening the image is always visible
+                    if (imageShown.value < 1f) launch { imageShown.animateTo(1f, tween<Float>(fadeIn.inWholeMilliseconds.toInt())) }
                     val depth = dipDepth.coerceIn(0f, 1f)
                     val dimming = tween<Float>(fadeOut.inWholeMilliseconds.toInt())
                     val lifting = tween<Float>(fadeIn.inWholeMilliseconds.toInt())
@@ -895,7 +957,9 @@ fun Backdrop(
                         dip.animateTo(0f, lifting)
                     } else if (ready != null && ready.first == imageUrl) {
                         if (shownBackground.value !== ready.second) {
-                            dip.animateTo(depth, dimming)
+                            // The same image made again for a new width only crossfades; it has
+                            // been scaled to that width already (see shownImageWidth)
+                            if (shownImageUrl.value != imageUrl) dip.animateTo(depth, dimming)
                             shownBackground.value = ready.second
                         }
                         coroutineScope {
@@ -958,11 +1022,26 @@ fun Backdrop(
                     label = "baked_backdrop_background",
                 ) { image ->
                     if (image != null) {
+                        // Grows or shrinks with the sharp image while its width changes, from the
+                        // image's outer top corner, until the background made for the new width
+                        // takes over
+                        val bakedFor = bakedImageWidths[image] ?: imageWidth
+                        val followImage =
+                            Modifier.graphicsLayer {
+                                val resize = shownImageWidth.value / bakedFor
+                                scaleX = resize
+                                scaleY = resize
+                                transformOrigin =
+                                    TransformOrigin(
+                                        if (isRtl) imageEdgeMargin / vw else 1f - imageEdgeMargin / vw,
+                                        0f,
+                                    )
+                            }
                         Image(
                             bitmap = image,
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().then(followImage),
                         )
                         val blurRadius = (image.width * awayBlurShare).roundToInt()
                         val blurred by produceState<ImageBitmap?>(null, image, blurRadius) {
@@ -984,7 +1063,7 @@ fun Backdrop(
                                     contentDescription = null,
                                     contentScale = ContentScale.FillBounds,
                                     alpha = awayBlurAmount,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().then(followImage),
                                 )
                             }
                         }
@@ -1040,9 +1119,14 @@ fun Backdrop(
                         .size(imageWidth, imageHeight)
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
+                            // The size it is on its way to (see shownImageWidth), from its outer top corner
+                            val resize = shownImageWidth.value / imageWidth
+                            scaleX = resize
+                            scaleY = resize
+                            transformOrigin = TransformOrigin(if (isRtl) 0f else 1f, 0f)
                             // Out of the way while focus is in the rows below a details page's
                             // buttons: faded out and moved up. Development switch, see BackdropDebug
-                            alpha = if (BackdropDebug.hideImage) 0f else 1f - imageAway.value
+                            alpha = if (BackdropDebug.hideImage) 0f else (1f - imageAway.value) * imageShown.value
                             translationY = -imageAway.value * size.height * imageAwayLiftShare.value
                         }.drawWithContent {
                             val start = if (isRtl) size.width else 0f
@@ -1348,3 +1432,23 @@ private data class Vignette(
     // vignette only darkens the image itself
     val blendMode: BlendMode = BlendMode.SrcOver,
 )
+
+/**
+ * Asks the backdrop to go black at once and fade the new one in over the black, for a short while:
+ * long enough for a page that was just opened to get its backdrop in place
+ */
+object BackdropInstant {
+    @Volatile
+    private var until = 0L
+
+    // Counts page openings, so the backdrop reacts to each one
+    var requests by mutableIntStateOf(0)
+        private set
+
+    fun request(forMillis: Long = 3_000) {
+        until = System.currentTimeMillis() + forMillis
+        requests++
+    }
+
+    fun active(): Boolean = System.currentTimeMillis() < until
+}

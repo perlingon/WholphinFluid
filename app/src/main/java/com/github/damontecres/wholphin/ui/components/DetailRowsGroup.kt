@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
@@ -53,7 +54,7 @@ object BackdropGlows {
 }
 
 // The padding the nav drawer gives every page (see NavDrawer), which the row panel reaches past
-private val PageStartPadding = CollapsedDrawerItemWidth + Spacing.sm
+val PageStartPadding = CollapsedDrawerItemWidth + Spacing.sm
 private val PageEndPadding = Spacing.md
 
 /**
@@ -71,9 +72,26 @@ fun Modifier.bleedToScreenEdges(): Modifier =
     }
 
 /**
+ * Runs on past the page's right padding to the screen's edge, for a row inside [pageSidePadding]
+ * that should scroll out of the screen
+ */
+fun Modifier.bleedToScreenEnd(more: Dp = 0.dp): Modifier =
+    layout { measurable, constraints ->
+        val extra = (PageEndPadding + more).roundToPx()
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+/**
  * Puts back the page's side padding inside a list made with [bleedToScreenEdges]
  */
 fun Modifier.pageSidePadding(): Modifier = padding(start = PageStartPadding, end = PageEndPadding)
+
+/**
+ * Like [pageSidePadding], but only on the left, for content that runs to the screen's right edge
+ */
+fun Modifier.pageStartPadding(): Modifier = padding(start = PageStartPadding)
 
 /**
  * The rows below the buttons on a movie or series page, together on a see-through background

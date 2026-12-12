@@ -23,6 +23,8 @@ data class Person(
     val type: PersonKind,
     val imageUrl: String?,
     val favorite: Boolean,
+    // How many movies and series in the library the person is in, 0 when unknown
+    val appearances: Int = 0,
 ) {
     companion object {
         fun fromDto(
@@ -44,6 +46,7 @@ data class Person(
             dto: BaseItemPerson,
             favorite: Boolean,
             api: ApiClient,
+            appearances: Int = 0,
         ): Person =
             Person(
                 id = dto.id,
@@ -52,6 +55,7 @@ data class Person(
                 type = dto.type,
                 imageUrl = api.imageApi.getItemImageUrl(dto.id, ImageType.PRIMARY, tag = dto.primaryImageTag),
                 favorite = favorite,
+                appearances = appearances,
             )
     }
 }

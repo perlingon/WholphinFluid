@@ -284,4 +284,19 @@ message AppPreferences {
   PhotoPreferences photo_preferences = 12;
   MusicPreferences music_preferences = 13;
   ExperimentalPreferences experimental_preferences = 14;
+  MediaInsightsPreferences media_insights_preferences = 15;
+}
+
+// What the app shows from the Media Insights server plugin. Named so that false (the default)
+// means on
+message MediaInsightsPreferences {
+  // Never ask the plugin; only Jellyfin's own data
+  bool disabled = 1;
+  bool hide_consensus = 2;
+  bool hide_mood = 3;
+  bool hide_headsup = 4;
+  bool hide_trivia = 5;
+  bool hide_awards = 6;
+  bool hide_renewal = 7;
+  bool hide_carousel_plots = 8;
 }

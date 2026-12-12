@@ -269,6 +269,11 @@ inline fun AppPreferences.updateMusicPreferences(block: MusicPreferences.Builder
         musicPreferences = musicPreferences.toBuilder().apply(block).build()
     }
 
+inline fun AppPreferences.updateMediaInsightsPreferences(block: MediaInsightsPreferences.Builder.() -> Unit): AppPreferences =
+    update {
+        mediaInsightsPreferences = mediaInsightsPreferences.toBuilder().apply(block).build()
+    }
+
 inline fun AppPreferences.updateExperimentalPreferences(block: ExperimentalPreferences.Builder.() -> Unit): AppPreferences =
     update {
         experimentalPreferences = experimentalPreferences.toBuilder().apply(block).build()
