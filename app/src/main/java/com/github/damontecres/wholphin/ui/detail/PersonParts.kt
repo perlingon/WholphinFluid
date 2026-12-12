@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -199,19 +200,27 @@ fun <T> ConnectionTabRow(
     if (entries.isEmpty()) return
     val firstFocus = remember { FocusRequester() }
     var lastFocused by remember { mutableStateOf(0) }
+    val listState = rememberLazyListState()
+    // The open card moves to the start of the row, close above its films. The wide space after
+    // the last card lets the last ones get there too
+    val selectedIndex = entries.indexOfFirst { key(it) == selectedKey }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) listState.animateScrollToItem(selectedIndex)
+    }
+    val trailingSpace = LocalConfiguration.current.screenWidthDp.dp * .7f
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.item),
         modifier = modifier,
     ) {
         ItemRowTitle(title)
         LazyRow(
-            state = rememberLazyListState(),
+            state = listState,
             horizontalArrangement = Arrangement.spacedBy(Spacing.card),
             verticalAlignment = Alignment.CenterVertically,
             contentPadding =
                 PaddingValues(
                     start = FluidLayout.rowStart(Spacing.card),
-                    end = Spacing.card,
+                    end = trailingSpace,
                     top = Spacing.sm,
                     bottom = Spacing.sm,
                 ),

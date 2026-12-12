@@ -691,7 +691,9 @@ fun PersonPageContent(
             connections?.let { c ->
                 if (c.directedBy.isNotEmpty()) {
                     item {
-                        val films = c.directedBy.firstOrNull { (it.id ?: it.name) == openDirector }?.itemIds
+                        // The first card is open until another gets focus
+                        val directorKey = openDirector ?: c.directedBy.first().let { it.id ?: it.name }
+                        val films = c.directedBy.firstOrNull { (it.id ?: it.name) == directorKey }?.itemIds
                         LaunchedEffect(films) {
                             // Focus moving quickly along the row doesn't load every card's films
                             delay(300)
@@ -702,7 +704,7 @@ fun PersonPageContent(
                             entries = c.directedBy,
                             key = { it.id ?: it.name },
                             filmCount = { it.itemIds.size },
-                            selectedKey = openDirector,
+                            selectedKey = directorKey,
                             onSelect = { openDirector = it },
                             films =
                                 films?.let { ids ->
@@ -719,7 +721,7 @@ fun PersonPageContent(
                         ) { index, director, mod ->
                             DirectorPill(
                                 director = director,
-                                selected = (director.id ?: director.name) == openDirector,
+                                selected = (director.id ?: director.name) == directorKey,
                                 onClick = {
                                     director.uuid?.let {
                                         position = RowColumn(DIRECTED_CARDS_ROW, index)
@@ -734,7 +736,8 @@ fun PersonPageContent(
                 }
                 if (c.themes.isNotEmpty()) {
                     item {
-                        val films = c.themes.firstOrNull { it.id == openTheme }?.itemIds
+                        val themeKey = openTheme ?: c.themes.first().id
+                        val films = c.themes.firstOrNull { it.id == themeKey }?.itemIds
                         LaunchedEffect(films) {
                             // Focus moving quickly along the row doesn't load every card's films
                             delay(300)
@@ -745,7 +748,7 @@ fun PersonPageContent(
                             entries = c.themes,
                             key = { it.id },
                             filmCount = { it.itemIds.size },
-                            selectedKey = openTheme,
+                            selectedKey = themeKey,
                             onSelect = { openTheme = it },
                             films =
                                 films?.let { ids ->
@@ -780,7 +783,8 @@ fun PersonPageContent(
                 val coStars = c.coStarGroups.orEmpty()
                 if (coStars.isNotEmpty()) {
                     item {
-                        val films = coStars.firstOrNull { it.key == openCoStar }?.itemIds
+                        val coStarKey = openCoStar ?: coStars.first().key
+                        val films = coStars.firstOrNull { it.key == coStarKey }?.itemIds
                         LaunchedEffect(films) {
                             // Focus moving quickly along the row doesn't load every card's films
                             delay(300)
@@ -791,7 +795,7 @@ fun PersonPageContent(
                             entries = coStars,
                             key = { it.key },
                             filmCount = { it.itemIds.size },
-                            selectedKey = openCoStar,
+                            selectedKey = coStarKey,
                             onSelect = { openCoStar = it },
                             films =
                                 films?.let { ids ->
@@ -811,7 +815,7 @@ fun PersonPageContent(
                                 // Same pill as Directed by
                                 DirectorPill(
                                     director = single.copy(filmsTogether = group.filmsTogether),
-                                    selected = group.key == openCoStar,
+                                    selected = group.key == coStarKey,
                                     onClick = {
                                         single.uuid?.let {
                                             position = RowColumn(COSTARS_CARDS_ROW, index)
@@ -824,7 +828,7 @@ fun PersonPageContent(
                             } else {
                                 CoStarGroupCard(
                                     group = group,
-                                    selected = group.key == openCoStar,
+                                    selected = group.key == coStarKey,
                                     onClick = {
                                         position = RowColumn(COSTARS_CARDS_ROW, index)
                                         openGroup = group
@@ -865,7 +869,11 @@ fun PersonPageContent(
                 val carouselRow = if (directed) DIRECTED_EPISODE_ROW else EPISODE_ROW
                 val cardsRow = if (directed) DIRECTED_EPISODE_CARDS_ROW else EPISODE_CARDS_ROW
                 item(key = "episodes_$directed") {
-                    val openKey = if (directed) openDirectedSeries else openGuestSeries
+                    val openKey =
+                        (if (directed) openDirectedSeries else openGuestSeries) ?: groups
+                            .first()
+                            .series.id
+                            .toString()
                     val setOpen: (String) -> Unit = { key ->
                         if (directed) {
                             openDirectedSeries = key
