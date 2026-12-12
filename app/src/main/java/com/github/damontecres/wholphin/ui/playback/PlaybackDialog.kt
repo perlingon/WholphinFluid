@@ -78,6 +78,7 @@ data class PlaybackSettings(
     val playbackSpeed: Float,
     val contentScale: ContentScale,
     val videoTransform: VideoTransform,
+    val videoAdjustScope: VideoAdjustScope = VideoAdjustScope.ITEM,
     val subtitleDelay: Duration,
     val hasSubtitleDownloadPermission: Boolean,
     val playbackSpeedEnabled: Boolean,
@@ -104,7 +105,7 @@ fun PlaybackDialog(
     onClickPlaybackDialogType: (PlaybackDialogType) -> Unit,
     onPlaybackActionClick: (PlaybackAction) -> Unit,
     onChangeSubtitleDelay: (Duration) -> Unit,
-    onChangeVideoTransform: (VideoTransform) -> Unit,
+    onVideoAdjustAction: (VideoAdjustAction) -> Unit,
     onChangeSubtitleStyle: (SubtitlePreferences) -> Unit = {},
 ) {
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -322,7 +323,8 @@ fun PlaybackDialog(
                 ) {
                     VideoAdjust(
                         transform = settings.videoTransform,
-                        onChange = onChangeVideoTransform,
+                        onAction = onVideoAdjustAction,
+                        scope = settings.videoAdjustScope,
                         modifier = Modifier.padding(Spacing.md),
                     )
                 }
