@@ -88,6 +88,8 @@ class TestHomeRowJobs {
                 userPreferencesService = preferences,
                 mediaManagementService = mockk(),
                 latestNextUpService = mockk(),
+                imageUrlService = mockk(relaxed = true),
+                mediaInsightsService = mockk(relaxed = true),
             )
     }
 
