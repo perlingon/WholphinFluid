@@ -839,10 +839,11 @@ fun SeriesDetailsContent(
             ) {
                 item {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
-                        // The first screen: logo, details, plot and the episode to watch, with
-                        // the insights a little below them (not pinned to the screen's bottom)
+                        // The first screen: logo, details, plot and the episode to watch at the
+                        // top; the insights at a fixed place near the bottom, whatever the episode
+                        // block above them looks like
                         Column(
-                            verticalArrangement = Arrangement.Top,
+                            verticalArrangement = Arrangement.SpaceBetween,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -935,9 +936,9 @@ fun SeriesDetailsContent(
                                     modifier =
                                         Modifier
                                             .pageStartPadding()
-                                            // About 40 dp above the headings, as in the design (the row
-                                            // adds 8 dp of its own)
-                                            .padding(top = Spacing.xl, bottom = Spacing.xl - Spacing.sm)
+                                            // The cards end 24 dp above the screen's bottom, as in the
+                                            // design (the row adds 8 dp of its own)
+                                            .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.md)
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
                             }
