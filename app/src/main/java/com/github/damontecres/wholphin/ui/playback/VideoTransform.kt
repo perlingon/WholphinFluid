@@ -131,12 +131,16 @@ class VideoTransformStore(
         if (itemId.isNullOrBlank()) return
         val edit = prefs.edit()
         when {
-            seasonId.isNullOrBlank() -> edit.write(itemId, transform.takeUnless { it.isIdentity })
+            seasonId.isNullOrBlank() -> {
+                edit.write(itemId, transform.takeUnless { it.isIdentity })
+            }
+
             episodeOnly -> {
                 edit.write(episodeKey(itemId), transform)
                 edit.remove(itemId)
                 edit.putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) + itemId)
             }
+
             else -> {
                 edit.write(seasonKey(seasonId), transform.takeUnless { it.isIdentity })
                 // The episode follows the season again
