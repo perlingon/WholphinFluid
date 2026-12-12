@@ -544,6 +544,10 @@ class PlaybackViewModel
                 this@PlaybackViewModel.currentItem = playlistItem
                 this@PlaybackViewModel.itemId = item.id
                 updateSeriesEnded(item)
+                val seasonId = item.data.seasonId?.takeIf { item.type == BaseItemKind.EPISODE }
+                _state.update {
+                    it.copy(episodeSeason = seasonId?.let { season -> item.id.toString() to season.toString() })
+                }
 
                 val isLiveTv = item.type == BaseItemKind.TV_CHANNEL
                 val base = item.data

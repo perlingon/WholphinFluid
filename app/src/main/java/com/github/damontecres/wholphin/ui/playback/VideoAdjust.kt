@@ -23,15 +23,50 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 import java.util.Locale
 
 /**
+ * Where video adjustments are saved for the playing item.
+ *
+ * @param isEpisode the item is an episode with a known season (season-wide saving applies)
+ * @param episodeOnly changes are saved for this episode only, on top of the season
+ */
+data class VideoAdjustScope(
+    val isEpisode: Boolean = false,
+    val episodeOnly: Boolean = false,
+) {
+    companion object {
+        val ITEM = VideoAdjustScope()
+    }
+}
+
+sealed interface VideoAdjustAction {
+    data class Change(
+        val transform: VideoTransform,
+    ) : VideoAdjustAction
+
+    data class SetEpisodeOnly(
+        val episodeOnly: Boolean,
+    ) : VideoAdjustAction
+
+    /** Movies: back to plain. Episodes: drop the episode override, follow the season. */
+    data object ResetEpisode : VideoAdjustAction
+
+    /** Plain picture for the whole season. */
+    data object ResetSeason : VideoAdjustAction
+}
+
+/**
  * Kodi-style video adjustment: zoom, pixel ratio and position.
  * Each row has coarse (×5) and fine (×1) steps; D-pad left/right moves between buttons.
+ *
+ * For episodes, changes apply to the whole season unless "apply to this season" is turned off.
  */
 @Composable
 fun VideoAdjust(
     transform: VideoTransform,
-    onChange: (VideoTransform) -> Unit,
+    onAction: (VideoAdjustAction) -> Unit,
     modifier: Modifier = Modifier,
+    scope: VideoAdjustScope = VideoAdjustScope.ITEM,
 ) {
+    val onChange: (VideoTransform) -> Unit = { onAction(VideoAdjustAction.Change(it)) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
     Column(
@@ -60,11 +95,36 @@ fun VideoAdjust(
             value = String.format(Locale.US, "%+.2f%%", transform.shiftX * 100),
             onStep = { onChange(transform.adjustShiftX(it)) },
         )
-        SubtitleDelayButton(
-            text = stringResource(R.string.reset),
-            onClick = { onChange(VideoTransform.IDENTITY) },
-            modifier = Modifier.width(120.dp),
-        )
+        if (scope.isEpisode) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                SubtitleDelayButton(
+                    text =
+                        stringResource(R.string.video_adjust_apply_to_season) + ": " +
+                            stringResource(if (scope.episodeOnly) R.string.video_adjust_off else R.string.video_adjust_on),
+                    onClick = { onAction(VideoAdjustAction.SetEpisodeOnly(!scope.episodeOnly)) },
+                    modifier = Modifier.width(240.dp),
+                )
+                SubtitleDelayButton(
+                    text = stringResource(R.string.video_adjust_reset_episode),
+                    onClick = { onAction(VideoAdjustAction.ResetEpisode) },
+                    modifier = Modifier.width(180.dp),
+                )
+                SubtitleDelayButton(
+                    text = stringResource(R.string.video_adjust_reset_season),
+                    onClick = { onAction(VideoAdjustAction.ResetSeason) },
+                    modifier = Modifier.width(180.dp),
+                )
+            }
+        } else {
+            SubtitleDelayButton(
+                text = stringResource(R.string.reset),
+                onClick = { onAction(VideoAdjustAction.ResetEpisode) },
+                modifier = Modifier.width(120.dp),
+            )
+        }
     }
 }
 
@@ -97,7 +157,8 @@ private fun VideoAdjustPreview() {
     WholphinTheme {
         VideoAdjust(
             transform = VideoTransform(zoom = 1.03f, shiftY = 0.005f),
-            onChange = {},
+            onAction = {},
+            scope = VideoAdjustScope(isEpisode = true),
         )
     }
 }

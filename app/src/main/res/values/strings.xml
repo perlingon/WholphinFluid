@@ -181,6 +181,11 @@
     <string name="video_adjust_shift_vertical">Vertical shift</string>
     <string name="video_adjust_shift_horizontal">Horizontal shift</string>
     <string name="video_adjust_default">Default</string>
+    <string name="video_adjust_apply_to_season">Apply to this season</string>
+    <string name="video_adjust_on">On</string>
+    <string name="video_adjust_off">Off</string>
+    <string name="video_adjust_reset_episode">Reset episode</string>
+    <string name="video_adjust_reset_season">Reset season</string>
     <string name="video">Video</string>
     <string name="videos">Videos</string>
     <string name="watch_live">Watch live</string>

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.playback
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -78,8 +79,15 @@ fun Modifier.videoTransform(transform: VideoTransform): Modifier =
     }
 
 /**
- * Persists a [VideoTransform] per Jellyfin item id, so a movie always opens with its own
- * crop/zoom. Plain SharedPreferences: tiny data, read once per item.
+ * Persists [VideoTransform]s. Plain SharedPreferences: tiny data, read once per item.
+ *
+ * Movies (and anything without a season) keep one transform per Jellyfin item id.
+ * Episodes share one transform per season, so adjusting one episode adjusts the whole
+ * season. With "apply to this season" off, the change is saved as an override for that
+ * episode instead, on top of the season's transform.
+ *
+ * Keys: `<itemId>` (per item, also older per-episode values), `season:<seasonId>`,
+ * `ep:<episodeId>` (episode override), `season_eps:<seasonId>` (set of overridden episodes).
  */
 class VideoTransformStore(
     context: Context,
@@ -87,32 +95,119 @@ class VideoTransformStore(
     private val prefs =
         context.applicationContext.getSharedPreferences("video_transforms", Context.MODE_PRIVATE)
 
-    fun get(itemId: String?): VideoTransform {
+    /** The transform to use for [itemId]; [seasonId] is the episode's season, null for movies. */
+    fun get(
+        itemId: String?,
+        seasonId: String? = null,
+    ): VideoTransform {
         if (itemId.isNullOrBlank()) return VideoTransform.IDENTITY
-        val raw = prefs.getString(itemId, null) ?: return VideoTransform.IDENTITY
-        val parts = raw.split(';').mapNotNull { it.toFloatOrNull() }
-        if (parts.size != 4) return VideoTransform.IDENTITY
-        return VideoTransform(parts[0], parts[1], parts[2], parts[3])
+        if (seasonId.isNullOrBlank()) return read(itemId) ?: VideoTransform.IDENTITY
+        return read(episodeKey(itemId))
+            ?: read(seasonKey(seasonId))
+            // Value saved per episode before seasons were shared
+            ?: read(itemId)
+            ?: VideoTransform.IDENTITY
     }
 
+    /** Whether the episode has its own override on top of the season. */
+    fun hasEpisodeOverride(itemId: String?): Boolean = !itemId.isNullOrBlank() && prefs.contains(episodeKey(itemId))
+
+    /** Whether the season (or one of its episodes) has anything to reset. */
+    fun hasSeason(seasonId: String?): Boolean =
+        !seasonId.isNullOrBlank() &&
+            (prefs.contains(seasonKey(seasonId)) || seasonEpisodes(seasonId).isNotEmpty())
+
+    /**
+     * Save an adjustment. For an episode it becomes the season's transform, or with
+     * [episodeOnly] an override for this episode alone (a plain picture is kept as an
+     * override too, so one episode can stay unzoomed in a zoomed season).
+     */
     fun put(
         itemId: String?,
         transform: VideoTransform,
+        seasonId: String? = null,
+        episodeOnly: Boolean = false,
     ) {
         if (itemId.isNullOrBlank()) return
+        val edit = prefs.edit()
+        when {
+            seasonId.isNullOrBlank() -> {
+                edit.write(itemId, transform.takeUnless { it.isIdentity })
+            }
+
+            episodeOnly -> {
+                edit.write(episodeKey(itemId), transform)
+                edit.remove(itemId)
+                edit.putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) + itemId)
+            }
+
+            else -> {
+                edit.write(seasonKey(seasonId), transform.takeUnless { it.isIdentity })
+                // The episode follows the season again
+                edit.remove(episodeKey(itemId))
+                edit.remove(itemId)
+                edit.putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) - itemId)
+            }
+        }
+        edit.apply()
+    }
+
+    /** Drop this episode's override, so it follows the season again. Movies: back to plain. */
+    fun resetEpisode(
+        itemId: String?,
+        seasonId: String?,
+    ) {
+        if (itemId.isNullOrBlank()) return
+        if (seasonId.isNullOrBlank()) {
+            put(itemId, VideoTransform.IDENTITY)
+            return
+        }
         prefs
             .edit()
-            .apply {
-                if (transform.isIdentity) {
-                    remove(itemId)
-                } else {
-                    putString(
-                        itemId,
-                        "${transform.zoom};${transform.pixelRatio};${transform.shiftX};${transform.shiftY}",
-                    )
-                }
-            }.apply()
+            .remove(episodeKey(itemId))
+            .remove(itemId)
+            .putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) - itemId)
+            .apply()
     }
+
+    /** Plain picture for the whole season: its transform and every episode override. */
+    fun resetSeason(seasonId: String?) {
+        if (seasonId.isNullOrBlank()) return
+        val edit = prefs.edit()
+        edit.remove(seasonKey(seasonId))
+        seasonEpisodes(seasonId).forEach {
+            edit.remove(episodeKey(it))
+            edit.remove(it)
+        }
+        edit.remove(seasonEpisodesKey(seasonId))
+        edit.apply()
+    }
+
+    private fun seasonEpisodes(seasonId: String): Set<String> = prefs.getStringSet(seasonEpisodesKey(seasonId), null)?.toSet().orEmpty()
+
+    private fun read(key: String): VideoTransform? {
+        val raw = prefs.getString(key, null) ?: return null
+        val parts = raw.split(';').mapNotNull { it.toFloatOrNull() }
+        if (parts.size != 4) return null
+        return VideoTransform(parts[0], parts[1], parts[2], parts[3])
+    }
+
+    /** Writes [transform], or removes the key when null. */
+    private fun SharedPreferences.Editor.write(
+        key: String,
+        transform: VideoTransform?,
+    ): SharedPreferences.Editor =
+        if (transform == null) {
+            remove(key)
+        } else {
+            putString(key, "${transform.zoom};${transform.pixelRatio};${transform.shiftX};${transform.shiftY}")
+        }
+
+    private fun seasonKey(seasonId: String) = "season:$seasonId"
+
+    private fun episodeKey(itemId: String) = "ep:$itemId"
+
+    private fun seasonEpisodesKey(seasonId: String) = "season_eps:$seasonId"
 }
 
 /** The media id (Jellyfin item id) of the player's current item, updated on next-up etc. */

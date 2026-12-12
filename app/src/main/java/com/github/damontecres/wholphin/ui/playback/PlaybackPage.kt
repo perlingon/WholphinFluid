@@ -198,8 +198,22 @@ fun PlaybackPageContent(
     val context = LocalContext.current
     val videoTransformStore = remember(context) { VideoTransformStore(context) }
     val currentMediaId = rememberCurrentMediaId(player)
-    var videoTransform by remember(currentMediaId) {
-        mutableStateOf(videoTransformStore.get(currentMediaId))
+    // Episodes share their adjustment with the rest of the season
+    val currentSeasonId =
+        remember(currentMediaId, state.episodeSeason, state.seriesEpisodes) {
+            state.episodeSeason?.takeIf { it.first == currentMediaId }?.second
+                ?: state.seriesEpisodes
+                    .firstOrNull { it.id.toString() == currentMediaId }
+                    ?.data
+                    ?.seasonId
+                    ?.toString()
+        }
+    var videoTransform by remember(currentMediaId, currentSeasonId) {
+        mutableStateOf(videoTransformStore.get(currentMediaId, currentSeasonId))
+    }
+    var videoAdjustEpisodeOnly by remember(currentMediaId, currentSeasonId) {
+        // "Apply to this season" is on by default; off when this episode already has its own override
+        mutableStateOf(currentSeasonId != null && videoTransformStore.hasEpisodeOverride(currentMediaId))
     }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     LaunchedEffect(playbackSpeed) { player.setPlaybackSpeed(playbackSpeed) }
@@ -884,6 +898,11 @@ fun PlaybackPageContent(
                         playbackSpeed = playbackSpeed,
                         contentScale = contentScale,
                         videoTransform = videoTransform,
+                        videoAdjustScope =
+                            VideoAdjustScope(
+                                isEpisode = currentSeasonId != null,
+                                episodeOnly = videoAdjustEpisodeOnly,
+                            ),
                         subtitleDelay = state.currentPlayback?.subtitleDelay ?: Duration.ZERO,
                         hasSubtitleDownloadPermission =
                             remember(userDto) { userDto?.policy?.let { it.isAdministrator || it.enableSubtitleManagement } == true },
@@ -932,9 +951,34 @@ fun PlaybackPageContent(
                 onPlaybackActionClick = onPlaybackActionClick,
                 onChangeSubtitleDelay = { viewModel.updateSubtitleDelay(it) },
                 onChangeSubtitleStyle = { editingSubtitleStyle = it },
-                onChangeVideoTransform = {
-                    videoTransform = it
-                    videoTransformStore.put(currentMediaId, it)
+                onVideoAdjustAction = { action ->
+                    when (action) {
+                        is VideoAdjustAction.Change -> {
+                            videoTransformStore.put(currentMediaId, action.transform, currentSeasonId, videoAdjustEpisodeOnly)
+                        }
+
+                        is VideoAdjustAction.SetEpisodeOnly -> {
+                            videoAdjustEpisodeOnly = action.episodeOnly
+                            // Turning it on keeps the current picture as this episode's override;
+                            // turning it off drops the override, so the season's picture shows
+                            if (action.episodeOnly) {
+                                videoTransformStore.put(currentMediaId, videoTransform, currentSeasonId, episodeOnly = true)
+                            } else {
+                                videoTransformStore.resetEpisode(currentMediaId, currentSeasonId)
+                            }
+                        }
+
+                        VideoAdjustAction.ResetEpisode -> {
+                            videoTransformStore.resetEpisode(currentMediaId, currentSeasonId)
+                            videoAdjustEpisodeOnly = false
+                        }
+
+                        VideoAdjustAction.ResetSeason -> {
+                            videoTransformStore.resetSeason(currentSeasonId)
+                            videoAdjustEpisodeOnly = false
+                        }
+                    }
+                    videoTransform = videoTransformStore.get(currentMediaId, currentSeasonId)
                 },
                 enableSubtitleDelay = true,
                 enableVideoScale = videoAdjustEnabled,

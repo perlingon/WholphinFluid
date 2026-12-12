@@ -746,6 +746,11 @@
     <string name="hdr10_plus_override">HDR10+</string>
     <string name="force_enable">Tvinga aktivering</string>
     <string name="force_disable">Tvinga avaktivering</string>
+    <string name="video_adjust_apply_to_season">Gäller hela säsongen</string>
+    <string name="video_adjust_on">På</string>
+    <string name="video_adjust_off">Av</string>
+    <string name="video_adjust_reset_episode">Återställ avsnitt</string>
+    <string name="video_adjust_reset_season">Återställ säsong</string>
     <string name="cast_title">Rollbesättning</string>
     <string name="behind_the_camera">Bakom kameran</string>
     <string name="cast_in_episode_title">Rollbesättning i detta avsnitt</string>
