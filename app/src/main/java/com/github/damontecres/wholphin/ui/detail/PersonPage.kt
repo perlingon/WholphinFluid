@@ -211,7 +211,7 @@ class PersonViewModel
 
         fun setFavorite(favorite: Boolean) {
             viewModelScope.launchIO {
-                favoriteWatchManager.setFavorite(itemId, favorite)
+                favoriteWatchManager.trySetFavorite(itemId, favorite)
                 updatePerson()
             }
         }

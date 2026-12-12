@@ -568,7 +568,7 @@ class FavoritesViewModel
                 played: Boolean,
             ) {
                 viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                    favoriteWatchManager.setWatched(itemId, played)
+                    favoriteWatchManager.trySetWatched(itemId, played)
                     refreshAfterMutate(type, position, itemId)
                 }
             }
@@ -579,7 +579,8 @@ class FavoritesViewModel
                 favorite: Boolean,
             ) {
                 viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                    favoriteWatchManager.setWatched(itemId, favorite)
+                    // This used to call setWatched, so removing a favorite here marked it unwatched
+                    favoriteWatchManager.trySetFavorite(itemId, favorite)
                     collectionStateFor(type)?.let { collectionState ->
                         // TODO use pager.refreshPagesAfter ??
                         fetchType(

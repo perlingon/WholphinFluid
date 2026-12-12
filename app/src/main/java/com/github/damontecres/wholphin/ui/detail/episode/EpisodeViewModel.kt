@@ -157,7 +157,7 @@ class EpisodeViewModel
             itemId: UUID,
             played: Boolean,
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            favoriteWatchManager.setWatched(itemId, played)
+            favoriteWatchManager.trySetWatched(itemId, played)
             fetchAndSetItem()
         }
 
@@ -165,7 +165,7 @@ class EpisodeViewModel
             itemId: UUID,
             favorite: Boolean,
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            favoriteWatchManager.setFavorite(itemId, favorite)
+            favoriteWatchManager.trySetFavorite(itemId, favorite)
             fetchAndSetItem()
         }
 

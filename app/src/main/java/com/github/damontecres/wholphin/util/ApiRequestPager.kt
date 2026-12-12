@@ -68,6 +68,28 @@ class ApiRequestPager<T>(
         return QueryResult(data, result.totalRecordCount)
     }
 
+    /**
+     * Changes the item at [position] in place, without asking the server, e.g. to show a new
+     * watched status straight away. Does nothing if that position isn't [itemId] anymore.
+     */
+    suspend fun updateItem(
+        position: Int,
+        itemId: UUID,
+        change: (BaseItem) -> BaseItem,
+    ) {
+        mutex.withLock {
+            val pageNumber = position / pageSize
+            val index = position - pageNumber * pageSize
+            val page = cachedPages.getIfPresent(pageNumber)
+            val current = page?.getOrNull(index)
+            if (page != null && current != null && current.id == itemId) {
+                page[index] = change(current)
+                cachedPages.put(pageNumber, page)
+                items = ItemList(size, pageSize, cachedPages.asMap())
+            }
+        }
+    }
+
     suspend fun refreshItem(
         position: Int,
         itemId: UUID,

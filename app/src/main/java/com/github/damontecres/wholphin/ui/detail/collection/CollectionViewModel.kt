@@ -389,7 +389,7 @@ class CollectionViewModel
             played: Boolean,
             position: RowColumn?,
         ) = viewModelScope.launch(WholphinDispatchers.IO + ExceptionHandler()) {
-            favoriteWatchManager.setWatched(itemId, played)
+            favoriteWatchManager.trySetWatched(itemId, played)
             if (itemId == state.value.collection?.id) {
                 refreshCollection()
             } else if (position != null) {
@@ -402,7 +402,7 @@ class CollectionViewModel
             favorite: Boolean,
             position: RowColumn?,
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            favoriteWatchManager.setFavorite(itemId, favorite)
+            favoriteWatchManager.trySetFavorite(itemId, favorite)
             if (itemId == state.value.collection?.id) {
                 refreshCollection()
             } else if (position != null) {

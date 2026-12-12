@@ -542,7 +542,7 @@ class LiveTvViewModel
             channel: TvChannel,
         ) {
             viewModelScope.launchIO {
-                favoriteWatchManager.setFavorite(channel.id, !channel.favorite)
+                if (!favoriteWatchManager.trySetFavorite(channel.id, !channel.favorite)) return@launchIO
                 _state.update {
                     it.copy(
                         channels =

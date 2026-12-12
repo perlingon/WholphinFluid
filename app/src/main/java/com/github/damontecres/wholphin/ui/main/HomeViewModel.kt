@@ -23,6 +23,8 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
+import com.github.damontecres.wholphin.services.withFavorite
+import com.github.damontecres.wholphin.services.withPlayed
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.combinePair
 import com.github.damontecres.wholphin.ui.data.RowColumn
@@ -56,6 +58,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.time.Duration
 
 @HiltViewModel
 class HomeViewModel
@@ -321,21 +324,58 @@ class HomeViewModel
             }
         }
 
+        /**
+         * Shows the new watched status at once, then saves it on the server. If the server
+         * doesn't save it, the rows go back to how they were and a toast says so.
+         */
         fun setWatched(
             itemId: UUID,
             played: Boolean,
-        ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            favoriteWatchManager.setWatched(itemId, played)
-            withContext(WholphinDispatchers.Main) {
-                init()
-            }
-        }
+        ) = updateOptimistically(
+            itemId = itemId,
+            name = "watched status",
+            removeFromWatchingRows = true,
+            change = { it.withPlayed(played) },
+            save = { favoriteWatchManager.setWatched(itemId, played) },
+        )
 
         fun setFavorite(
             itemId: UUID,
             favorite: Boolean,
+        ) = updateOptimistically(
+            itemId = itemId,
+            name = "favorite",
+            removeFromWatchingRows = false,
+            change = { it.withFavorite(favorite) },
+            save = { favoriteWatchManager.setFavorite(itemId, favorite) },
+        )
+
+        private fun updateOptimistically(
+            itemId: UUID,
+            name: String,
+            removeFromWatchingRows: Boolean,
+            change: (BaseItem) -> BaseItem,
+            save: suspend () -> Unit,
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            favoriteWatchManager.setFavorite(itemId, favorite)
+            val before = state.value.homeRows
+            _state.update {
+                it.copy(homeRows = before.withItemChanged(itemId, removeFromWatchingRows, change))
+            }
+            try {
+                save.invoke()
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.e(ex, "Could not save %s for %s, undoing", name, itemId)
+                // Put the rows back, then reload them so they show what the server really has
+                _state.update { it.copy(homeRows = before) }
+                withContext(WholphinDispatchers.Main) {
+                    init()
+                }
+                showToast(context, "Couldn't save the $name on the server: ${ex.localizedMessage}")
+                return@launch
+            }
+            // Refresh in the background so Next up and the other rows follow the server
             withContext(WholphinDispatchers.Main) {
                 init()
             }
@@ -410,6 +450,40 @@ data class HomeState(
             )
     }
 }
+
+/**
+ * The rows with [itemId] changed by [change]. With [removeFromWatchingRows], an item that is no
+ * longer in progress (watched, or unwatched from the start) is taken out of the Continue
+ * watching rows straight away.
+ */
+private fun List<HomeRowLoadingState>.withItemChanged(
+    itemId: UUID,
+    removeFromWatchingRows: Boolean,
+    change: (BaseItem) -> BaseItem,
+): List<HomeRowLoadingState> =
+    map { row ->
+        if (row !is HomeRowLoadingState.Success || row.items.none { it?.id == itemId }) {
+            row
+        } else {
+            val isWatching = row.rowType?.let { isWatchingRow(it) } == true
+            val items =
+                buildList<BaseItem?> {
+                    row.items.forEach { item ->
+                        if (item == null || item.id != itemId) {
+                            add(item)
+                        } else {
+                            val changed = change(item)
+                            val noLongerWatching =
+                                changed.played || item.playbackPosition > Duration.ZERO
+                            if (!(removeFromWatchingRows && isWatching && noLongerWatching)) {
+                                add(changed)
+                            }
+                        }
+                    }
+                }
+            row.copy(items = items)
+        }
+    }
 
 /**
  * Whether a row is a "is watching" type
