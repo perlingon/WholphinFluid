@@ -10,6 +10,7 @@ import androidx.preference.PreferenceManager
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -624,6 +625,14 @@ sealed interface AppPreference<Pref, T> {
         val InstalledVersion =
             AppClickablePreference<AppPreferences>(
                 title = R.string.installed_version,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
+        // TMDB's required credit, shown when the app has a TMDB key
+        val TmdbAttribution =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.tmdb_attribution_title,
                 getter = { },
                 setter = { prefs, _ -> prefs },
             )
@@ -1244,6 +1253,7 @@ val basicPreferences =
                     AppPreference.ThemeColors,
                     AppPreference.HighlightColor,
                     AppPreference.ScreensaverSettings,
+                    MediaInsightsPreference.Screen,
                 ),
         ),
         PreferenceGroup(
@@ -1272,6 +1282,9 @@ val basicPreferences =
                     add(AppPreference.InstalledVersion)
                     if (UpdateChecker.ACTIVE) {
                         add(AppPreference.Update)
+                    }
+                    if (TmdbService.ENABLED) {
+                        add(AppPreference.TmdbAttribution)
                     }
                 },
         ),

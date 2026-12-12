@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Size
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AppColors
@@ -67,6 +70,9 @@ fun ItemCardImage(
     contentScale: ContentScale = ContentScale.Fit,
     fillWidth: Int? = null,
     fillHeight: Int? = null,
+    // Decode the image at the size the server sends rather than the card's size when first laid
+    // out, for a card that grows (else it is decoded small and stretched)
+    fullSize: Boolean = false,
 ) {
     PrebakeBackdrop(item)
     val imageUrlService = LocalImageUrlService.current
@@ -95,6 +101,7 @@ fun ItemCardImage(
         modifier = modifier,
         useFallbackText = useFallbackText,
         contentScale = contentScale,
+        fullSize = fullSize,
     )
 }
 
@@ -111,6 +118,8 @@ fun ItemCardImage(
     modifier: Modifier = Modifier,
     useFallbackText: Boolean = true,
     contentScale: ContentScale = ContentScale.Fit,
+    // See the other ItemCardImage
+    fullSize: Boolean = false,
     fallback: @Composable BoxScope.() -> Unit = {
         ItemCardImageFallback(
             name = name,
@@ -124,8 +133,20 @@ fun ItemCardImage(
         modifier = modifier,
     ) {
         if (!imageError && imageUrl.isNotNullOrBlank()) {
+            val context = LocalContext.current
             AsyncImage(
-                model = imageUrl,
+                model =
+                    if (fullSize) {
+                        remember(imageUrl) {
+                            ImageRequest
+                                .Builder(context)
+                                .data(imageUrl)
+                                .size(Size.ORIGINAL)
+                                .build()
+                        }
+                    } else {
+                        imageUrl
+                    },
                 contentDescription = name,
                 contentScale = contentScale,
                 alignment = Alignment.Center,

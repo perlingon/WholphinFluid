@@ -1082,4 +1082,56 @@
     <string name="managed_by_server">Managed by server</string>
     <string name="error">Error</string>
     <string name="dolby_vision_invalid">Invalid Dolby Vision</string>
+    <string name="cast_title">Cast</string>
+    <string name="behind_the_camera">Behind the camera</string>
+    <string name="cast_in_episode_title">Cast in this episode</string>
+    <string name="behind_the_camera_in_episode">Behind the camera in this episode</string>
+    <string name="more_from_director">More from %1$s</string>
+    <string name="more_with_actor">More movies with %1$s</string>
+    <string name="same_franchise">From the same film series</string>
+    <string name="insights_consensus">Consensus</string>
+    <string name="insights_mood">Mood</string>
+    <string name="insights_heads_up">Good to know</string>
+    <string name="insights_awards"><![CDATA[Awards & nominations]]></string>
+    <string name="insights_trivia">Trivia</string>
+    <string name="insights_plot">Plot</string>
+    <string name="insights_tag_modern_classic">A modern classic</string>
+    <string name="insights_tag_fine_wine">Aged like fine wine</string>
+    <string name="insights_tag_cult_classic">A cult classic</string>
+    <string name="insights_tag_mind_bender">A mind-bender</string>
+    <string name="insights_tag_hidden_gem">A hidden gem</string>
+    <string name="insights_tag_cancelled_too_soon">Cancelled too soon</string>
+    <string name="start_watching">Start watching</string>
+    <string name="series_overview_tab">Overview</string>
+    <string name="series_episodes_tab">Episodes</string>
+    <string name="episode_n">Episode %1$d</string>
+    <string name="play_episode_n">Play episode %1$d</string>
+    <plurals name="episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="season_count">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
+    <string name="tmdb_attribution_title">TMDB</string>
+    <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="media_insights" translatable="false">Media Insights</string>
+    <string name="media_insights_summary">Consensus, mood, trivia and more from the server plugin</string>
+    <string name="media_insights_status">Plugin on the server</string>
+    <string name="media_insights_status_checking">Checking…</string>
+    <string name="media_insights_status_found">Installed, version %1$s</string>
+    <string name="media_insights_status_not_found">Not installed</string>
+    <string name="media_insights_status_unknown">Can\'t check without an administrator account</string>
+    <string name="media_insights_use">Use Media Insights</string>
+    <string name="media_insights_use_on">On</string>
+    <string name="media_insights_use_off">Off: only Jellyfin\'s own information</string>
+    <string name="media_insights_show">Show</string>
+    <string name="media_insights_show_consensus">Critics\' consensus</string>
+    <string name="media_insights_show_mood">Mood</string>
+    <string name="media_insights_show_headsup">Heads-up</string>
+    <string name="media_insights_show_trivia">Trivia</string>
+    <string name="media_insights_show_awards">Awards</string>
+    <string name="media_insights_show_renewal">Next season news</string>
+    <string name="media_insights_show_carousel_plots">Short plots in carousels</string>
 </resources>

@@ -1,0 +1,132 @@
+package com.github.damontecres.wholphin.services
+
+import android.content.Context
+import com.github.damontecres.wholphin.BuildConfig
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
+import com.github.damontecres.wholphin.util.WholphinDispatchers
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import timber.log.Timber
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Asks TMDB directly, for what neither Jellyfin nor the Media Insights plugin knows. Needs an API
+ * key at build time (TMDB_API_KEY in local.properties, a v3 key or a v4 read access token); without
+ * one it does nothing.
+ *
+ * This product uses the TMDB API but is not endorsed or certified by TMDB.
+ */
+@Singleton
+class TmdbService
+    @Inject
+    constructor(
+        @param:ApplicationContext private val context: Context,
+        // Without the Jellyfin sign-in, which must not go to TMDB
+        @param:StandardOkHttpClient private val okHttpClient: OkHttpClient,
+    ) {
+        private val json get() = HomeSettingsService.jsonParser
+        private val diskDir by lazy { File(context.cacheDir, "tmdb") }
+
+        // TMDB id -> type, "" when TMDB has none
+        private val seriesTypes = ConcurrentHashMap<String, String>()
+
+        /**
+         * TMDB's type for a series, such as "Miniseries" or "Scripted", found by the TMDB id
+         * Jellyfin stores on it. Null when there is no key, no TMDB id, or TMDB doesn't say
+         */
+        suspend fun seriesType(series: BaseItem): String? {
+            if (!ENABLED) return null
+            val tmdbId =
+                series.data.providerIds
+                    ?.get("Tmdb")
+                    ?.takeIf { it.isNotBlank() } ?: return null
+            seriesTypes[tmdbId]?.let { return it.ifEmpty { null } }
+            return withContext(WholphinDispatchers.IO) {
+                val file = File(diskDir, "tv_${tmdbId}_type.txt")
+                val stored =
+                    try {
+                        file.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() <= DISK_MAX_AGE_MS }?.readText()
+                    } catch (ex: Exception) {
+                        null
+                    }
+                val type =
+                    stored ?: fetchSeriesType(tmdbId)?.also { found ->
+                        try {
+                            diskDir.mkdirs()
+                            file.writeText(found)
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "TMDB: could not store the type of %s", tmdbId)
+                        }
+                    }
+                type?.also { seriesTypes[tmdbId] = it }?.ifEmpty { null }
+            }
+        }
+
+        /** The type, "" when TMDB has none or doesn't know the id, or null when the request failed */
+        private fun fetchSeriesType(tmdbId: String): String? {
+            val key = BuildConfig.TMDB_API_KEY
+            // A v4 read access token is long and goes in a header; a v3 key goes in the address
+            val bearer = key.length > V3_KEY_MAX_LENGTH
+            val url =
+                "https://api.themoviedb.org/3/tv/$tmdbId"
+                    .toHttpUrl()
+                    .newBuilder()
+                    .apply {
+                        if (!bearer) addQueryParameter("api_key", key)
+                    }.build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .apply { if (bearer) header("Authorization", "Bearer $key") }
+                    .header("Accept", "application/json")
+                    .build()
+            return try {
+                okHttpClient.newCall(request).execute().use { res ->
+                    when {
+                        res.isSuccessful -> {
+                            json.decodeFromString<TmdbTv>(res.body.string()).type.orEmpty()
+                        }
+
+                        res.code == 404 -> {
+                            ""
+                        }
+
+                        else -> {
+                            Timber.w("TMDB: %d for tv %s", res.code, tmdbId)
+                            null
+                        }
+                    }
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "TMDB: request failed for tv %s", tmdbId)
+                null
+            }
+        }
+
+        companion object {
+            /** Whether a key was given at build time */
+            val ENABLED: Boolean get() = BuildConfig.TMDB_API_KEY.isNotBlank()
+
+            // A series' type hardly ever changes
+            private const val DISK_MAX_AGE_MS = 90L * 24 * 60 * 60 * 1000
+            private const val V3_KEY_MAX_LENGTH = 40
+        }
+    }
+
+@Serializable
+private data class TmdbTv(
+    @SerialName("type") val type: String? = null,
+)

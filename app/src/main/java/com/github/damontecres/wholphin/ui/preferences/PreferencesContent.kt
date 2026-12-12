@@ -54,6 +54,7 @@ import com.github.damontecres.wholphin.preferences.AppSwitchPreference
 import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
 import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
+import com.github.damontecres.wholphin.preferences.MediaInsightsPreference
 import com.github.damontecres.wholphin.preferences.MpvPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
@@ -62,6 +63,7 @@ import com.github.damontecres.wholphin.preferences.advancedPreferences
 import com.github.damontecres.wholphin.preferences.basicPreferences
 import com.github.damontecres.wholphin.preferences.experimentalPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
+import com.github.damontecres.wholphin.preferences.mediaInsightsPreferences
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
@@ -169,6 +171,7 @@ fun PreferencesContent(
             PreferenceScreenOption.SKIP_SEGMENTS -> SkipSegmentPreferences
             PreferenceScreenOption.EXPERIMENTAL -> experimentalPreferences
             PreferenceScreenOption.HDR_FORMATS -> HdrFormatPreferences
+            PreferenceScreenOption.MEDIA_INSIGHTS -> mediaInsightsPreferences
         }
     val screenTitle =
         when (preferenceScreenOption) {
@@ -180,6 +183,7 @@ fun PreferencesContent(
             PreferenceScreenOption.SKIP_SEGMENTS -> R.string.skip_behavior
             PreferenceScreenOption.EXPERIMENTAL -> R.string.experimental_settings
             PreferenceScreenOption.HDR_FORMATS -> R.string.hdr_formats
+            PreferenceScreenOption.MEDIA_INSIGHTS -> R.string.media_insights
         }
 
     var visible by remember { mutableStateOf(false) }
@@ -346,6 +350,23 @@ fun PreferencesContent(
                                             viewModel.navigationManager.navigateTo(Destination.Debug)
                                         },
                                         summary = installedVersion.toString(),
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
+                                MediaInsightsPreference.Status -> {
+                                    MediaInsightsStatusPreference(
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
+                                AppPreference.TmdbAttribution -> {
+                                    ClickPreference(
+                                        title = stringResource(R.string.tmdb_attribution_title),
+                                        onClick = {},
+                                        summary = stringResource(R.string.tmdb_attribution),
                                         interactionSource = interactionSource,
                                         modifier = focusModifier,
                                     )
@@ -826,6 +847,7 @@ fun PreferencesPage(
             PreferenceScreenOption.SKIP_SEGMENTS,
             PreferenceScreenOption.EXPERIMENTAL,
             PreferenceScreenOption.HDR_FORMATS,
+            PreferenceScreenOption.MEDIA_INSIGHTS,
             -> {
                 PreferencesContent(
                     initialPreferences,

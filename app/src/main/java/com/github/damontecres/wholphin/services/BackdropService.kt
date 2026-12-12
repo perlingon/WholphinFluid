@@ -46,7 +46,7 @@ class BackdropService
         private val preferences: DataStore<AppPreferences>,
     ) {
         // How long focus has to rest on an item before its backdrop starts loading
-        private val BACKDROP_FOCUS_DELAY_MS = 250L
+        private val BACKDROP_FOCUS_DELAY_MS = 120L
 
         private val extractedColorCache = LruCache<String, ExtractedColors>(400)
 

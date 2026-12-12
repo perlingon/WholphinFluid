@@ -1,6 +1,9 @@
 package com.github.damontecres.wholphin.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -97,18 +100,22 @@ object FluidLayout {
     @Composable
     fun rowStart(usual: Dp): Dp = maxOf(usual, headlineInset())
 
+    /** True while a page that wants the wider backdrop image is shown (see backdropImageWidth) */
+    var wideBackdrop by mutableStateOf(false)
+
     /**
      * Width of the sharp backdrop image: clamp(min, target, max), with the target tied to the
      * screen's height and min/max shares of the screen width
      */
     @Composable
-    fun backdropImageWidth(): Dp {
+    fun backdropImageWidth(wide: Boolean = wideBackdrop): Dp {
         val configuration = LocalConfiguration.current
         val vw = configuration.screenWidthDp.dp
         val vh = configuration.screenHeightDp.dp
         val widthMin = vw * 0.3f
         val widthTarget = vh * 1.6f
-        val widthMax = vw * 0.66f
+        // The movie page allows a wider image than the rest of the app (home, libraries)
+        val widthMax = vw * if (wide) 0.72f else 0.6f
         return widthTarget.coerceIn(widthMin, widthMax)
     }
 
@@ -134,9 +141,21 @@ object FluidLayout {
         val reachIntoImage = 0.15f
         val widthMin = vw * 0.3f
         val widthMax = vw * 0.45f
-        val imageWidth = backdropImageWidth()
+        // Always the carousels' image width, so the text is as wide on the movie page as there
+        val imageWidth = backdropImageWidth(wide = false)
         val imageStart = vw - rightMargin() - imageWidth
         val target = imageStart + imageWidth * reachIntoImage - leftMargin()
         return target.coerceIn(widthMin, widthMax)
+    }
+
+    /**
+     * Max width of the short plot, the same in the carousels and on the movie page: a share of the
+     * headline block, so the lines stay short enough to read comfortably
+     */
+    @Composable
+    fun plotWidth(): Dp {
+        // Tuning value: the share of the headline block's width
+        val plotWidthShare = 0.85f
+        return headlineWidth() * plotWidthShare
     }
 }

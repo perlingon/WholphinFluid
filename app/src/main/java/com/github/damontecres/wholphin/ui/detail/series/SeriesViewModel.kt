@@ -11,12 +11,15 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.ItemPlayback
+import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.Person
+import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
+import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PeopleFavorites
@@ -24,6 +27,7 @@ import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.ThemeSongPlayer
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
@@ -76,6 +80,7 @@ import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetEpisodesRequest
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import org.jellyfin.sdk.model.api.request.GetNextUpRequest
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -100,6 +105,8 @@ class SeriesViewModel
         private val backdropService: BackdropService,
         private val seerrService: SeerrService,
         private val mediaManagementService: MediaManagementService,
+        private val mediaInsightsService: MediaInsightsService,
+        private val tmdbService: TmdbService,
         @Assisted val seriesId: UUID,
         @Assisted val seasonEpisodeIds: SeasonEpisodeIds?,
         @Assisted val seriesPageType: SeriesPageType,
@@ -182,7 +189,11 @@ class SeriesViewModel
                                 .await()
                                 .takeIf { it.size == 1 }
                                 ?.firstOrNull()
-                                ?.let { loadEpisodesInternal(it.id, it.indexNumber, null, null) }
+                                ?.let { season ->
+                                    // The episode the page was opened for, when it's in this season
+                                    val opened = seasonEpisodeIds?.takeIf { it.seasonId == season.id }
+                                    loadEpisodesInternal(season.id, season.indexNumber, opened?.episodeId, opened?.episodeNumber)
+                                }
                                 ?: EpisodeList.Loading
                         }
                     }
@@ -259,6 +270,26 @@ class SeriesViewModel
                 }
                 if (seriesPageType == SeriesPageType.DETAILS) {
                     viewModelScope.launchIO {
+                        val insights = mediaInsightsService.get(seriesId)
+                        _state.update { it.copy(insights = insights) }
+                    }
+                    viewModelScope.launchIO {
+                        loadNextUp()
+                        // Opened for the series itself: the season to continue in sets the backdrop
+                        if (seasonEpisodeIds == null) showDefaultBackdrop()
+                    }
+                    viewModelScope.launchIO {
+                        // The plugin's answer, else TMDB's own (when the app has a TMDB key)
+                        val type = mediaInsightsService.seriesType(seriesId) ?: tmdbService.seriesType(series)
+                        _state.update { it.copy(seriesType = type) }
+                    }
+                    viewModelScope.launchIO {
+                        // After the insights, so it can come from them without its own request
+                        val insights = mediaInsightsService.get(seriesId)
+                        val renewal = mediaInsightsService.renewal(seriesId)
+                        _state.update { it.copy(renewal = renewal, insights = it.insights ?: insights) }
+                    }
+                    viewModelScope.launchIO {
                         trailerService.getLocalTrailers(series).letNotEmpty { localTrailers ->
                             _state.update { it.copy(trailers = localTrailers + remoteTrailers) }
                         }
@@ -311,8 +342,37 @@ class SeriesViewModel
             }
         }
 
+        // The season of the episode to continue with (next up or in progress), or null when the
+        // series isn't started
+        @Volatile
+        private var continueSeasonNumber: Int? = null
+
+        // The season whose episodes were asked for last
+        @Volatile
+        private var episodesSeasonId: UUID? = null
+
+        /**
+         * The top of the series page: the backdrop of the season to continue in when there is one,
+         * else the series'
+         */
+        fun showDefaultBackdrop() = showSeasonBackdrop(continueSeasonNumber)
+
+        /** The series' own backdrop, as on the overview tab */
+        fun showSeriesBackdrop() = showSeasonBackdrop(null)
+
+        /** A season's backdrop, such as for the season chosen beside the episodes */
+        fun showSeasonBackdrop(seasonNumber: Int?) {
+            val target = seasonNumber
+            if (currentSeasonNumber == target) return
+            currentSeasonNumber = target
+            state.value.series.successValue?.let { series ->
+                viewModelScope.launchDefault { submitBackdrop(series) }
+            }
+        }
+
         private suspend fun submitBackdrop(series: BaseItem) {
-            if (seriesPageType == SeriesPageType.OVERVIEW) {
+            // The season page, or a season's tab on the series page: the season's backdrop
+            if (seriesPageType == SeriesPageType.OVERVIEW || currentSeasonNumber != null) {
                 // The season's own backdrop if it has one, otherwise one of the series'
                 val season =
                     state.value.seasons
@@ -331,6 +391,8 @@ class SeriesViewModel
         fun onResumePage() {
             state.value.series.successValue?.let { item ->
                 viewModelScope.launchDefault { submitBackdrop(item) }
+                // Back from watching: the episode to continue with may have changed
+                if (seriesPageType == SeriesPageType.DETAILS) viewModelScope.launchIO { loadNextUp() }
                 viewModelScope.launchDefault {
                     themeSongPlayer.playThemeFor(seriesId)
                 }
@@ -368,6 +430,10 @@ class SeriesViewModel
                                 listOf(
                                     ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
                                     ItemFields.CAN_DELETE,
+                                    // A miniseries' tab reads "6 episodes"
+                                    ItemFields.CHILD_COUNT,
+                                    // A season's tab shows its description at the top of the page
+                                    ItemFields.OVERVIEW,
                                 )
                             } else {
                                 listOf(
@@ -381,7 +447,9 @@ class SeriesViewModel
                         request,
                         GetItemsRequestHandler,
                         viewModelScope,
-                        pageSize = 20,
+                        // The series page names every season in its tabs, so it needs them all at
+                        // once: a season not loaded yet would show as a bare "Season"
+                        pageSize = if (seriesPageType == SeriesPageType.DETAILS) 200 else 20,
                     ).init(seasonNum ?: 0)
                 pager
             }
@@ -438,8 +506,11 @@ class SeriesViewModel
         fun loadEpisodes(
             seasonId: UUID,
             seasonNum: Int?,
+            // Also switch to the season's backdrop
+            showBackdrop: Boolean = true,
         ) {
-            if (currentSeasonNumber != seasonNum) {
+            episodesSeasonId = seasonId
+            if (showBackdrop && currentSeasonNumber != seasonNum) {
                 currentSeasonNumber = seasonNum
                 state.value.series.successValue?.let { series ->
                     viewModelScope.launchDefault { submitBackdrop(series) }
@@ -451,19 +522,21 @@ class SeriesViewModel
                     it.copy(
                         peopleInEpisode = PeopleInItem(),
                         episodes = EpisodeList.Loading,
-                        extras = emptyList(),
                     )
                 }
             }
             viewModelScope.launchIO(ExceptionHandler(true)) {
                 val episodes =
                     try {
-                        loadEpisodesInternal(seasonId, seasonNum, null, null)
+                        // The episode the page was opened for, when it's in this season
+                        val opened = seasonEpisodeIds?.takeIf { it.seasonId == seasonId }
+                        loadEpisodesInternal(seasonId, seasonNum, opened?.episodeId, opened?.episodeNumber)
                     } catch (e: Exception) {
                         Timber.e(e, "Error loading episodes for $seriesId for season $seasonId")
                         EpisodeList.Error(e)
                     }
-                _state.update { it.copy(episodes = episodes) }
+                // Another season may have been chosen while this one loaded
+                if (episodesSeasonId == seasonId) _state.update { it.copy(episodes = episodes) }
             }
             viewModelScope.launchIO {
                 val extras = extrasService.getExtras(seasonId)
@@ -574,6 +647,54 @@ class SeriesViewModel
             }
         }
 
+        /**
+         * The episode to start or continue with, shown at the top of the series page: the next
+         * up episode, or else the first one
+         */
+        private suspend fun loadNextUp() {
+            val fields =
+                listOf(
+                    ItemFields.OVERVIEW,
+                    ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
+                    ItemFields.MEDIA_SOURCES,
+                )
+            try {
+                val continueWith =
+                    api.showApi
+                        .getNextUp(
+                            GetNextUpRequest(
+                                userId = serverRepository.currentUser?.id,
+                                seriesId = seriesId,
+                                fields = fields,
+                                limit = 1,
+                                enableResumable = true,
+                                enableUserData = true,
+                                enableTotalRecordCount = false,
+                            ),
+                        ).content.items
+                        .firstOrNull()
+                // Next up or in progress: the series is being watched
+                continueSeasonNumber = continueWith?.parentIndexNumber
+                val nextUp =
+                    continueWith
+                        ?: api.showApi
+                            .getEpisodes(
+                                GetEpisodesRequest(
+                                    seriesId = seriesId,
+                                    userId = serverRepository.currentUser?.id,
+                                    fields = fields,
+                                    limit = 1,
+                                ),
+                            ).content.items
+                            .firstOrNull()
+                _state.update { it.copy(nextUp = nextUp?.let { BaseItem(it) }) }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.e(ex, "Error fetching next up for series %s", seriesId)
+            }
+        }
+
         fun navigateTo(destination: Destination) {
             release()
             navigationManager.navigateTo(destination)
@@ -648,12 +769,11 @@ class SeriesViewModel
                     peopleInEpisodeCache
                         .get(item.id) {
                             viewModelScope.async(WholphinDispatchers.IO) {
+                                // With favourites and how many titles each is in, as the series' cast
                                 val list =
-                                    api.libraryApi
-                                        .getItem(item.id)
-                                        .content.people
-                                        ?.map { Person.fromDto(context, it, api) }
-                                        .orEmpty()
+                                    peopleFavorites.getPeopleFor(
+                                        BaseItem(api.libraryApi.getItem(item.id).content),
+                                    )
 
                                 PeopleInItem(item.id, list)
                             }
@@ -934,4 +1054,16 @@ data class SeriesState(
     val discovered: List<DiscoverItem> = emptyList(),
     val discoverSeries: DiscoverItem? = null,
     val chosenStreams: ChosenStreams? = null,
-)
+    // Critics' consensus, mood, trivia and the series type, from the Media Insights plugin
+    val insights: MediaInsights? = null,
+    // The episode to start or continue with
+    val nextUp: BaseItem? = null,
+    // TMDb's type, such as "Miniseries", from the Media Insights plugin
+    val seriesType: String? = null,
+    // What is known about the next season
+    val renewal: SeriesRenewal? = null,
+) {
+    /** TMDb calls it a miniseries. Unknown counts as a regular series */
+    val isMiniseries: Boolean
+        get() = (seriesType ?: insights?.seriesType).equals("Miniseries", ignoreCase = true)
+}

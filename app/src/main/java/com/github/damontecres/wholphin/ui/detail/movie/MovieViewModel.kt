@@ -11,11 +11,14 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.ItemPlayback
+import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
+import com.github.damontecres.wholphin.services.FranchiseService
+import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PeopleFavorites
@@ -39,13 +42,20 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaStreamType
+import org.jellyfin.sdk.model.api.PersonKind
+import org.jellyfin.sdk.model.api.SortOrder
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -65,11 +75,13 @@ class MovieViewModel
         private val themeSongPlayer: ThemeSongPlayer,
         private val favoriteWatchManager: FavoriteWatchManager,
         private val peopleFavorites: PeopleFavorites,
+        private val franchiseService: FranchiseService,
         private val trailerService: TrailerService,
         private val extrasService: ExtrasService,
         private val userPreferencesService: UserPreferencesService,
         private val backdropService: BackdropService,
         private val mediaManagementService: MediaManagementService,
+        private val mediaInsightsService: MediaInsightsService,
         @Assisted val itemId: UUID,
     ) : ViewModel() {
         @AssistedFactory
@@ -144,6 +156,10 @@ class MovieViewModel
                     }
                 }
                 viewModelScope.launchIO {
+                    val insights = mediaInsightsService.get(itemId)
+                    _state.update { it.copy(insights = insights) }
+                }
+                viewModelScope.launchIO {
                     val extras = extrasService.getExtras(itemId)
                     _state.update {
                         it.copy(
@@ -157,6 +173,94 @@ class MovieViewModel
                         it.copy(
                             discovered = results,
                         )
+                    }
+                }
+
+                viewModelScope.launchIO {
+                    // The other movies in the same franchise (TMDb collection), in release order
+                    franchiseService.franchiseOf(movie)?.let { franchise ->
+                        _state.update { it.copy(franchise = franchise) }
+                    }
+                }
+                viewModelScope.launchIO {
+                    // The director's other movies, when the library has at least three by them
+                    val director =
+                        movie.data.people?.firstOrNull { it.type == PersonKind.DIRECTOR }
+                            ?: return@launchIO
+                    val byDirector =
+                        api.libraryApi
+                            .getItems(
+                                GetItemsRequest(
+                                    userId = serverRepository.currentUser?.id,
+                                    personIds = listOf(director.id),
+                                    personTypes = listOf("Director"),
+                                    includeItemTypes = listOf(BaseItemKind.MOVIE),
+                                    recursive = true,
+                                    fields = ItemRowFields,
+                                    // Oldest first
+                                    sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
+                                    sortOrder = listOf(SortOrder.ASCENDING, SortOrder.ASCENDING, SortOrder.ASCENDING),
+                                ),
+                            ).content.items
+                    if (byDirector.size >= MIN_DIRECTOR_MOVIES) {
+                        val others = byDirector.filter { it.id != movie.id }.map { BaseItem(it) }
+                        _state.update { it.copy(directorName = director.name, directorMovies = others) }
+                    }
+                }
+
+                viewModelScope.launchIO {
+                    // Movies with the first actor in the cast list who is in at least four of the
+                    // library's movies (this one included), oldest first. Actors are looked up ten
+                    // at a time, in billing order, until one is found
+                    val actors =
+                        movie.data.people
+                            .orEmpty()
+                            .filter { it.type == PersonKind.ACTOR }
+                            .distinctBy { it.id }
+                    for (batch in actors.chunked(ACTORS_PER_LOOKUP)) {
+                        val found =
+                            batch
+                                .map { actor ->
+                                    async {
+                                        val withActor =
+                                            api.libraryApi
+                                                .getItems(
+                                                    GetItemsRequest(
+                                                        userId = serverRepository.currentUser?.id,
+                                                        personIds = listOf(actor.id),
+                                                        personTypes = listOf("Actor"),
+                                                        includeItemTypes = listOf(BaseItemKind.MOVIE),
+                                                        recursive = true,
+                                                        fields = ItemRowFields,
+                                                        sortBy =
+                                                            listOf(
+                                                                ItemSortBy.PRODUCTION_YEAR,
+                                                                ItemSortBy.PREMIERE_DATE,
+                                                                ItemSortBy.SORT_NAME,
+                                                            ),
+                                                        sortOrder =
+                                                            listOf(
+                                                                SortOrder.ASCENDING,
+                                                                SortOrder.ASCENDING,
+                                                                SortOrder.ASCENDING,
+                                                            ),
+                                                    ),
+                                                ).content.items
+                                        if (withActor.size >= MIN_ACTOR_MOVIES) {
+                                            ActorMovies(
+                                                name = actor.name ?: "",
+                                                movies = withActor.filter { it.id != movie.id }.map { BaseItem(it) },
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                    }
+                                }.awaitAll()
+                                .firstOrNull { it != null }
+                        if (found != null) {
+                            _state.update { it.copy(actorMovies = found) }
+                            break
+                        }
                     }
                 }
 
@@ -291,6 +395,20 @@ class MovieViewModel
         }
     }
 
+// How many movies by the director the library needs (this one included) for their row
+private const val MIN_DIRECTOR_MOVIES = 3
+
+// How many movies with an actor the library needs (this one included) for their row, and how many
+// actors are looked up at once
+private const val MIN_ACTOR_MOVIES = 4
+private const val ACTORS_PER_LOOKUP = 10
+
+// An actor's other movies in the library, oldest first
+data class ActorMovies(
+    val name: String,
+    val movies: List<BaseItem>,
+)
+
 data class MovieState(
     val loading: DataLoadingState<BaseItem> = DataLoadingState.Pending,
     val trailers: List<Trailer> = emptyList(),
@@ -298,9 +416,17 @@ data class MovieState(
     val chapters: List<Chapter> = emptyList(),
     val extras: List<ExtrasItem> = emptyList(),
     val similar: List<BaseItem> = emptyList(),
+    // The movies of the franchise this one belongs to, this one included
+    val franchise: FranchiseService.Franchise? = null,
+    // The director's other movies in the library, when there are at least three in all
+    val directorName: String? = null,
+    val directorMovies: List<BaseItem> = emptyList(),
+    // The "More movies with <actor>" row, see ActorMovies
+    val actorMovies: ActorMovies? = null,
     val discovered: List<DiscoverItem> = emptyList(),
     val chosenStreams: ChosenStreams? = null,
     val canDelete: Boolean = false,
+    val insights: MediaInsights? = null,
 ) {
     val movie: BaseItem? = (loading as? DataLoadingState.Success<BaseItem>)?.data
 }
