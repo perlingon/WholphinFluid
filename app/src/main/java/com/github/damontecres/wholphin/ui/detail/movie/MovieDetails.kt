@@ -499,7 +499,7 @@ fun MovieDetailsContent(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(top = HeaderUtils.topPadding, bottom = Spacing.sm)
+                                            .padding(top = HeaderUtils.detailTopPadding, bottom = Spacing.sm)
                                             .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
                                 )
                                 // The plot, under the stream labels

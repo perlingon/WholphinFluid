@@ -903,7 +903,7 @@ fun SeriesDetailsContent(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(top = HeaderUtils.topPadding, bottom = Spacing.lg),
+                                            .padding(top = HeaderUtils.detailTopPadding, bottom = Spacing.lg),
                                 )
                                 if (nextUp != null) {
                                     SeriesContinueBlock(
@@ -1399,6 +1399,7 @@ fun SeriesDetailsHeader(
             TitleOrLogo(
                 item = series,
                 showLogo = showLogo,
+                logoMaxHeight = HeaderUtils.detailLogoMaxHeight,
                 modifier =
                     Modifier
                         .padding(start = HeaderUtils.startPadding)
