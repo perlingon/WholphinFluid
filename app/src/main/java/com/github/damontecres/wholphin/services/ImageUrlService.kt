@@ -20,6 +20,7 @@ import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.time.Duration
 
@@ -434,9 +435,15 @@ class ImageUrlService
         ): ChapterImageState? {
             val chapters = knownChapterImages(item) ?: return null
             val chapter = Chapter.stoppedIn(chapters, position) ?: return ChapterImageState.NONE
-            val analyzer = chapterImageAnalyzer ?: return chapterImageState(chapter, null, fillWidth, fillHeight)
+            val analyzer = chapterImageAnalyzer ?: return chapterImageState(chapter, null, null, fillWidth, fillHeight)
             val check = analyzer.cached(analysisKey(chapter)) ?: return null
-            return chapterImageState(chapter, check, fillWidth, fillHeight)
+            if (check.hasText == true || check.crop == null) {
+                return chapterImageState(chapter, check, null, fillWidth, fillHeight)
+            }
+            // Bars found: the chapters on either side decide whether they are really bars
+            val neighbourChecks =
+                neighbours(chapters, chapter).map { analyzer.cached(analysisKey(it), needText = false) ?: return null }
+            return chapterImageState(chapter, check, barsConfirmed(check.crop, neighbourChecks), fillWidth, fillHeight)
         }
 
         /** Like [knownStoppedInChapterImage], looking up and checking what isn't known yet */
@@ -449,14 +456,51 @@ class ImageUrlService
             knownStoppedInChapterImage(item, position, fillWidth, fillHeight)?.let { return it }
             val chapters = loadChapterImages(item)
             val chapter = Chapter.stoppedIn(chapters, position) ?: return ChapterImageState.NONE
+            val analyzer = chapterImageAnalyzer ?: return chapterImageState(chapter, null, null, fillWidth, fillHeight)
+            // When a check fails, the image is shown as it is
             val check =
-                chapterImageAnalyzer?.analyze(
-                    analysisKey(chapter),
-                    chapterUrl(chapter, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH),
-                )
-            // When the check failed, show the image as it is
-            return chapterImageState(chapter, check, fillWidth, fillHeight)
+                analyzer.analyze(analysisKey(chapter), chapterUrl(chapter, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH))
+                    ?: return chapterImageState(chapter, null, null, fillWidth, fillHeight)
+            if (check.hasText == true || check.crop == null) {
+                return chapterImageState(chapter, check, null, fillWidth, fillHeight)
+            }
+            val neighbourChecks =
+                neighbours(chapters, chapter).map {
+                    analyzer.analyze(
+                        analysisKey(it),
+                        chapterUrl(it, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH),
+                        needText = false,
+                    ) ?: return chapterImageState(chapter, check, null, fillWidth, fillHeight)
+                }
+            return chapterImageState(chapter, check, barsConfirmed(check.crop, neighbourChecks), fillWidth, fillHeight)
         }
+
+        /** The chapters with an image just before and just after [chapter] */
+        private fun neighbours(
+            chapters: List<Chapter>,
+            chapter: Chapter,
+        ): List<Chapter> {
+            val index = chapters.indexOf(chapter)
+            return listOfNotNull(chapters.getOrNull(index - 1), chapters.getOrNull(index + 1))
+        }
+
+        /**
+         * [crop] when the chapter images either side have the same black bars (so it's the
+         * film's letterboxing, not a dark scene), else null. With no chapter on either side, the
+         * image's own bars are trusted
+         */
+        private fun barsConfirmed(
+            crop: VerticalCrop,
+            neighbourChecks: List<ChapterImageCheck>,
+        ): VerticalCrop? =
+            crop.takeIf {
+                neighbourChecks.all { other ->
+                    val otherCrop = other.crop
+                    otherCrop != null &&
+                        abs(otherCrop.top - crop.top) <= SAME_BARS_TOLERANCE &&
+                        abs(otherCrop.bottom - crop.bottom) <= SAME_BARS_TOLERANCE
+                }
+            }
 
         private fun analysisKey(chapter: Chapter) = "${chapter.itemId}-${chapter.index}-${chapter.tag}"
 
@@ -477,11 +521,11 @@ class ImageUrlService
         private fun chapterImageState(
             chapter: Chapter,
             check: ChapterImageCheck?,
+            crop: VerticalCrop?,
             fillWidth: Int?,
             fillHeight: Int?,
         ): ChapterImageState {
             if (check?.hasText == true) return ChapterImageState.NONE
-            val crop = check?.crop
             // Fetched taller when the bars are cut away, so what is left still fills the height
             val height =
                 if (crop != null && fillHeight != null) {
@@ -605,6 +649,10 @@ class ImageUrlService
 
         companion object {
             private const val QUALITY = 96
+
+            // Bars on neighbouring chapter images count as the same within this share of the
+            // height (a guess)
+            private const val SAME_BARS_TOLERANCE = 0.015f
 
             // Share of the screen's width the page backdrop is fetched at
             private const val PAGE_BACKDROP_SHARE = 0.65

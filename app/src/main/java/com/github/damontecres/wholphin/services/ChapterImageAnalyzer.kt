@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.services
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Rect
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import coil3.imageLoader
@@ -25,6 +26,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
 
 /**
  * The part of an image to keep, top to bottom, as shares of its height (0 = top, 1 = bottom)
@@ -40,20 +42,21 @@ data class VerticalCrop(
 /**
  * What [ChapterImageAnalyzer] found in a chapter image
  *
- * @param hasText the image shows text (credits, signs, title cards), so it isn't used on cards
+ * @param hasText the image shows overlaid text (a caption over the scene, a title card), so it
+ * isn't used on cards; null when that hasn't been checked (only the black bars were)
  * @param crop black bars to cut away at the top and bottom, or null when there are none
  */
 @Immutable
 data class ChapterImageCheck(
-    val hasText: Boolean,
+    val hasText: Boolean?,
     val crop: VerticalCrop?,
 )
 
 /**
  * Checks chapter images once each, before they are shown on a card: whether they have black bars
- * at the top and bottom (letterboxing) and whether they show text. Results are kept in memory and
- * on disk, keyed by the image's tag, which changes when the image does, so each image is only
- * checked once per install
+ * at the top and bottom (letterboxing) and whether they show overlaid text. Results are kept in
+ * memory and on disk, keyed by item, chapter and image tag (the tag changes when the image does),
+ * so each image is only checked once per install
  */
 @Singleton
 class ChapterImageAnalyzer
@@ -69,27 +72,40 @@ class ChapterImageAnalyzer
 
         private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
-        /** The result for the image with [tag] if it has been checked before, else null */
-        fun cached(tag: String): ChapterImageCheck? = memory[tag] ?: prefs.getString(tag, null)?.let(::decode)?.also { memory[tag] = it }
+        /**
+         * The result for the image with [key] if it has been checked before (including for text
+         * when [needText]), else null
+         */
+        fun cached(
+            key: String,
+            needText: Boolean = true,
+        ): ChapterImageCheck? {
+            val check =
+                memory[key]
+                    ?: prefs.getString(KEY_VERSION + key, null)?.let(::decode)?.also { memory[key] = it }
+            return check?.takeIf { !needText || it.hasText != null }
+        }
 
         /**
-         * Checks the image at [url] (fetched [ANALYSIS_WIDTH] wide). Null if it
-         * couldn't be fetched or checked; that isn't saved, so it is tried again next time
+         * Checks the image at [url] (fetched [ANALYSIS_WIDTH] wide) for black bars, and for text
+         * when [needText]. Null if it couldn't be fetched or checked; that isn't saved, so it is
+         * tried again next time
          */
         suspend fun analyze(
-            tag: String,
+            key: String,
             url: String,
+            needText: Boolean = true,
         ): ChapterImageCheck? {
-            cached(tag)?.let { return it }
+            cached(key, needText)?.let { return it }
             return mutex.withLock {
-                cached(tag)?.let { return@withLock it }
+                cached(key, needText)?.let { return@withLock it }
                 try {
                     val bitmap = load(url) ?: return@withLock null
                     val crop = withContext(Dispatchers.Default) { findLetterbox(bitmap) }
-                    val hasText = hasText(bitmap)
+                    val hasText = if (needText) hasOverlayText(bitmap) else null
                     ChapterImageCheck(hasText = hasText, crop = crop).also {
-                        memory[tag] = it
-                        prefs.edit { putString(tag, encode(it)) }
+                        memory[key] = it
+                        prefs.edit { putString(KEY_VERSION + key, encode(it)) }
                     }
                 } catch (ex: CancellationException) {
                     throw ex
@@ -112,7 +128,7 @@ class ChapterImageAnalyzer
             return (result as? SuccessResult)?.image?.toBitmap()
         }
 
-        private suspend fun hasText(bitmap: Bitmap): Boolean {
+        private suspend fun hasOverlayText(bitmap: Bitmap): Boolean {
             val text =
                 suspendCancellableCoroutine { cont ->
                     recognizer
@@ -120,10 +136,18 @@ class ChapterImageAnalyzer
                         .addOnSuccessListener { cont.resume(it) }
                         .addOnFailureListener { cont.resumeWithException(it) }
                 }
-            // A few stray letters are often found in busy textures, so only count a real word or
-            // more (a guess at a good limit, to tune if it skips or lets through too many)
-            val letters = text.text.count { it.isLetterOrDigit() }
-            return letters >= MIN_TEXT_LETTERS
+            return text.textBlocks.any { block ->
+                block.lines.any { line ->
+                    isOverlayLine(
+                        text = line.text,
+                        box = line.boundingBox,
+                        angle = line.angle,
+                        confidence = line.confidence,
+                        width = bitmap.width,
+                        height = bitmap.height,
+                    )
+                }
+            }
         }
 
         companion object {
@@ -135,7 +159,18 @@ class ChapterImageAnalyzer
             const val ANALYSIS_WIDTH = 720
 
             private const val PREFS_NAME = "chapter_image_checks"
-            private const val MIN_TEXT_LETTERS = 4
+
+            // Bumped when the rules change, so earlier results are checked again
+            private const val KEY_VERSION = "v2:"
+
+            // Overlaid text (captions, title cards) is set level and centred; text that is part of
+            // the scene (signs, billboards, graffiti) is usually off centre, tilted or small. These
+            // limits are guesses, to tune with real examples
+            private const val MIN_LINE_LETTERS = 3
+            private const val MAX_LINE_ANGLE = 4f
+            private const val MIN_LINE_CONFIDENCE = 0.5f
+            private const val MAX_CENTRE_OFFSET = 0.12f
+            private const val MIN_LINE_HEIGHT_SHARE = 0.025f
 
             // A row is part of a black bar when nearly all of it is this dark (0-255). Not exactly
             // 0, since compressed images have some noise in the bars
@@ -148,9 +183,35 @@ class ChapterImageAnalyzer
             // Never keep less than this, e.g. a mostly black frame
             private const val MIN_KEPT_SHARE = 0.4f
 
+            /**
+             * Whether a line of recognised text looks overlaid on the picture: at least a short
+             * word, level, read with fair confidence, not tiny, and centred across the frame
+             */
+            internal fun isOverlayLine(
+                text: String,
+                box: Rect?,
+                angle: Float,
+                confidence: Float,
+                width: Int,
+                height: Int,
+            ): Boolean {
+                if (box == null || width <= 0 || height <= 0) return false
+                val letters = text.count { it.isLetterOrDigit() }
+                val centreOffset = abs(box.exactCenterX() / width - 0.5f)
+                return letters >= MIN_LINE_LETTERS &&
+                    abs(angle) <= MAX_LINE_ANGLE &&
+                    confidence >= MIN_LINE_CONFIDENCE &&
+                    centreOffset <= MAX_CENTRE_OFFSET &&
+                    box.height() >= height * MIN_LINE_HEIGHT_SHARE
+            }
+
             private fun encode(check: ChapterImageCheck): String =
                 listOf(
-                    if (check.hasText) "1" else "0",
+                    when (check.hasText) {
+                        true -> "1"
+                        false -> "0"
+                        null -> "-"
+                    },
                     check.crop?.top?.toString() ?: "",
                     check.crop?.bottom?.toString() ?: "",
                 ).joinToString("|")
@@ -161,7 +222,12 @@ class ChapterImageAnalyzer
                 val top = parts[1].toFloatOrNull()
                 val bottom = parts[2].toFloatOrNull()
                 return ChapterImageCheck(
-                    hasText = parts[0] == "1",
+                    hasText =
+                        when (parts[0]) {
+                            "1" -> true
+                            "0" -> false
+                            else -> null
+                        },
                     crop = if (top != null && bottom != null) VerticalCrop(top, bottom) else null,
                 )
             }
