@@ -1211,7 +1211,7 @@
     <string name="media_insights_show_connections">Library connections on person pages</string>
     <string name="person_tab_movies">Movies (%1$d)</string>
     <string name="person_tab_shows">TV shows (%1$d)</string>
-    <string name="person_tab_shows_plain">TV shows</string>
+    <string name="person_tab_episodes">Episodes (%1$d)</string>
     <string name="person_directed_by">Directed by</string>
     <string name="person_themes">%1$s keeps returning in</string>
     <string name="person_reunions">Reunions</string>

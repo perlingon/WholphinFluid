@@ -95,6 +95,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -153,28 +154,11 @@ class PersonViewModel
             viewModelScope.launchIO {
                 try {
                     val person = updatePerson()
-                    val dto = person.data
-                    if ((dto.movieCount ?: 0) > 0) {
-                        fetchRow(person.id, BaseItemKind.MOVIE) { state, row ->
-                            state.copy(movies = row)
-                        }
-                    } else {
-                        _state.update { it.copy(movies = RowLoadingState.Success(emptyList())) }
-                    }
-                    if ((dto.seriesCount ?: 0) > 0) {
-                        fetchRow(person.id, BaseItemKind.SERIES) { state, row ->
-                            state.copy(series = row)
-                        }
-                    } else {
-                        _state.update { it.copy(series = RowLoadingState.Success(emptyList())) }
-                    }
-                    if ((dto.episodeCount ?: 0) > 0) {
-                        fetchRow(person.id, BaseItemKind.EPISODE) { state, row ->
-                            state.copy(episodes = row)
-                        }
-                    } else {
-                        _state.update { it.copy(episodes = RowLoadingState.Success(emptyList())) }
-                    }
+                    // Always asked for: Jellyfin's counts on the person can be missing or leave out
+                    // guest appearances, and the tabs are shown from what the rows hold
+                    fetchRow(person.id, BaseItemKind.MOVIE) { state, row -> state.copy(movies = row) }
+                    fetchRow(person.id, BaseItemKind.SERIES) { state, row -> state.copy(series = row) }
+                    fetchRow(person.id, BaseItemKind.EPISODE) { state, row -> state.copy(episodes = row) }
                     viewModelScope.launchIO { fetchConnections() }
                     viewModelScope.launchIO {
                         val results = seerrService.similar(person).orEmpty()
@@ -440,6 +424,9 @@ private const val DIRECTED_ROW = 10
 private const val THEMES_ROW = 11
 private const val REUNIONS_ROW = 12
 private const val COSTARS_ROW = 13
+private const val DIRECTED_CARDS_ROW = 20
+private const val THEMES_CARDS_ROW = 21
+private const val COSTARS_CARDS_ROW = 23
 
 private val PHOTO_HEIGHT = 180.dp
 
@@ -496,10 +483,11 @@ fun PersonPageContent(
                 }
 
                 PersonTab.SHOWS -> {
+                    // Only guest appearances: "Episodes (1)"
                     if (seriesTotal > 0) {
                         stringResource(R.string.person_tab_shows, seriesTotal)
                     } else {
-                        stringResource(R.string.person_tab_shows_plain)
+                        stringResource(R.string.person_tab_episodes, episodeTotal)
                     }
                 }
             }
@@ -579,7 +567,11 @@ fun PersonPageContent(
                 if (c.directedBy.isNotEmpty()) {
                     item {
                         val films = c.directedBy.firstOrNull { (it.id ?: it.name) == openDirector }?.itemIds
-                        LaunchedEffect(films) { films?.let(loadFilms) }
+                        LaunchedEffect(films) {
+                            // Focus moving quickly along the row doesn't load every card's films
+                            delay(300)
+                            films?.let(loadFilms)
+                        }
                         ConnectionTabRow(
                             title = stringResource(R.string.person_directed_by),
                             entries = c.directedBy,
@@ -595,14 +587,18 @@ fun PersonPageContent(
                             carouselFocusIndex = position.column.takeIf { position.row == DIRECTED_ROW },
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { director, mod, onClick ->
+                            cardFocusIndex = position.column.takeIf { position.row == DIRECTED_CARDS_ROW },
+                        ) { index, director, mod ->
                             DirectorPill(
                                 director = director,
                                 selected = (director.id ?: director.name) == openDirector,
-                                onClick = onClick,
-                                onLongClick = {
-                                    director.uuid?.let { onOpen(Destination.MediaItem(it, BaseItemKind.PERSON)) }
+                                onClick = {
+                                    director.uuid?.let {
+                                        position = RowColumn(DIRECTED_CARDS_ROW, index)
+                                        onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
+                                    }
                                 },
+                                onLongClick = {},
                                 modifier = mod,
                             )
                         }
@@ -611,7 +607,11 @@ fun PersonPageContent(
                 if (c.themes.isNotEmpty()) {
                     item {
                         val films = c.themes.firstOrNull { it.id == openTheme }?.itemIds
-                        LaunchedEffect(films) { films?.let(loadFilms) }
+                        LaunchedEffect(films) {
+                            // Focus moving quickly along the row doesn't load every card's films
+                            delay(300)
+                            films?.let(loadFilms)
+                        }
                         ConnectionTabRow(
                             title = stringResource(R.string.person_themes, firstName(name)),
                             entries = c.themes,
@@ -627,14 +627,18 @@ fun PersonPageContent(
                             carouselFocusIndex = position.column.takeIf { position.row == THEMES_ROW },
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { theme, mod, onClick ->
+                            cardFocusIndex = position.column.takeIf { position.row == THEMES_CARDS_ROW },
+                        ) { index, theme, mod ->
                             ThemeCard(
                                 theme = theme,
                                 imageUrl = themeImages[theme.id],
-                                onClick = onClick,
-                                onLongClick = {
-                                    theme.uuid?.let { onOpen(Destination.MediaItem(it, BaseItemKind.BOX_SET)) }
+                                onClick = {
+                                    theme.uuid?.let {
+                                        position = RowColumn(THEMES_CARDS_ROW, index)
+                                        onOpen(Destination.MediaItem(it, BaseItemKind.BOX_SET))
+                                    }
                                 },
+                                onLongClick = {},
                                 modifier = mod,
                             )
                         }
@@ -658,7 +662,11 @@ fun PersonPageContent(
                 if (c.frequentCoStars.isNotEmpty()) {
                     item {
                         val films = c.frequentCoStars.firstOrNull { (it.id ?: it.name) == openCoStar }?.itemIds
-                        LaunchedEffect(films) { films?.let(loadFilms) }
+                        LaunchedEffect(films) {
+                            // Focus moving quickly along the row doesn't load every card's films
+                            delay(300)
+                            films?.let(loadFilms)
+                        }
                         ConnectionTabRow(
                             title = stringResource(R.string.person_frequent_costars),
                             entries = c.frequentCoStars,
@@ -674,13 +682,17 @@ fun PersonPageContent(
                             carouselFocusIndex = position.column.takeIf { position.row == COSTARS_ROW },
                             focusRequester = focusRequester,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { coStar, mod, onClick ->
+                            cardFocusIndex = position.column.takeIf { position.row == COSTARS_CARDS_ROW },
+                        ) { index, coStar, mod ->
                             CoStarCard(
                                 coStar = coStar,
-                                onClick = onClick,
-                                onLongClick = {
-                                    coStar.uuid?.let { onOpen(Destination.MediaItem(it, BaseItemKind.PERSON)) }
+                                onClick = {
+                                    coStar.uuid?.let {
+                                        position = RowColumn(COSTARS_CARDS_ROW, index)
+                                        onOpen(Destination.MediaItem(it, BaseItemKind.PERSON))
+                                    }
                                 },
+                                onLongClick = {},
                                 modifier = mod,
                             )
                         }

@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -68,7 +71,6 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
-import com.github.damontecres.wholphin.ui.cards.PersonCard
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
@@ -159,9 +161,10 @@ fun rememberPersonImageUrl(
 }
 
 /**
- * A row of cards that act like tabs: nothing is open at first; choosing a card opens a carousel of
- * its films right under the row, choosing it again closes it. While one is open the other cards
- * are smaller and muted
+ * A row of cards that act like tabs: nothing is open at first; the card with focus opens a
+ * carousel of its films right under the row, and stays open when focus moves on (down into the
+ * carousel, or away). While one is open the other cards are smaller and muted. Clicking a card is
+ * up to [card], such as opening the person
  */
 @Composable
 fun <T> ConnectionTabRow(
@@ -171,7 +174,7 @@ fun <T> ConnectionTabRow(
     // How many films the carousel will hold, for empty cards while they load
     filmCount: (T) -> Int,
     selectedKey: String?,
-    onSelect: (String?) -> Unit,
+    onSelect: (String) -> Unit,
     // The chosen card's films once loaded
     films: List<BaseItem>?,
     onClickFilm: (Int, BaseItem) -> Unit,
@@ -179,7 +182,9 @@ fun <T> ConnectionTabRow(
     // The carousel card to put [focusRequester] on, when coming back from a film opened here
     carouselFocusIndex: Int? = null,
     focusRequester: FocusRequester = remember { FocusRequester() },
-    card: @Composable (entry: T, modifier: Modifier, onClick: () -> Unit) -> Unit,
+    // The card to put [focusRequester] on, when coming back from a page a card opened
+    cardFocusIndex: Int? = null,
+    card: @Composable (index: Int, entry: T, modifier: Modifier) -> Unit,
 ) {
     if (entries.isEmpty()) return
     val firstFocus = remember { FocusRequester() }
@@ -212,18 +217,23 @@ fun <T> ConnectionTabRow(
                 val scale by animateFloatAsState(if (muted) .88f else 1f, label = "connection_scale")
                 val alpha by animateFloatAsState(if (muted) .45f else 1f, label = "connection_alpha")
                 card(
+                    index,
                     entry,
                     Modifier
                         .ifElse(index == lastFocused, Modifier.focusRequester(firstFocus))
+                        .ifElse(index == cardFocusIndex, Modifier.focusRequester(focusRequester))
                         .onFocusChanged {
                             focused = it.hasFocus
-                            if (it.hasFocus) lastFocused = index
+                            if (it.hasFocus) {
+                                lastFocused = index
+                                if (selectedKey != entryKey) onSelect(entryKey)
+                            }
                         }.graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                             this.alpha = alpha
                         },
-                ) { onSelect(if (selectedKey == entryKey) null else entryKey) }
+                )
             }
         }
         val selected = entries.firstOrNull { key(it) == selectedKey }
@@ -356,7 +366,10 @@ fun DirectorPill(
     }
 }
 
-/** A frequent co-star: round photo, name and how many films together */
+/**
+ * A frequent co-star: a round photo, the full name under it (up to two lines), then how many films
+ * together
+ */
 @Composable
 fun CoStarCard(
     coStar: ConnectionPerson,
@@ -364,21 +377,58 @@ fun CoStarCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val imageUrl = rememberPersonImageUrl(coStar.uuid, 96.dp)
-    PersonCard(
-        name = coStar.name,
-        role =
-            pluralStringResource(
-                R.plurals.person_films_together,
-                coStar.filmsTogether,
-                coStar.filmsTogether,
-            ),
-        imageUrl = imageUrl,
-        favorite = false,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = modifier,
-    )
+    // Tuning values, kept local so Live Edit picks them up
+    val photoSize = 88.dp
+    val cardWidth = 120.dp
+    val imageUrl = rememberPersonImageUrl(coStar.uuid, photoSize)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.text),
+        modifier = modifier.width(cardWidth),
+    ) {
+        Card(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            shape = CardDefaults.shape(CircleShape),
+            scale = CardDefaults.scale(focusedScale = 1.1f),
+            border =
+                CardDefaults.border(
+                    focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape),
+                ),
+            colors = CardDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.size(photoSize),
+        ) {
+            PersonPhoto(
+                imageUrl = imageUrl,
+                name = coStar.name,
+                shape = CircleShape,
+                fontSize = 24.sp,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Text(
+            text = coStar.name,
+            style = MaterialTheme.typography.titleSmall,
+            color = BackdropContrast.rowText(),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
+        Text(
+            text =
+                pluralStringResource(
+                    R.plurals.person_films_together,
+                    coStar.filmsTogether,
+                    coStar.filmsTogether,
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = BackdropContrast.rowText().copy(alpha = .8f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
 }
 
 /** A collection the person keeps returning in, like on the Collections page, with "3 of 8" under it */
