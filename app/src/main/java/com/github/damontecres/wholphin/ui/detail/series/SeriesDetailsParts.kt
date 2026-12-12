@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -149,8 +150,9 @@ fun SeriesContinueBlock(
     playModifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val thumbWidth = 114.dp
-    val thumbHeight = 64.dp
+    val thumbWidth = 104.dp
+    // As tall as the episode's name and the play row beside it, measured; a guess until then
+    var thumbHeight by remember { mutableStateOf(70.dp) }
     val density = LocalDensity.current
     val resume = episode.resumeMs.milliseconds
     val heading =
@@ -193,7 +195,14 @@ fun SeriesContinueBlock(
                                 .clip(RoundedCornerShape(3.dp)),
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm + Spacing.xs)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm + Spacing.xs),
+                    modifier =
+                        Modifier.onSizeChanged {
+                            val height = with(density) { it.height.toDp() }
+                            if (height > 0.dp) thumbHeight = height
+                        },
+                ) {
                     Text(
                         text = continueEpisodeTitle(episode, miniseries, episodesInSeason),
                         style = MaterialTheme.typography.titleSmall,
@@ -208,7 +217,6 @@ fun SeriesContinueBlock(
                         playOnClick = { onPlay() },
                         onFocusChanged = onFocusChanged,
                         startPadding = 0.dp,
-                        timeGap = Spacing.sm,
                         modifier = playModifier,
                     )
                 }
