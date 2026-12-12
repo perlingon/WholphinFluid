@@ -16,12 +16,13 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 
 /**
- * The item's logo, scaled down in the bottom left corner of a card that shows a chapter image
- * (which, unlike a backdrop, says nothing about which title it is). Nothing when the item has no
- * logo
+ * The item's logo (for an episode, its series' logo), scaled down in the bottom left corner of a
+ * card whose picture says nothing about which title it is: a chapter image, or an episode's own
+ * picture. Nothing when there is no logo
  */
 @Composable
 fun BoxScope.ChapterCardLogo(
@@ -31,13 +32,29 @@ fun BoxScope.ChapterCardLogo(
     val imageUrlService = LocalImageUrlService.current
     val logoUrl =
         remember(item.id) {
-            item.data.imageTags?.get(ImageType.LOGO)?.let { tag ->
-                imageUrlService.getItemImageUrl(
-                    itemId = item.id,
-                    imageType = ImageType.LOGO,
-                    tag = tag,
-                    maxWidth = LOGO_MAX_WIDTH_PX,
-                )
+            if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
+                // The series' logo
+                val seriesId = item.data.parentLogoItemId
+                val tag = item.data.parentLogoImageTag
+                if (seriesId != null && tag != null) {
+                    imageUrlService.getItemImageUrl(
+                        itemId = seriesId,
+                        imageType = ImageType.LOGO,
+                        tag = tag,
+                        maxWidth = LOGO_MAX_WIDTH_PX,
+                    )
+                } else {
+                    null
+                }
+            } else {
+                item.data.imageTags?.get(ImageType.LOGO)?.let { tag ->
+                    imageUrlService.getItemImageUrl(
+                        itemId = item.id,
+                        imageType = ImageType.LOGO,
+                        tag = tag,
+                        maxWidth = LOGO_MAX_WIDTH_PX,
+                    )
+                }
             }
         }
     var error by remember(logoUrl) { mutableStateOf(false) }

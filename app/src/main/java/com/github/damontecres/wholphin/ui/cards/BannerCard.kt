@@ -99,6 +99,14 @@ fun BannerCard(
             useSeriesForPrimary = useSeriesForPrimary,
         )
     val imageUrl = cardImage.url
+    // An episode card showing the episode's own picture rather than the series' (see
+    // ImageUrlService.getItemImageUrl)
+    val showsEpisodeImage =
+        item != null &&
+            item.type == BaseItemKind.EPISODE &&
+            !useSeriesForPrimary &&
+            item.imageUrlOverride == null &&
+            (imageType == ImageType.PRIMARY || imageType == ImageType.THUMB)
     var imageError by remember(imageUrl) { mutableStateOf(false) }
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
@@ -135,7 +143,8 @@ fun BannerCard(
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (cardImage.isChapter && item != null) {
+                // A chapter image or an episode's own picture doesn't say which title it is
+                if (item != null && (cardImage.isChapter || showsEpisodeImage)) {
                     ChapterCardLogo(item)
                 }
             } else if (!cardImage.pending) {
