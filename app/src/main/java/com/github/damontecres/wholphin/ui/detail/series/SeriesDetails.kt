@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -622,6 +623,8 @@ fun SeriesDetailsContent(
     // The tallest the episode's plot and buttons have been
     var episodeBlockHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
+    // Height of the first screen's top part (logo down to the episode block), for placing the insights
+    var firstScreenTopHeight by remember { mutableStateOf(0.dp) }
     // The tabs' own focus targets: Episodes, then Overview
     val tabRequesters = remember { List(2) { FocusRequester() } }
     // Back on the first screen of a show being watched: the season and episode to continue with
@@ -842,10 +845,11 @@ fun SeriesDetailsContent(
                 item {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
                         // The first screen: logo, details, plot and the episode to watch at the
-                        // top; the insights at a fixed place near the bottom, whatever the episode
-                        // block above them looks like
+                        // top; the insights at a fixed height from the top of the screen, whatever
+                        // the episode block above them looks like (lower only if that block is
+                        // taller than usual)
                         Column(
-                            verticalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.Top,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -863,7 +867,8 @@ fun SeriesDetailsContent(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .pageSidePadding(),
+                                        .pageSidePadding()
+                                        .onSizeChanged { firstScreenTopHeight = with(density) { it.height.toDp() } },
                             ) {
                                 SeriesDetailsHeader(
                                     series = series,
@@ -935,6 +940,14 @@ fun SeriesDetailsContent(
                                 }
                             }
                             if (insightCards.isNotEmpty()) {
+                                // The insight headings start this far from the top of the screen,
+                                // as in the design (the row adds 8 dp of its own above the cards)
+                                val insightsTop = 400.dp
+                                Spacer(
+                                    Modifier.height(
+                                        (insightsTop - Spacing.sm - firstScreenTopHeight).coerceAtLeast(Spacing.md),
+                                    ),
+                                )
                                 InsightsRow(
                                     cards = insightCards,
                                     onClick = { openInsight = it },
@@ -947,9 +960,7 @@ fun SeriesDetailsContent(
                                     modifier =
                                         Modifier
                                             .pageStartPadding()
-                                            // The cards end 24 dp above the screen's bottom, as in the
-                                            // design (the row adds 8 dp of its own)
-                                            .padding(top = Spacing.xl - Spacing.sm, bottom = Spacing.md)
+                                            .padding(bottom = Spacing.md)
                                             .focusRequester(focusRequesters[INSIGHTS_ROW]),
                                 )
                             }
