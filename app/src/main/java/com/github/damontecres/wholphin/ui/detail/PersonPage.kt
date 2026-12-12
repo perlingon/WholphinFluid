@@ -676,7 +676,8 @@ fun PersonPageContent(
         if (selectedTab == PersonTab.MOVIES) {
             item {
                 LoadingRow(
-                    title = stringResource(R.string.movies_title),
+                    // The tab already says "Movies (12)"
+                    title = if (tabs.size > 1) "" else stringResource(R.string.movies_title),
                     state = movies,
                     rowIndex = MOVIE_ROW,
                     position = position,
@@ -838,8 +839,14 @@ fun PersonPageContent(
         if (selectedTab == PersonTab.SHOWS) {
             item {
                 LoadingRow(
-                    // Credited on the series as a whole
-                    title = stringResource(R.string.person_main_roles),
+                    // Credited on the series as a whole. "Main roles" only beside the episode rows;
+                    // alone, the tab already names it (or "TV shows" without tabs)
+                    title =
+                        when {
+                            episodeGroups.orEmpty().isNotEmpty() -> stringResource(R.string.person_main_roles)
+                            tabs.size > 1 -> ""
+                            else -> stringResource(R.string.tv_shows_title)
+                        },
                     state = series,
                     rowIndex = SERIES_ROW,
                     position = position,
