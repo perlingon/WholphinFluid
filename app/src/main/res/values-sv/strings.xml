@@ -775,6 +775,8 @@
     <string name="series_episodes_tab">Avsnitt</string>
     <string name="episode_n">Avsnitt %1$d</string>
     <string name="play_episode_n">Spela avsnitt %1$d</string>
+    <string name="episode_n_of_m">Avsnitt %1$d av %2$d</string>
+    <string name="next_episode_heading">Nästa avsnitt</string>
     <plurals name="episode_count">
         <item quantity="one">%1$d avsnitt</item>
         <item quantity="other">%1$d avsnitt</item>
