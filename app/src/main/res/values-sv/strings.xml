@@ -806,7 +806,7 @@
     <string name="media_insights_show_connections">Kopplingar på personsidor</string>
     <string name="person_tab_movies">Filmer (%1$d)</string>
     <string name="person_tab_shows">TV-serier (%1$d)</string>
-    <string name="person_directed_by">Regisserad av</string>
+    <string name="person_directed_by">%1$s regisseras ofta av</string>
     <string name="person_themes">%1$s återkommer i</string>
     <string name="person_frequent_costars">%1$s spelar ofta med</string>
     <string name="person_theme_count">%1$d av %2$d</string>
