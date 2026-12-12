@@ -12,13 +12,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Scale
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
+import java.util.UUID
 import kotlin.time.Duration
 
 /**
@@ -32,36 +40,54 @@ fun BoxScope.ChapterCardLogo(
     modifier: Modifier = Modifier,
 ) {
     val imageUrlService = LocalImageUrlService.current
-    val logoUrl =
+    val context = LocalContext.current
+    // Which logo: for an episode its series' logo
+    val logo: Pair<UUID, String>? =
         remember(item.id) {
             if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
-                // The series' logo
                 val seriesId = item.data.parentLogoItemId
                 val tag = item.data.parentLogoImageTag
-                if (seriesId != null && tag != null) {
-                    imageUrlService.getItemImageUrl(
-                        itemId = seriesId,
-                        imageType = ImageType.LOGO,
-                        tag = tag,
-                        maxWidth = LOGO_MAX_WIDTH_PX,
-                    )
-                } else {
-                    null
-                }
+                if (seriesId != null && tag != null) seriesId to tag else null
             } else {
-                item.data.imageTags?.get(ImageType.LOGO)?.let { tag ->
-                    imageUrlService.getItemImageUrl(
-                        itemId = item.id,
-                        imageType = ImageType.LOGO,
-                        tag = tag,
-                        maxWidth = LOGO_MAX_WIDTH_PX,
-                    )
-                }
+                item.data.imageTags
+                    ?.get(ImageType.LOGO)
+                    ?.let { item.id to it }
             }
         }
     val partlyWatched = !item.played && item.playbackPosition > Duration.ZERO
-    var error by remember(logoUrl) { mutableStateOf(false) }
-    if (logoUrl == null || error) return
+    // The box's size in pixels, known after the first layout
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    // Asked from the server at the size it is drawn at, so the server (which scales with good
+    // filtering) does the shrinking and the card draws it about 1:1, rather than the box shrinking
+    // a much bigger picture itself, which looks jagged. Rounded up a little so cards of nearly
+    // the same size share the server's copy. PNG keeps the edges and transparency sharp
+    val request =
+        remember(logo, boxSize) {
+            if (logo == null || boxSize.width <= 0 || boxSize.height <= 0) {
+                null
+            } else {
+                val width = roundUp(boxSize.width)
+                val height = roundUp(boxSize.height)
+                imageUrlService
+                    .getItemImageUrl(
+                        itemId = logo.first,
+                        imageType = ImageType.LOGO,
+                        tag = logo.second,
+                        maxWidth = width,
+                        maxHeight = height,
+                        format = ImageFormat.PNG,
+                    )?.let { url ->
+                        ImageRequest
+                            .Builder(context)
+                            .data(url)
+                            .size(width, height)
+                            .scale(Scale.FIT)
+                            .build()
+                    }
+            }
+        }
+    var error by remember(logo) { mutableStateOf(false) }
+    if (logo == null || error) return
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
     // in its bottom left corner, so wide and tall logos all rest on the same line
     Box(
@@ -74,22 +100,29 @@ fun BoxScope.ChapterCardLogo(
                     // Partly watched (Continue watching): a little higher, clear of the progress bar
                     bottom = if (partlyWatched) Spacing.md + Spacing.xs else Spacing.sm + Spacing.xs,
                 ).fillMaxWidth(LOGO_WIDTH_SHARE)
-                .fillMaxHeight(LOGO_HEIGHT_SHARE),
+                .fillMaxHeight(LOGO_HEIGHT_SHARE)
+                .onSizeChanged { boxSize = it },
     ) {
-        // No size of its own: it takes the logo's shape, scaled down to fit the box
-        AsyncImage(
-            model = logoUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomStart,
-            onError = { error = true },
-        )
+        if (request != null) {
+            // No size of its own: it takes the logo's shape, scaled to fit the box
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomStart,
+                // Smooth scaling for the little that is left to scale
+                filterQuality = FilterQuality.High,
+                onError = { error = true },
+            )
+        }
     }
 }
+
+private fun roundUp(px: Int): Int = (px + LOGO_SIZE_STEP_PX - 1) / LOGO_SIZE_STEP_PX * LOGO_SIZE_STEP_PX
 
 // Share of the card's width and height the logo may take at most
 private const val LOGO_WIDTH_SHARE = 0.5f
 private const val LOGO_HEIGHT_SHARE = 0.38f
 
-// Logos are only shown small on cards, so there is no need to fetch them bigger
-private const val LOGO_MAX_WIDTH_PX = 400
+// Logo sizes asked from the server are rounded up to a multiple of this
+private const val LOGO_SIZE_STEP_PX = 8
