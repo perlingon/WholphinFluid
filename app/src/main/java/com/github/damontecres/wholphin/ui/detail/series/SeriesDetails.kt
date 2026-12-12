@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -110,6 +111,7 @@ import com.github.damontecres.wholphin.ui.detail.movie.InsightsRow
 import com.github.damontecres.wholphin.ui.detail.movie.rememberInsightCards
 import com.github.damontecres.wholphin.ui.discover.DiscoverRow
 import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
+import com.github.damontecres.wholphin.ui.dot
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
@@ -876,6 +878,15 @@ fun SeriesDetailsContent(
                                             ?: insights?.plotShort
                                             ?: series.data.overview,
                                     renewal = shownRenewal,
+                                    // Numbered seasons, specials left out; the server's count
+                                    // until every season is loaded
+                                    seasonCount =
+                                        if (allSeasons.isNotEmpty() && allSeasons.none { it == null }) {
+                                            allSeasons.count { (it?.indexNumber ?: 0) > 0 }.takeIf { it > 0 }
+                                                ?: allSeasons.size
+                                        } else {
+                                            series.data.childCount
+                                        },
                                     showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                                     overviewOnClick = { dialogCards.firstOrNull()?.let { openInsight = it } ?: overviewOnClick() },
                                     onFocusChanged = {
@@ -1360,6 +1371,8 @@ fun SeriesDetailsHeader(
     overview: String?,
     // What is known about the next season, right under the plot
     renewal: SeriesRenewal?,
+    // For "2 seasons" in the line under the title
+    seasonCount: Int?,
     showLogo: Boolean,
     overviewOnClick: () -> Unit,
     onFocusChanged: (FocusState) -> Unit,
@@ -1387,7 +1400,20 @@ fun SeriesDetailsHeader(
                         .padding(start = HeaderUtils.startPadding)
                         .width(FluidLayout.headlineWidth()),
             ) {
-                QuickDetails(series.ui.quickDetails.let { it.copy(basic = it.basicWithoutRuntime) }, null)
+                // "2025 · Comedy · 2 seasons", then the age rating and the star rating
+                val year = series.data.productionYear?.toString()
+                val genre = series.data.genres?.firstOrNull()
+                val seasons = seasonCount?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.season_count, it, it) }
+                val basic =
+                    remember(year, genre, seasons) {
+                        buildAnnotatedString {
+                            listOfNotNull(year, genre, seasons).forEachIndexed { index, part ->
+                                if (index > 0) dot()
+                                append(part)
+                            }
+                        }
+                    }
+                QuickDetails(series.ui.quickDetails.copy(basic = basic), null)
                 overview?.let {
                     OverviewText(
                         overview = it,
