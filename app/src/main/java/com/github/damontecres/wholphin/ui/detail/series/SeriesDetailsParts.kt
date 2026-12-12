@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -79,6 +80,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
+import com.github.damontecres.wholphin.ui.cards.ResumeThumbnail
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEnd
@@ -87,7 +89,6 @@ import com.github.damontecres.wholphin.ui.detail.movie.consensusTagName
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.roundMinutes
-import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.launch
@@ -109,80 +110,95 @@ private val RatingStarColor = Color(0xFFF5C417)
 // The gold of the focused episode's frame
 private val EpisodeFocusColor = Color(0xFFC9A24A)
 
-/** "Episode 1 - Name" in a miniseries, "S1 E1 - Name" otherwise */
+/** "S3 · Episode 2 of 7 · Name", without the season in a miniseries */
 @Composable
-fun episodeTitle(
+fun continueEpisodeTitle(
     episode: BaseItem,
     miniseries: Boolean,
+    // How many episodes the episode's season has, when known
+    episodesInSeason: Int?,
 ): String {
+    val season =
+        episode.data.parentIndexNumber
+            ?.takeIf { !miniseries }
+            ?.let { "S$it" }
     val number =
-        if (miniseries) {
-            episode.data.indexNumber?.let { stringResource(R.string.episode_n, it) }
-        } else {
-            episode.data.seasonEpisode
+        episode.data.indexNumber?.let { n ->
+            episodesInSeason
+                ?.takeIf { it >= n }
+                ?.let { stringResource(R.string.episode_n_of_m, n, it) }
+                ?: stringResource(R.string.episode_n, n)
         }
-    return listOfNotNull(number, episode.name).joinToString(" - ")
+    return listOfNotNull(season, number, episode.name).joinToString(" · ")
 }
 
 /**
- * The episode to start or continue with, at the top of the series page: a heading, the episode's
- * picture (only when continuing), its number and name, and the play button with the time left and the end time
+ * The episode to start or continue with, at the top of the series page: a heading ("Start
+ * watching", "Continue watching" or "Next episode"), the episode's picture (only once started),
+ * its number and name, and the play button with the time left and the end time
  */
 @Composable
 fun SeriesContinueBlock(
     episode: BaseItem,
-    // Some of the series is watched, so the heading reads "Continue"
+    // Some of the series is watched: the picture shows, and the heading reads "Next episode"
     started: Boolean,
     miniseries: Boolean,
+    // How many episodes the episode's season has, for "Episode 2 of 7"
+    episodesInSeason: Int?,
     onPlay: () -> Unit,
     onFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
     playModifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val thumbWidth = 158.dp
-    val thumbHeight = 89.dp
+    val thumbWidth = 124.dp
+    // As tall as the episode's name and the play row beside it, measured; a guess until then
+    var thumbHeight by remember { mutableStateOf(70.dp) }
     val density = LocalDensity.current
     val resume = episode.resumeMs.milliseconds
+    val heading =
+        when {
+            !started -> R.string.start_watching
+            resume > Duration.ZERO -> R.string.continue_watching
+            else -> R.string.next_episode_heading
+        }
     OnBackdropHeader {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = modifier.padding(start = HeaderUtils.startPadding),
         ) {
             Text(
-                text = stringResource(if (started) R.string.continue_string else R.string.start_watching),
+                text = stringResource(heading),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Only once started: the first episode's picture could give away what happens
                 if (started) {
-                    ItemCardImage(
+                    // For an episode watched part way, the picture of the chapter it stopped in
+                    ResumeThumbnail(
                         item = episode,
-                        name = episode.name,
-                        showOverlay = true,
-                        favorite = false,
-                        watched = false,
-                        unwatchedCount = -1,
-                        watchedPercent = episode.data.userData?.playedPercentage,
-                        numberOfVersions = -1,
-                        contentScale = ContentScale.Crop,
-                        fillWidth = with(density) { thumbWidth.roundToPx() },
-                        modifier =
-                            Modifier
-                                .size(thumbWidth, thumbHeight)
-                                .clip(RoundedCornerShape(3.dp)),
+                        resume = resume,
+                        width = thumbWidth,
+                        height = thumbHeight,
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm + Spacing.xs),
+                    modifier =
+                        Modifier.onSizeChanged {
+                            val height = with(density) { it.height.toDp() }
+                            if (height > 0.dp) thumbHeight = height
+                        },
+                ) {
                     Text(
-                        text = episodeTitle(episode, miniseries),
+                        text = continueEpisodeTitle(episode, miniseries, episodesInSeason),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1014,7 +1030,7 @@ fun SeriesRenewalLine(
             )
             renewal.sourceLabel?.let {
                 Text(
-                    text = it,
+                    text = it.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = .66f),
                 )

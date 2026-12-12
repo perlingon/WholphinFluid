@@ -131,6 +131,8 @@ fun ItemCardImage(
     contentScale: ContentScale = ContentScale.Fit,
     // See the other ItemCardImage
     fullSize: Boolean = false,
+    // Which part of the image stays when it is cropped
+    alignment: Alignment = Alignment.Center,
     fallback: @Composable BoxScope.() -> Unit = {
         ItemCardImageFallback(
             name = name,
@@ -160,7 +162,7 @@ fun ItemCardImage(
                     },
                 contentDescription = name,
                 contentScale = contentScale,
-                alignment = Alignment.Center,
+                alignment = alignment,
                 onError = {
                     logCoilError(imageUrl, it.result)
                     imageError = true
