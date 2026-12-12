@@ -616,6 +616,7 @@ fun PersonPageContent(
     openGroup?.let { group ->
         CoStarGroupDialog(
             group = group,
+            self = connections?.person?.takeIf { it.name.isNotBlank() },
             onClickMember = { member ->
                 openGroup = null
                 member.uuid?.let { onOpen(Destination.MediaItem(it, BaseItemKind.PERSON)) }

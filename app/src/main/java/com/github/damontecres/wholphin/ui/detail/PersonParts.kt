@@ -689,6 +689,8 @@ fun CoStarGroupCard(
 @Composable
 fun CoStarGroupDialog(
     group: CoStarGroup,
+    // The page's own person, shown first; clicking them just closes the dialog
+    self: ConnectionPerson?,
     onClickMember: (ConnectionPerson) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -716,12 +718,13 @@ fun CoStarGroupDialog(
                 contentPadding = PaddingValues(vertical = Spacing.sm),
                 modifier = Modifier.focusRestorer(firstFocus),
             ) {
-                itemsIndexed(group.members, key = { _, it -> it.id ?: it.name }) { index, member ->
+                val people = listOfNotNull(self) + group.members.filter { it.id == null || it.id != self?.id }
+                itemsIndexed(people, key = { _, it -> it.id ?: it.name }) { index, member ->
                     CoStarCard(
                         coStar = member,
                         filmsTogether = null,
                         showLibraryCount = true,
-                        onClick = { onClickMember(member) },
+                        onClick = { if (member === self) onDismissRequest() else onClickMember(member) },
                         onLongClick = {},
                         modifier = Modifier.ifElse(index == 0, Modifier.focusRequester(firstFocus)),
                     )
