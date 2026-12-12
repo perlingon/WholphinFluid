@@ -544,91 +544,101 @@ fun coStarGroupTitle(group: CoStarGroup): String {
             stringResource(R.string.person_group_films, titles.joinToString(stringResource(R.string.person_group_and)))
         }
 
+        // A kind this app doesn't know yet, with a ready name
+        name != null && title?.kind != "films" -> {
+            name
+        }
+
+        // Surnames: "Papa & Bakula"
         else -> {
-            group.members.joinToString(", ") { it.name }
+            group.members.joinToString(" & ") { it.name.trim().substringAfterLast(' ') }
         }
     }
 }
 
 /**
- * Co-stars who share exactly the same films with the person, as one card: their faces
- * overlapping, the group's name, and how many films together. Clicking it lists the members
+ * Co-stars who share exactly the same films with the person, as one pill like a single co-star's,
+ * a little wider, with the members' faces overlapping. Clicking it lists the members
  */
 @Composable
 fun CoStarGroupCard(
     group: CoStarGroup,
+    selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Tuning values, kept local so Live Edit picks them up
-    val faceSize = 64.dp
-    val step = 36.dp
-    val cardWidth = 168.dp
-    val faces = group.members.take(3)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.text),
-        modifier = modifier.width(cardWidth),
+    val photoSize = 48.dp
+    val step = 28.dp
+    val maxTextWidth = 220.dp
+    val faces = group.members.take(4)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.White.copy(alpha = if (selected) .22f else .08f),
+                focusedContainerColor = Color.White.copy(alpha = .28f),
+                contentColor = Color(0xFFEDECE8),
+                focusedContentColor = Color.White,
+            ),
+        border =
+            ClickableSurfaceDefaults.border(
+                border =
+                    if (selected) {
+                        Border(BorderStroke(2.dp, Color(0xFFEDECE8)), shape = CircleShape)
+                    } else {
+                        Border.None
+                    },
+                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CircleShape),
+            ),
+        modifier = modifier,
     ) {
-        Card(
-            onClick = onClick,
-            shape = CardDefaults.shape(CircleShape),
-            scale = CardDefaults.scale(focusedScale = 1.1f),
-            border =
-                CardDefaults.border(
-                    focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape),
-                ),
-            colors =
-                CardDefaults.colors(
-                    containerColor = Color.White.copy(alpha = .08f),
-                    focusedContainerColor = Color.White.copy(alpha = .2f),
-                ),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.padding(start = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs, end = Spacing.md),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .padding(Spacing.md - Spacing.xs)
-                        .size(height = faceSize, width = faceSize + step * (faces.size - 1).coerceAtLeast(0)),
-            ) {
+            Box(modifier = Modifier.size(height = photoSize, width = photoSize + step * (faces.size - 1).coerceAtLeast(0))) {
                 faces.forEachIndexed { index, member ->
-                    val url = rememberPersonImageUrl(member.uuid, faceSize)
+                    val url = rememberPersonImageUrl(member.uuid, photoSize)
                     PersonPhoto(
                         imageUrl = url,
                         name = member.name,
                         shape = CircleShape,
-                        fontSize = 18.sp,
+                        fontSize = 14.sp,
                         modifier =
                             Modifier
                                 .offset(x = step * index)
                                 .zIndex((faces.size - index).toFloat())
-                                .size(faceSize)
+                                .size(photoSize)
                                 .background(Color(0xFF2C3036), CircleShape)
                                 .padding(2.dp),
                     )
                 }
             }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.text),
+                modifier = Modifier.widthIn(max = maxTextWidth),
+            ) {
+                Text(
+                    text = coStarGroupTitle(group),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text =
+                        pluralStringResource(R.plurals.person_group_members, group.members.size, group.members.size) +
+                            " · " +
+                            pluralStringResource(R.plurals.person_films_together, group.filmsTogether, group.filmsTogether),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Text(
-            text = coStarGroupTitle(group),
-            style = MaterialTheme.typography.titleSmall,
-            color = BackdropContrast.rowText(),
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = Spacing.xs),
-        )
-        Text(
-            text =
-                pluralStringResource(R.plurals.person_group_members, group.members.size, group.members.size) +
-                    " · " +
-                    pluralStringResource(R.plurals.person_films_together, group.filmsTogether, group.filmsTogether),
-            style = MaterialTheme.typography.bodySmall,
-            color = BackdropContrast.rowText().copy(alpha = .8f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

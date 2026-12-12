@@ -824,6 +824,7 @@ fun PersonPageContent(
                             } else {
                                 CoStarGroupCard(
                                     group = group,
+                                    selected = group.key == openCoStar,
                                     onClick = {
                                         position = RowColumn(COSTARS_CARDS_ROW, index)
                                         openGroup = group
