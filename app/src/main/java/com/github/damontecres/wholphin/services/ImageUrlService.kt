@@ -428,7 +428,7 @@ class ImageUrlService
             fillHeight: Int? = null,
         ): String? {
             val position = item.playbackPosition
-            val chapter = chapters.lastOrNull { it.position <= position } ?: return null
+            val chapter = Chapter.stoppedIn(chapters, position) ?: return null
             return getItemImageUrl(
                 itemId = item.id,
                 imageType = ImageType.CHAPTER,

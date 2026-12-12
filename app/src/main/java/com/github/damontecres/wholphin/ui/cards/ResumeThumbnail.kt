@@ -40,7 +40,7 @@ fun ResumeThumbnail(
             val chapter =
                 resume
                     .takeIf { it > Duration.ZERO }
-                    ?.let { chapterAt(Chapter.fromDto(item.data), it) }
+                    ?.let { Chapter.stoppedIn(Chapter.fromDto(item.data), it) }
             if (chapter != null) {
                 imageUrlService.getItemImageUrl(
                     itemId = chapter.itemId,
@@ -73,9 +73,3 @@ fun ResumeThumbnail(
                 .clip(RoundedCornerShape(3.dp)),
     )
 }
-
-/** The last chapter with a picture that starts at or before [position] */
-private fun chapterAt(
-    chapters: List<Chapter>,
-    position: Duration,
-): Chapter? = chapters.lastOrNull { it.tag != null && it.position <= position }
