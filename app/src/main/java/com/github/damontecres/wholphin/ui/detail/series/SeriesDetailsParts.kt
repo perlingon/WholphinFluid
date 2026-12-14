@@ -60,6 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -803,6 +808,8 @@ fun SeriesEpisodeRow(
     // False hides the focused card's focus, such as while the page still moves focus to the
     // right episode
     showFocus: Boolean = true,
+    // Right from the last episode, such as on to the next season; null leaves right as it is
+    rightOfLast: (() -> Unit)? = null,
 ) {
     // Where the focused episode sits, from the row's (bled) left edge
     val focusedStart = startPadding + bleedStart
@@ -940,6 +947,19 @@ fun SeriesEpisodeRow(
                                 Modifier.focusProperties {
                                     if (index == 0 && leftOfFirst != null) left = leftOfFirst
                                     if (up != null) this.up = up
+                                },
+                            ).then(
+                                if (index == episodes.lastIndex && rightOfLast != null) {
+                                    Modifier.onPreviewKeyEvent {
+                                        if (it.key == Key.DirectionRight) {
+                                            if (it.type == KeyEventType.KeyDown) rightOfLast()
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                } else {
+                                    Modifier
                                 },
                             ),
                 )
