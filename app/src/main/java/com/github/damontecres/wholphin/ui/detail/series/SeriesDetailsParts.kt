@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -92,6 +93,8 @@ import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -142,6 +145,10 @@ fun SeriesContinueBlock(
     episode: BaseItem,
     // Some of the series is watched: the picture shows, and the heading reads "Next episode"
     started: Boolean,
+    // Every aired episode is watched and the season is still on the air: the episode is the
+    // latest one, and the heading reads "Latest episode", with when the next one airs when known
+    caughtUp: Boolean = false,
+    nextAirDate: LocalDateTime? = null,
     miniseries: Boolean,
     // How many episodes the episode's season has, for "Episode 2 of 7"
     episodesInSeason: Int?,
@@ -161,7 +168,15 @@ fun SeriesContinueBlock(
         when {
             !started -> R.string.start_watching
             resume > Duration.ZERO -> R.string.continue_watching
+            caughtUp -> R.string.latest_episode_heading
             else -> R.string.next_episode_heading
+        }
+    // "Latest episode · Next on 21 Dec"
+    val nextAirText =
+        nextAirDate?.takeIf { caughtUp }?.let { date ->
+            val locale = LocalConfiguration.current.locales[0]
+            val pattern = DateFormat.getBestDateTimePattern(locale, "dMMM")
+            stringResource(R.string.next_episode_airs, date.format(DateTimeFormatter.ofPattern(pattern, locale)))
         }
     OnBackdropHeader {
         Column(
@@ -169,7 +184,7 @@ fun SeriesContinueBlock(
             modifier = modifier.padding(start = HeaderUtils.startPadding),
         ) {
             Text(
-                text = stringResource(heading),
+                text = listOfNotNull(stringResource(heading), nextAirText).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

@@ -128,6 +128,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.serializer.toUUID
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.time.Duration
 
@@ -235,6 +236,8 @@ fun SeriesDetails(
                 similar = state.similar,
                 insights = state.insights,
                 nextUp = state.nextUp,
+                caughtUpOnAiringSeason = state.caughtUpOnAiringSeason,
+                nextAirDate = state.nextAirDate,
                 renewal = state.renewal,
                 peopleInEpisode = state.peopleInEpisode,
                 onEpisodeChosen = viewModel::lookupPeopleInEpisode,
@@ -401,6 +404,11 @@ fun SeriesDetailsContent(
     played: Boolean,
     favorite: Boolean,
     canDelete: Boolean,
+    // Every aired episode is watched, but the newest season is still on the air: nextUp is that
+    // season's latest episode, and the season counts as being watched, not finished
+    caughtUpOnAiringSeason: Boolean = false,
+    // When the next episode of that season airs, when known
+    nextAirDate: LocalDateTime? = null,
     onClickItem: (Int, BaseItem) -> Unit,
     onClickPerson: (Person) -> Unit,
     onLongClickItem: (Int, BaseItem) -> Unit,
@@ -488,7 +496,8 @@ fun SeriesDetailsContent(
 
     // Some of the series is watched, so the play buttons read "Continue"
     val started =
-        (nextUp?.resumeMs ?: 0L) > 0L ||
+        caughtUpOnAiringSeason ||
+            (nextUp?.resumeMs ?: 0L) > 0L ||
             series.data.userData?.let {
                 !it.played && ((it.playedPercentage ?: 0.0) > 0.0 || (it.playbackPositionTicks ?: 0L) > 0L)
             } == true ||
@@ -909,6 +918,8 @@ fun SeriesDetailsContent(
                                     SeriesContinueBlock(
                                         episode = nextUp,
                                         started = started,
+                                        caughtUp = caughtUpOnAiringSeason,
+                                        nextAirDate = nextAirDate,
                                         miniseries = miniseries,
                                         episodesInSeason = nextUpSeason?.data?.childCount,
                                         onPlay = {

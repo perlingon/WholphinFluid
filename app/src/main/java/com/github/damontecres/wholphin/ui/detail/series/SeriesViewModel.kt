@@ -72,6 +72,7 @@ import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.showApi
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -82,6 +83,7 @@ import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetNextUpRequest
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
 import timber.log.Timber
+import java.time.LocalDateTime
 import java.util.UUID
 
 @HiltViewModel(assistedFactory = SeriesViewModel.Factory::class)
@@ -626,12 +628,17 @@ class SeriesViewModel
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
                 val result by api.showApi.getNextUp(seriesId = seriesId)
                 val nextUp =
-                    result.items.firstOrNull() ?: api.showApi
-                        .getEpisodes(
-                            seriesId,
-                            limit = 1,
-                        ).content.items
-                        .firstOrNull()
+                    result.items.firstOrNull()
+                        // Caught up on a season still on the air: its latest episode, as shown
+                        ?: state.value.nextUp
+                            ?.data
+                            ?.takeIf { state.value.caughtUpOnAiringSeason }
+                        ?: api.showApi
+                            .getEpisodes(
+                                seriesId,
+                                limit = 1,
+                            ).content.items
+                            .firstOrNull()
                 if (nextUp != null) {
                     withContext(WholphinDispatchers.Main) {
                         navigateTo(Destination.Playback(BaseItem(nextUp)))
@@ -672,10 +679,25 @@ class SeriesViewModel
                             ),
                         ).content.items
                         .firstOrNull()
+                // Nothing left to watch, but the newest season is still on the air: that season
+                // isn't finished, so the page stays on its latest episode rather than going back
+                // to the start of the series
+                val airing =
+                    try {
+                        if (continueWith == null) findAiringSeason(fields) else null
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "Error checking whether series %s is on the air", seriesId)
+                        null
+                    }
+                val caughtUp = airing?.latest?.userData?.played == true
                 // Next up or in progress: the series is being watched
                 continueSeasonNumber = continueWith?.parentIndexNumber
+                    ?: airing?.latest?.parentIndexNumber?.takeIf { caughtUp }
                 val nextUp =
                     continueWith
+                        ?: airing?.latest?.takeIf { caughtUp }
                         ?: api.showApi
                             .getEpisodes(
                                 GetEpisodesRequest(
@@ -686,12 +708,97 @@ class SeriesViewModel
                                 ),
                             ).content.items
                             .firstOrNull()
-                _state.update { it.copy(nextUp = nextUp?.let { BaseItem(it) }) }
+                _state.update {
+                    it.copy(
+                        nextUp = nextUp?.let { BaseItem(it) },
+                        caughtUpOnAiringSeason = caughtUp,
+                        nextAirDate = airing?.nextAirDate.takeIf { caughtUp },
+                    )
+                }
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
                 Timber.e(ex, "Error fetching next up for series %s", seriesId)
             }
+        }
+
+        /** The newest season while it is still on the air, see [findAiringSeason] */
+        private class AiringSeason(
+            // The season's newest episode that has aired
+            val latest: BaseItemDto,
+            // When its next episode airs, when the server knows
+            val nextAirDate: LocalDateTime?,
+        )
+
+        /**
+         * The season on the air now, or null. A series the server lists as ended never has one.
+         * Otherwise the season of the newest aired episode counts as on the air when an episode
+         * of that same season is still to come (the server lists future episodes when its
+         * metadata has them), or, when no future episode is known, when that newest episode aired
+         * within [AIRING_GAP_DAYS] days. An announced episode of a later season means this one has
+         * ended.
+         */
+        private suspend fun findAiringSeason(fields: List<ItemFields>): AiringSeason? {
+            val series = state.value.series.successValue ?: return null
+            if (series.data.status.equals("Ended", ignoreCase = true)) return null
+            val now = LocalDateTime.now()
+            val userId = serverRepository.currentUser?.id
+            val latest =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            parentId = seriesId,
+                            userId = userId,
+                            recursive = true,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            isMissing = false,
+                            maxPremiereDate = now,
+                            sortBy = listOf(ItemSortBy.PREMIERE_DATE),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            fields = fields,
+                            enableUserData = true,
+                            limit = 1,
+                        ),
+                    ).content.items
+                    .firstOrNull() ?: return null
+            // Specials aren't a season on the air
+            val seasonNumber = latest.parentIndexNumber?.takeIf { it > 0 } ?: return null
+            val upcoming =
+                try {
+                    api.libraryApi
+                        .getItems(
+                            GetItemsRequest(
+                                parentId = seriesId,
+                                userId = userId,
+                                recursive = true,
+                                includeItemTypes = listOf(BaseItemKind.EPISODE),
+                                minPremiereDate = now,
+                                sortBy = listOf(ItemSortBy.PREMIERE_DATE),
+                                sortOrder = listOf(SortOrder.ASCENDING),
+                                limit = 5,
+                            ),
+                        ).content.items
+                        .firstOrNull { (it.parentIndexNumber ?: 0) > 0 }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Error fetching upcoming episodes for series %s", seriesId)
+                    null
+                }
+            val airing =
+                when {
+                    upcoming != null -> upcoming.parentIndexNumber == seasonNumber
+                    else -> latest.premiereDate?.let { it.isAfter(now.minusDays(AIRING_GAP_DAYS)) } == true
+                }
+            Timber.v(
+                "Series %s: season %s on the air=%s (latest %s, upcoming %s)",
+                seriesId,
+                seasonNumber,
+                airing,
+                latest.premiereDate,
+                upcoming?.premiereDate,
+            )
+            return if (airing) AiringSeason(latest, upcoming?.premiereDate) else null
         }
 
         fun navigateTo(destination: Destination) {
@@ -1058,6 +1165,11 @@ data class SeriesState(
     val insights: MediaInsights? = null,
     // The episode to start or continue with
     val nextUp: BaseItem? = null,
+    // Every aired episode is watched but the newest season is still on the air: nextUp is then
+    // that season's latest episode, and the season isn't counted as finished
+    val caughtUpOnAiringSeason: Boolean = false,
+    // When the next episode of that season airs, when the server knows
+    val nextAirDate: LocalDateTime? = null,
     // TMDb's type, such as "Miniseries", from the Media Insights plugin
     val seriesType: String? = null,
     // What is known about the next season
@@ -1067,3 +1179,9 @@ data class SeriesState(
     val isMiniseries: Boolean
         get() = (seriesType ?: insights?.seriesType).equals("Miniseries", ignoreCase = true)
 }
+
+/**
+ * With no future episode known: how long after its newest episode aired a season still counts as
+ * on the air. Covers a weekly show's short breaks. An educated guess, not measured
+ */
+private const val AIRING_GAP_DAYS = 45L

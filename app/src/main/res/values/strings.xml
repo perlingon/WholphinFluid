@@ -1117,6 +1117,8 @@
     <string name="play_episode_n">Play episode %1$d</string>
     <string name="episode_n_of_m">Episode %1$d of %2$d</string>
     <string name="next_episode_heading">Next episode</string>
+    <string name="latest_episode_heading">Latest episode</string>
+    <string name="next_episode_airs">Next on %1$s</string>
     <plurals name="episode_count">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
