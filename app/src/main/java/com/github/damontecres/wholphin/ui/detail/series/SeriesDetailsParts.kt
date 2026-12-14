@@ -103,6 +103,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -608,17 +609,26 @@ private fun DetailLine(text: String) {
 }
 
 /**
- * How soon an episode still to air airs, for its card's picture: "Airs today", "Airs tomorrow"
- * or "Airs in 3 days"; "Date not announced" without a date
+ * How soon an episode still to air airs, for its card's picture: "Airs today", "Airs tomorrow",
+ * "Airs in 3 days" or, from [WEEKS_FROM_DAYS] days on, "Airs in 3 weeks"; "Date not announced"
+ * without a date
  */
+// From this many days away, how soon an episode airs is told in weeks
+private const val WEEKS_FROM_DAYS = 14
+
 @Composable
 fun upcomingCountdownText(episode: BaseItem): String {
     val date = episode.data.premiereDate ?: return stringResource(R.string.air_date_unknown)
     val days = ChronoUnit.DAYS.between(LocalDate.now(), date.toLocalDate()).toInt()
     return when {
         days <= 0 -> stringResource(R.string.airs_today)
+
         days == 1 -> stringResource(R.string.airs_tomorrow)
-        else -> LocalResources.current.getQuantityString(R.plurals.airs_in_days, days, days)
+
+        days < WEEKS_FROM_DAYS -> LocalResources.current.getQuantityString(R.plurals.airs_in_days, days, days)
+
+        // Further off in whole weeks, rounded: 17 days is "in 2 weeks", 18 "in 3 weeks"
+        else -> (days / 7.0).roundToInt().let { LocalResources.current.getQuantityString(R.plurals.airs_in_weeks, it, it) }
     }
 }
 

@@ -1134,6 +1134,10 @@
         <item quantity="one">Airs in %1$d day</item>
         <item quantity="other">Airs in %1$d days</item>
     </plurals>
+    <plurals name="airs_in_weeks">
+        <item quantity="one">Airs in %1$d week</item>
+        <item quantity="other">Airs in %1$d weeks</item>
+    </plurals>
     <plurals name="season_count">
         <item quantity="one">%1$d season</item>
         <item quantity="other">%1$d seasons</item>

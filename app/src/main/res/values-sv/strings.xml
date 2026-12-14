@@ -794,6 +794,10 @@
         <item quantity="one">Sänds om %1$d dag</item>
         <item quantity="other">Sänds om %1$d dagar</item>
     </plurals>
+    <plurals name="airs_in_weeks">
+        <item quantity="one">Sänds om %1$d vecka</item>
+        <item quantity="other">Sänds om %1$d veckor</item>
+    </plurals>
     <plurals name="season_count">
         <item quantity="one">%1$d säsong</item>
         <item quantity="other">%1$d säsonger</item>
