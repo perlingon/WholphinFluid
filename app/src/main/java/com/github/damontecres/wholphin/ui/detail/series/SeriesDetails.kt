@@ -1275,19 +1275,8 @@ fun SeriesDetailsContent(
                                             // The plot and buttons keep the tallest height they have had, so the
                                             // page does not jump while the next season's episodes load
                                             Box(modifier = Modifier.heightIn(min = episodeBlockHeight)) {
-                                                val upcomingEpisode =
-                                                    rowEpisodes.getOrNull(focusedEpisode)?.takeIf { focusedEpisode >= airedCount }
-                                                if (upcomingEpisode != null) {
-                                                    // Still to air: when, and no buttons
-                                                    SeriesTextBlock(
-                                                        heading = null,
-                                                        text = upcomingAirText(upcomingEpisode, long = true),
-                                                        textMaxWidth = 457.dp,
-                                                        maxLines = 3,
-                                                        buttons = {},
-                                                        modifier = Modifier.padding(start = rowStart),
-                                                    )
-                                                }
+                                                // An episode still to air has no plot or buttons here: its
+                                                // card says when it airs
                                                 seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
                                                     SeriesTextBlock(
                                                         heading = null,

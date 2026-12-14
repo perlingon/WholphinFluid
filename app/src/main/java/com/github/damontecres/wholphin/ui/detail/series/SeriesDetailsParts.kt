@@ -605,12 +605,6 @@ private fun DetailLine(text: String) {
     )
 }
 
-/** An episode's air date, such as "21 Dec", or that it has none yet */
-@Composable
-fun upcomingDateText(episode: BaseItem): String =
-    episode.data.premiereDate?.let { formatAirDate(it, "dMMM") }
-        ?: stringResource(R.string.air_date_unknown)
-
 /**
  * When an episode still to air airs: "Airs 21 Dec", or with [long] "Airs Sunday 21 December";
  * "Date not announced" without a date
@@ -703,7 +697,7 @@ fun SeriesEpisodeCard(
                     ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier)
             if (episode == null || upcoming) {
                 // Not loaded yet: a plain dark fade on the diagonal, no icon. Still to air: the
-                // same, with its air date in the middle
+                // same, with when it airs in the middle ("Airs Monday 14 December")
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
@@ -721,7 +715,7 @@ fun SeriesEpisodeCard(
                 ) {
                     if (upcoming && episode != null) {
                         Text(
-                            text = upcomingDateText(episode),
+                            text = upcomingAirText(episode, long = true),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
