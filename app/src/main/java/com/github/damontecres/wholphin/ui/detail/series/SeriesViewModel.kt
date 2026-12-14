@@ -753,7 +753,21 @@ class SeriesViewModel
         ): List<BaseItem> {
             val series = state.value.series.successValue ?: return emptyList()
             val seasonNumber = seasonNum?.takeIf { it > 0 } ?: return emptyList()
-            if (!TmdbService.ENABLED || series.data.status.equals("Ended", ignoreCase = true)) return emptyList()
+            if (!TmdbService.ENABLED) {
+                Timber.i("Episodes still to air: no TMDB key in this build")
+                return emptyList()
+            }
+            if (series.data.status.equals("Ended", ignoreCase = true)) {
+                Timber.i("Episodes still to air: series %s is ended", seriesId)
+                return emptyList()
+            }
+            if (series.data.providerIds
+                    ?.get("Tmdb")
+                    .isNullOrBlank()
+            ) {
+                Timber.i("Episodes still to air: series %s has no TMDB id", seriesId)
+                return emptyList()
+            }
             val now = LocalDateTime.now()
             val userId = serverRepository.currentUser?.id
             val lastPresent =
@@ -773,9 +787,9 @@ class SeriesViewModel
                     ?.indexNumber ?: 0
             // From TMDB: the server's own missing episodes setting is too broad to rely on
             val today = now.toLocalDate()
+            val tmdbEpisodes = tmdbService.seasonEpisodes(series, seasonNumber)
             val fromTmdb =
-                tmdbService
-                    .seasonEpisodes(series, seasonNumber)
+                tmdbEpisodes
                     .orEmpty()
                     .filter { it.episodeNumber > lastPresent && it.airDate?.isBefore(today) != true }
                     .map { episode ->
@@ -790,7 +804,14 @@ class SeriesViewModel
                             seasonId = seasonId,
                         )
                     }
-            Timber.v("Season %s: %d episodes still to air from TMDB", seasonId, fromTmdb.size)
+            Timber.i(
+                "Episodes still to air: season %s of %s, last present episode %d, TMDB lists %s, %d still to air",
+                seasonNumber,
+                seriesId,
+                lastPresent,
+                tmdbEpisodes?.size ?: "nothing (request failed)",
+                fromTmdb.size,
+            )
             return fromTmdb.sortedBy { it.indexNumber }.map { BaseItem(it) }
         }
 
@@ -844,7 +865,7 @@ class SeriesViewModel
                     nextSeason != null -> nextSeason == seasonNumber
                     else -> latest.premiereDate?.let { it.isAfter(now.minusDays(AIRING_GAP_DAYS)) } == true
                 }
-            Timber.v(
+            Timber.i(
                 "Series %s: season %s on the air=%s (latest %s, next %s)",
                 seriesId,
                 seasonNumber,
