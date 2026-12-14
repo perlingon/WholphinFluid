@@ -465,6 +465,8 @@ class SeriesViewModel
                 GetEpisodesRequest(
                     seriesId = seriesId,
                     seasonId = seasonId,
+                    // The series page lists episodes still to air after these, by themselves
+                    isMissing = if (seriesPageType == SeriesPageType.DETAILS) false else null,
                     sortBy = ItemSortBy.INDEX_NUMBER,
                     fields =
                         listOf(
@@ -538,6 +540,24 @@ class SeriesViewModel
                     }
                 // Another season may have been chosen while this one loaded
                 if (episodesSeasonId == seasonId) _state.update { it.copy(episodes = episodes) }
+            }
+            if (seriesPageType == SeriesPageType.DETAILS &&
+                state.value.upcoming?.seasonId != seasonId
+            ) {
+                viewModelScope.launchIO {
+                    val upcoming =
+                        try {
+                            findUpcomingEpisodes(seasonId, seasonNum)
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "Error finding episodes still to air for season %s", seasonId)
+                            emptyList()
+                        }
+                    if (episodesSeasonId == seasonId) {
+                        _state.update { it.copy(upcoming = UpcomingEpisodes(seasonId, upcoming)) }
+                    }
+                }
             }
             viewModelScope.launchIO {
                 val extras = extrasService.getExtras(seasonId)
@@ -722,19 +742,71 @@ class SeriesViewModel
             }
         }
 
+        /**
+         * A season's episodes still to air, in order, as TMDB lists them (only when the app has a
+         * TMDB key): episodes after the season's last present one, not aired yet or without a
+         * date. None for a series the server lists as ended
+         */
+        private suspend fun findUpcomingEpisodes(
+            seasonId: UUID,
+            seasonNum: Int?,
+        ): List<BaseItem> {
+            val series = state.value.series.successValue ?: return emptyList()
+            val seasonNumber = seasonNum?.takeIf { it > 0 } ?: return emptyList()
+            if (!TmdbService.ENABLED || series.data.status.equals("Ended", ignoreCase = true)) return emptyList()
+            val now = LocalDateTime.now()
+            val userId = serverRepository.currentUser?.id
+            val lastPresent =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            parentId = seasonId,
+                            userId = userId,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            isMissing = false,
+                            sortBy = listOf(ItemSortBy.INDEX_NUMBER),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            limit = 1,
+                        ),
+                    ).content.items
+                    .firstOrNull()
+                    ?.indexNumber ?: 0
+            // From TMDB: the server's own missing episodes setting is too broad to rely on
+            val today = now.toLocalDate()
+            val fromTmdb =
+                tmdbService
+                    .seasonEpisodes(series, seasonNumber)
+                    .orEmpty()
+                    .filter { it.episodeNumber > lastPresent && it.airDate?.isBefore(today) != true }
+                    .map { episode ->
+                        BaseItemDto(
+                            id = UUID.nameUUIDFromBytes("tmdb:$seriesId/$seasonNumber/${episode.episodeNumber}".toByteArray()),
+                            type = BaseItemKind.EPISODE,
+                            name = episode.name,
+                            indexNumber = episode.episodeNumber,
+                            parentIndexNumber = seasonNumber,
+                            premiereDate = episode.airDate?.atStartOfDay(),
+                            seriesId = seriesId,
+                            seasonId = seasonId,
+                        )
+                    }
+            Timber.v("Season %s: %d episodes still to air from TMDB", seasonId, fromTmdb.size)
+            return fromTmdb.sortedBy { it.indexNumber }.map { BaseItem(it) }
+        }
+
         /** The newest season while it is still on the air, see [findAiringSeason] */
         private class AiringSeason(
             // The season's newest episode that has aired
             val latest: BaseItemDto,
-            // When its next episode airs, when the server knows
+            // When its next episode airs, when known
             val nextAirDate: LocalDateTime?,
         )
 
         /**
          * The season on the air now, or null. A series the server lists as ended never has one.
          * Otherwise the season of the newest aired episode counts as on the air when an episode
-         * of that same season is still to come (the server lists future episodes when its
-         * metadata has them), or, when no future episode is known, when that newest episode aired
+         * of that same season is still to come by TMDB's next episode to air (when the app has a
+         * TMDB key), or, when no next episode is known, when that newest episode aired
          * within [AIRING_GAP_DAYS] days. An announced episode of a later season means this one has
          * ended.
          */
@@ -763,42 +835,24 @@ class SeriesViewModel
                     .firstOrNull() ?: return null
             // Specials aren't a season on the air
             val seasonNumber = latest.parentIndexNumber?.takeIf { it > 0 } ?: return null
-            val upcoming =
-                try {
-                    api.libraryApi
-                        .getItems(
-                            GetItemsRequest(
-                                parentId = seriesId,
-                                userId = userId,
-                                recursive = true,
-                                includeItemTypes = listOf(BaseItemKind.EPISODE),
-                                minPremiereDate = now,
-                                sortBy = listOf(ItemSortBy.PREMIERE_DATE),
-                                sortOrder = listOf(SortOrder.ASCENDING),
-                                limit = 5,
-                            ),
-                        ).content.items
-                        .firstOrNull { (it.parentIndexNumber ?: 0) > 0 }
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w(ex, "Error fetching upcoming episodes for series %s", seriesId)
-                    null
-                }
+            // TMDB's next episode to air, when the app has a key
+            val tmdbNext = tmdbService.nextEpisode(series)
+            val nextSeason = tmdbNext?.seasonNumber
+            val nextDate = tmdbNext?.airDate?.atStartOfDay()
             val airing =
                 when {
-                    upcoming != null -> upcoming.parentIndexNumber == seasonNumber
+                    nextSeason != null -> nextSeason == seasonNumber
                     else -> latest.premiereDate?.let { it.isAfter(now.minusDays(AIRING_GAP_DAYS)) } == true
                 }
             Timber.v(
-                "Series %s: season %s on the air=%s (latest %s, upcoming %s)",
+                "Series %s: season %s on the air=%s (latest %s, next %s)",
                 seriesId,
                 seasonNumber,
                 airing,
                 latest.premiereDate,
-                upcoming?.premiereDate,
+                nextDate,
             )
-            return if (airing) AiringSeason(latest, upcoming?.premiereDate) else null
+            return if (airing) AiringSeason(latest, nextDate) else null
         }
 
         fun navigateTo(destination: Destination) {
@@ -1170,6 +1224,8 @@ data class SeriesState(
     val caughtUpOnAiringSeason: Boolean = false,
     // When the next episode of that season airs, when the server knows
     val nextAirDate: LocalDateTime? = null,
+    // The chosen season's episodes still to air, listed after its other episodes
+    val upcoming: UpcomingEpisodes? = null,
     // TMDb's type, such as "Miniseries", from the Media Insights plugin
     val seriesType: String? = null,
     // What is known about the next season
@@ -1185,3 +1241,9 @@ data class SeriesState(
  * on the air. Covers a weekly show's short breaks. An educated guess, not measured
  */
 private const val AIRING_GAP_DAYS = 45L
+
+/** A season's episodes still to air, from the server or TMDB; not playable */
+data class UpcomingEpisodes(
+    val seasonId: UUID,
+    val episodes: List<BaseItem>,
+)

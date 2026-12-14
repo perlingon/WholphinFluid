@@ -237,6 +237,7 @@ fun SeriesDetails(
                 insights = state.insights,
                 nextUp = state.nextUp,
                 caughtUpOnAiringSeason = state.caughtUpOnAiringSeason,
+                upcomingEpisodes = state.upcoming,
                 nextAirDate = state.nextAirDate,
                 renewal = state.renewal,
                 peopleInEpisode = state.peopleInEpisode,
@@ -409,6 +410,8 @@ fun SeriesDetailsContent(
     caughtUpOnAiringSeason: Boolean = false,
     // When the next episode of that season airs, when known
     nextAirDate: LocalDateTime? = null,
+    // The chosen season's episodes still to air, listed after the others
+    upcomingEpisodes: UpcomingEpisodes? = null,
     onClickItem: (Int, BaseItem) -> Unit,
     onClickPerson: (Person) -> Unit,
     onLongClickItem: (Int, BaseItem) -> Unit,
@@ -567,12 +570,25 @@ fun SeriesDetailsContent(
             ?: 0
     }
     val selectedSeasonItem = seasons.getOrNull(selectedSeason)
-    // "12 episodes" for the chosen season
+    // The chosen season's episodes still to air
+    val upcoming =
+        upcomingEpisodes
+            ?.takeIf { it.seasonId == selectedSeasonItem?.id }
+            ?.episodes
+            .orEmpty()
+    // "12 episodes" for the chosen season, or "3 of 6 episodes" while some are still to air
     val episodeCountText =
         (
             episodeList?.takeIf { it.seasonId == selectedSeasonItem?.id }?.episodes?.size
                 ?: selectedSeasonItem?.data?.childCount
-        )?.let { resources.getQuantityString(R.plurals.episode_count, it, it) }
+        )?.let { aired ->
+            if (upcoming.isEmpty()) {
+                resources.getQuantityString(R.plurals.episode_count, aired, aired)
+            } else {
+                val total = aired + upcoming.size
+                resources.getQuantityString(R.plurals.episode_count_of, total, aired, total)
+            }
+        }
     // Seasons listed beside the episodes only with more than one; otherwise the episodes tab says
     // how many there are ("13 episodes")
     val showSeasonList = seasons.size > 1 && !miniseries
@@ -605,6 +621,18 @@ fun SeriesDetailsContent(
     val seasonEpisodes: List<BaseItem?> =
         loadedEpisodes?.episodes
             ?: List((selectedSeasonItem?.data?.childCount ?: 1).coerceAtLeast(1)) { null }
+    // The row: the season's episodes, then once they are loaded the ones still to air, from
+    // index [airedCount] on
+    val airedCount = seasonEpisodes.size
+    val rowEpisodes: List<BaseItem?> =
+        if (loadedEpisodes != null && upcoming.isNotEmpty()) {
+            // A view, not a copy: the loaded episodes keep filling in as their pages arrive
+            remember(System.identityHashCode(loadedEpisodes.episodes), upcoming) {
+                FollowedBy(loadedEpisodes.episodes, upcoming)
+            }
+        } else {
+            seasonEpisodes
+        }
     // The episode to start at, before the episodes are loaded: the one the page was opened for,
     // or the one to watch next, by its number
     val guessedEpisode =
@@ -1146,7 +1174,8 @@ fun SeriesDetailsContent(
                                             // made again (losing focus) when they arrive
                                             key(selectedSeasonItem?.id ?: initialSeasonEpisode?.seasonId) {
                                                 SeriesEpisodeRow(
-                                                    episodes = seasonEpisodes,
+                                                    episodes = rowEpisodes,
+                                                    upcomingFrom = airedCount,
                                                     growOnFocus = true,
                                                     currentIndex = focusedEpisode,
                                                     startPadding = rowStart,
@@ -1156,13 +1185,14 @@ fun SeriesDetailsContent(
                                                     currentRequester = currentEpisodeRequester,
                                                     // Up goes to the Episodes tab, not the nearest one
                                                     up = tabRequesters[EPISODES_TAB],
-                                                    onClick = { _, item ->
+                                                    // An episode still to air can't be played
+                                                    onClick = { index, item ->
                                                         position = SEASONS_ROW
-                                                        playEpisode(item)
+                                                        if (index < airedCount) playEpisode(item)
                                                     },
                                                     onLongClick = { index, item ->
                                                         position = SEASONS_ROW
-                                                        onLongClickItem(index, item)
+                                                        if (index < airedCount) onLongClickItem(index, item)
                                                     },
                                                     // No focus frame until focus sits on the current episode
                                                     showFocus = !placeEpisodeFocus,
@@ -1187,6 +1217,19 @@ fun SeriesDetailsContent(
                                             // The plot and buttons keep the tallest height they have had, so the
                                             // page does not jump while the next season's episodes load
                                             Box(modifier = Modifier.heightIn(min = episodeBlockHeight)) {
+                                                val upcomingEpisode =
+                                                    rowEpisodes.getOrNull(focusedEpisode)?.takeIf { focusedEpisode >= airedCount }
+                                                if (upcomingEpisode != null) {
+                                                    // Still to air: when, and no buttons
+                                                    SeriesTextBlock(
+                                                        heading = null,
+                                                        text = upcomingAirText(upcomingEpisode, long = true),
+                                                        textMaxWidth = 457.dp,
+                                                        maxLines = 3,
+                                                        buttons = {},
+                                                        modifier = Modifier.padding(start = rowStart),
+                                                    )
+                                                }
                                                 seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
                                                     SeriesTextBlock(
                                                         heading = null,
@@ -1520,4 +1563,14 @@ fun buildDialogForSeason(
         fromLongClick = true,
         items = items,
     )
+}
+
+/** [first], then [then], without copying [first] */
+private class FollowedBy(
+    private val first: List<BaseItem?>,
+    private val then: List<BaseItem>,
+) : AbstractList<BaseItem?>() {
+    override val size: Int get() = first.size + then.size
+
+    override fun get(index: Int): BaseItem? = if (index < first.size) first[index] else then[index - first.size]
 }

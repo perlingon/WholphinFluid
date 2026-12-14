@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -174,9 +175,7 @@ fun SeriesContinueBlock(
     // "Latest episode · Next on 21 Dec"
     val nextAirText =
         nextAirDate?.takeIf { caughtUp }?.let { date ->
-            val locale = LocalConfiguration.current.locales[0]
-            val pattern = DateFormat.getBestDateTimePattern(locale, "dMMM")
-            stringResource(R.string.next_episode_airs, date.format(DateTimeFormatter.ofPattern(pattern, locale)))
+            stringResource(R.string.next_episode_airs, formatAirDate(date, "dMMM"))
         }
     OnBackdropHeader {
         Column(
@@ -607,6 +606,34 @@ private fun DetailLine(text: String) {
     )
 }
 
+/** An episode's air date, such as "21 Dec", or that it has none yet */
+@Composable
+fun upcomingDateText(episode: BaseItem): String =
+    episode.data.premiereDate?.let { formatAirDate(it, "dMMM") }
+        ?: stringResource(R.string.air_date_unknown)
+
+/**
+ * When an episode still to air airs: "Airs 21 Dec", or with [long] "Airs Sunday 21 December";
+ * "Date not announced" without a date
+ */
+@Composable
+fun upcomingAirText(
+    episode: BaseItem,
+    long: Boolean,
+): String =
+    episode.data.premiereDate?.let {
+        stringResource(R.string.airs_on, formatAirDate(it, if (long) "EEEEdMMMM" else "dMMM"))
+    } ?: stringResource(R.string.air_date_unknown)
+
+@Composable
+private fun formatAirDate(
+    date: LocalDateTime,
+    skeleton: String,
+): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
+}
+
 /**
  * An episode: its picture, then "1.  Name" and the length. With [growOnFocus] it grows when it
  * has focus, the picture framed in gold
@@ -627,6 +654,8 @@ fun SeriesEpisodeCard(
     // False shows the card as not focused even when it has focus, such as while the page still
     // moves focus to the right episode
     showFocus: Boolean = true,
+    // Still to air: no picture, its air date instead, and when it airs under its name
+    upcoming: Boolean = false,
 ) {
     val width = EpisodeCardWidth
     val imageHeight = 111.dp
@@ -673,9 +702,11 @@ fun SeriesEpisodeCard(
                     .then(
                         if (focused) Modifier.border(2.dp, EpisodeFocusColor, shape) else Modifier,
                     ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier)
-            if (episode == null) {
-                // Not loaded yet: a plain dark fade on the diagonal, no icon
+            if (episode == null || upcoming) {
+                // Not loaded yet: a plain dark fade on the diagonal, no icon. Still to air: the
+                // same, with its air date in the middle
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier =
                         imageModifier.drawBehind {
                             // At 45 degrees, from the top left corner to the bottom right one
@@ -688,7 +719,18 @@ fun SeriesEpisodeCard(
                                 ),
                             )
                         },
-                )
+                ) {
+                    if (upcoming && episode != null) {
+                        Text(
+                            text = upcomingDateText(episode),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = Spacing.sm),
+                        )
+                    }
+                }
             } else {
                 ItemCardImage(
                     item = episode,
@@ -730,7 +772,15 @@ fun SeriesEpisodeCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (runtime == null && rating == null) {
+                        if (upcoming && episode != null) {
+                            Text(
+                                text = upcomingAirText(episode, long = false),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (runtime == null && rating == null) {
                             Text(text = " ", style = MaterialTheme.typography.bodySmall)
                         }
                         runtime?.let {
@@ -818,6 +868,8 @@ fun SeriesEpisodeRow(
     // False hides the focused card's focus, such as while the page still moves focus to the
     // right episode
     showFocus: Boolean = true,
+    // Episodes from this index on are still to air
+    upcomingFrom: Int = Int.MAX_VALUE,
 ) {
     // Where the focused episode sits, from the row's (bled) left edge
     val focusedStart = startPadding + bleedStart
@@ -927,6 +979,7 @@ fun SeriesEpisodeRow(
             itemsIndexed(episodes) { index, episode ->
                 SeriesEpisodeCard(
                     episode = episode,
+                    upcoming = index >= upcomingFrom,
                     growOnFocus = growOnFocus,
                     current = index == currentIndex,
                     showFocus = showFocus,
