@@ -47,7 +47,7 @@ fun rememberShortPlot(item: BaseItem?): String? {
     LaunchedEffect(item.id, overview) {
         if (plot.value == null) {
             // Not in memory: read from disk or the server (usually fetched ahead, see prefetch)
-            plot.value = withTimeoutOrNull(1_500) { service.get(item.id) }?.plotShort ?: overview
+            plot.value = withTimeoutOrNull(1_500) { service.get(item.id, waitForCheck = false) }?.plotShort ?: overview
         }
     }
     return plot.value
