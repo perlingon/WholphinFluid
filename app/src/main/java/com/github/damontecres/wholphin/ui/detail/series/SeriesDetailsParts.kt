@@ -752,10 +752,18 @@ fun SeriesEpisodeCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.graphicsLayer { alpha = 1f - (1f - colour) * (1f - dimmedTextAlpha) },
             ) {
+                // A still to air episode without a title yet: "Episode 7"
+                val untitledUpcoming =
+                    episode
+                        ?.takeIf { upcoming && it.name.isNullOrBlank() }
+                        ?.data
+                        ?.indexNumber
+                        ?.let { stringResource(R.string.episode_n, it) }
                 Text(
                     text =
-                        listOfNotNull(episode?.data?.indexNumber?.let { "$it." }, episode?.name)
-                            .joinToString("  "),
+                        untitledUpcoming
+                            ?: listOfNotNull(episode?.data?.indexNumber?.let { "$it." }, episode?.name)
+                                .joinToString("  "),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
