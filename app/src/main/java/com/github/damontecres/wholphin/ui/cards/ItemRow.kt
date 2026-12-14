@@ -72,7 +72,8 @@ fun <T> ItemRow(
                     }
                 },
     ) {
-        ItemRowTitle(title)
+        // An empty title leaves the headline out, such as under a tab that already says it
+        if (title.isNotEmpty()) ItemRowTitle(title)
 
         LazyRow(
             state = state,

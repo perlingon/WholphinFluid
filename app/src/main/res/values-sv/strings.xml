@@ -820,4 +820,27 @@
     <string name="media_insights_show_awards">Priser</string>
     <string name="media_insights_show_renewal">Nyheter om nästa säsong</string>
     <string name="media_insights_show_carousel_plots">Korta handlingar i karuseller</string>
+    <string name="media_insights_show_connections">Kopplingar på personsidor</string>
+    <string name="person_tab_movies">Filmer (%1$d)</string>
+    <string name="person_tab_shows">TV-serier (%1$d)</string>
+    <string name="person_directed_by">%1$s regisseras ofta av</string>
+    <string name="person_themes">%1$s återkommer i</string>
+    <string name="person_frequent_costars">%1$s spelar ofta med</string>
+    <string name="person_theme_count">%1$d av %2$d</string>
+    <plurals name="person_films_together">
+        <item quantity="one">%1$d film ihop</item>
+        <item quantity="other">%1$d filmer ihop</item>
+    </plurals>
+    <string name="person_group_series">%1$s-gänget</string>
+    <string name="person_group_director">%1$s-gänget</string>
+    <string name="person_group_films">Från %1$s</string>
+    <string name="person_group_and">" och "</string>
+    <plurals name="person_group_members">
+        <item quantity="one">%1$d skådespelare</item>
+        <item quantity="other">%1$d skådespelare</item>
+    </plurals>
+    <string name="person_main_roles">Huvudroller</string>
+    <string name="person_guest_roles">Gästroller</string>
+    <string name="person_directed_episodes">Regisserade avsnitt</string>
+    <string name="person_often_directs">%1$s regisserar ofta</string>
 </resources>

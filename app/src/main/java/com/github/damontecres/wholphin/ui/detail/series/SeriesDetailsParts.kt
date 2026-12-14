@@ -258,8 +258,6 @@ fun SeriesSectionTabs(
 ) {
     // Tuning values, kept local so Live Edit picks them up
     val bandHeight = 61.dp
-    val otherTabColor = Color(0xFFC6C6C8)
-    val underlineColor = Color(0xFFEDECE8)
     // Coming into the tabs, by moving or by a focus request on the whole row, focus goes to the
     // chosen tab, not the one that happens to be nearest or first
     Row(
@@ -287,56 +285,83 @@ fun SeriesSectionTabs(
             logoMaxHeight = 45.dp,
             small = true,
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { index, label ->
-                val active = index == selected
-                Surface(
-                    onClick = { onSelect(index) },
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                    colors =
-                        ClickableSurfaceDefaults.colors(
-                            containerColor = Color.Transparent,
-                            focusedContainerColor = Color.White.copy(alpha = .12f),
-                            contentColor = if (active) underlineColor else otherTabColor,
-                            focusedContentColor = Color.White,
-                        ),
+        SectionTabStrip(
+            labels = labels,
+            selected = selected,
+            onSelect = onSelect,
+            tabRequesters = tabRequesters,
+            down = down,
+            trailingText = trailingText,
+        )
+    }
+}
+
+/**
+ * Tabs with a line under the chosen one, such as "Episodes" and "Overview" on a series page or
+ * "Movies (12)" and "TV shows (3)" on a person page. The tab with focus is the chosen one
+ */
+@Composable
+fun SectionTabStrip(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    tabRequesters: List<FocusRequester>,
+    modifier: Modifier = Modifier,
+    down: FocusRequester? = null,
+    trailingText: String? = null,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val otherTabColor = Color(0xFFC6C6C8)
+    val underlineColor = Color(0xFFEDECE8)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            Surface(
+                onClick = { onSelect(index) },
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                colors =
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.White.copy(alpha = .12f),
+                        contentColor = if (active) underlineColor else otherTabColor,
+                        focusedContentColor = Color.White,
+                    ),
+                modifier =
+                    Modifier
+                        .focusRequester(tabRequesters[index])
+                        .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
+                        .focusProperties { if (down != null) this.down = down },
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1,
                     modifier =
                         Modifier
-                            .focusRequester(tabRequesters[index])
-                            .onFocusChanged { if (it.isFocused && !active) onSelect(index) }
-                            .focusProperties { if (down != null) this.down = down },
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                        modifier =
-                            Modifier
-                                // The chosen tab has a white line along its bottom edge
-                                .drawBehind {
-                                    if (active) {
-                                        val line = 2.dp.toPx()
-                                        drawRect(
-                                            color = underlineColor,
-                                            topLeft = Offset(0f, size.height - line),
-                                            size = Size(size.width, line),
-                                        )
-                                    }
-                                }.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                    )
-                }
-            }
-            trailingText?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = otherTabColor,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                            // The chosen tab has a white line along its bottom edge
+                            .drawBehind {
+                                if (active) {
+                                    val line = 2.dp.toPx()
+                                    drawRect(
+                                        color = underlineColor,
+                                        topLeft = Offset(0f, size.height - line),
+                                        size = Size(size.width, line),
+                                    )
+                                }
+                            }.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                 )
             }
+        }
+        trailingText?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.titleSmall,
+                color = otherTabColor,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            )
         }
     }
 }

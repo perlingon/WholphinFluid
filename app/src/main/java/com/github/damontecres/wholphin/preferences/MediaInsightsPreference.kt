@@ -51,6 +51,7 @@ object MediaInsightsPreference {
     val Trivia = show(R.string.media_insights_show_trivia, { it.hideTrivia }, { hideTrivia = it })
     val Awards = show(R.string.media_insights_show_awards, { it.hideAwards }, { hideAwards = it })
     val Renewal = show(R.string.media_insights_show_renewal, { it.hideRenewal }, { hideRenewal = it })
+    val Connections = show(R.string.media_insights_show_connections, { it.hideConnections }, { hideConnections = it })
     val CarouselPlots = show(R.string.media_insights_show_carousel_plots, { it.hideCarouselPlots }, { hideCarouselPlots = it })
 }
 
@@ -74,6 +75,7 @@ val mediaInsightsPreferences =
                     MediaInsightsPreference.Trivia,
                     MediaInsightsPreference.Awards,
                     MediaInsightsPreference.Renewal,
+                    MediaInsightsPreference.Connections,
                     MediaInsightsPreference.CarouselPlots,
                 ),
         ),
