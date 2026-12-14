@@ -29,9 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,11 +39,10 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.ui.AspectRatios
-import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
+import com.github.damontecres.wholphin.ui.detail.PersonPlaceholder
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -152,23 +149,13 @@ fun PersonCard(
                     watchedPercent = null,
                     useFallbackText = true,
                     contentScale = ContentScale.Crop,
+                    // Initials on a colour from the name (see PersonPlaceholder)
                     fallback = {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .fillMaxSize()
-                                    .align(Alignment.Center),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.fa_user),
-                                fontFamily = FontAwesome,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 24.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.align(Alignment.Center),
-                            )
-                        }
+                        PersonPlaceholder(
+                            name = name,
+                            fontSize = 18.sp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     },
                     modifier =
                         Modifier
@@ -249,7 +236,7 @@ private const val FOCUSED_PHOTO_SCALE = 1.1f
  * the favourite heart
  */
 @Composable
-private fun PersonBadge(
+fun PersonBadge(
     background: Color,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
