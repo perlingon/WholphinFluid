@@ -536,6 +536,9 @@ fun SeriesDetailsContent(
     // Chosen by the person, or by the episode the page was opened for: no longer follows next up
     var seasonChosen by rememberSaveable { mutableStateOf(false) }
     var focusEpisodesWhenLoaded by remember { mutableStateOf(false) }
+    // Moved on to this season by going right from the last episode of the one before: it starts
+    // at its first episode, not at the episode to watch next
+    var startAtFirstEpisodeOf by remember { mutableStateOf<UUID?>(null) }
     // Opened for an episode or season: its season beside the episodes, with the episode in focus
     var openedForEpisode by rememberSaveable { mutableStateOf(false) }
     // Runs again as the seasons arrive: they are often not loaded yet when the page opens
@@ -637,6 +640,10 @@ fun SeriesDetailsContent(
     // or the one to watch next, by its number
     val guessedEpisode =
         when {
+            startAtFirstEpisodeOf != null && startAtFirstEpisodeOf == selectedSeasonItem?.id -> {
+                1
+            }
+
             initialSeasonEpisode != null && initialSeasonEpisode.seasonId == selectedSeasonItem?.id -> {
                 initialSeasonEpisode.episodeNumber
             }
@@ -678,6 +685,7 @@ fun SeriesDetailsContent(
         if (episode != null && seasonIndex >= 0) {
             mainTab = EPISODES_TAB
             selectedSeason = seasonIndex
+            startAtFirstEpisodeOf = null
             // Same season as before: its episode is set here (another season starts there itself)
             if (seasons.getOrNull(seasonIndex)?.id == selectedSeasonItem?.id) {
                 val byNumber = ((episode.data.indexNumber ?: 1) - 1).coerceAtLeast(0)
@@ -695,7 +703,9 @@ fun SeriesDetailsContent(
     // Once loaded, the episode to start at is known for sure, unless an episode has focus already
     LaunchedEffect(loadedEpisodes?.seasonId) {
         val loaded = loadedEpisodes ?: return@LaunchedEffect
-        if (!focusedInSeason) focusedEpisode = loaded.initialEpisodeIndex
+        if (!focusedInSeason) {
+            focusedEpisode = if (startAtFirstEpisodeOf == loaded.seasonId) 0 else loaded.initialEpisodeIndex
+        }
     }
     // The chosen episode's cast and crew while an episode is chosen, else the series'
     val chosenEpisode =
@@ -1089,6 +1099,7 @@ fun SeriesDetailsContent(
                                                         mainTab = EPISODES_TAB
                                                         selectedSeason = index
                                                         seasonChosen = true
+                                                        startAtFirstEpisodeOf = null
                                                         focusEpisodesWhenLoaded = true
                                                     },
                                                     onLongClick = { index, season ->
@@ -1122,6 +1133,7 @@ fun SeriesDetailsContent(
                                                 selected = selectedSeason,
                                                 selectedDetail = episodeCountText,
                                                 onSelect = {
+                                                    if (it != selectedSeason) startAtFirstEpisodeOf = null
                                                     selectedSeason = it
                                                     seasonChosen = true
                                                 },
@@ -1196,6 +1208,29 @@ fun SeriesDetailsContent(
                                                     },
                                                     // No focus frame until focus sits on the current episode
                                                     showFocus = !placeEpisodeFocus,
+                                                    // Right from the last episode: the next season's first
+                                                    // episode; from the last season's, the season list
+                                                    rightOfLast =
+                                                        if (showSeasonList) {
+                                                            {
+                                                                val next = selectedSeason + 1
+                                                                val nextSeason = seasons.getOrNull(next)
+                                                                if (nextSeason != null) {
+                                                                    startAtFirstEpisodeOf = nextSeason.id
+                                                                    // The card left behind is gone with its row: whichever
+                                                                    // card it was, focus still has to be placed
+                                                                    lastFocusedEpisode = -1
+                                                                    episodeRowHasFocus = false
+                                                                    selectedSeason = next
+                                                                    seasonChosen = true
+                                                                    focusEpisodesWhenLoaded = true
+                                                                } else if (next > seasons.lastIndex) {
+                                                                    focusRequesters[SEASON_LIST_ROW].tryRequestFocus()
+                                                                }
+                                                            }
+                                                        } else {
+                                                            null
+                                                        },
                                                     // While focus is still being placed, a card that takes it on
                                                     // the way (such as the first) does not change the current episode
                                                     onFocusEpisode = {
