@@ -76,6 +76,7 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.LocationType
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetEpisodesRequest
@@ -461,30 +462,54 @@ class SeriesViewModel
             episodeId: UUID?,
             episodeNumber: Int?,
         ): EpisodeList {
-            val request =
-                GetEpisodesRequest(
-                    seriesId = seriesId,
-                    seasonId = seasonId,
-                    // The series page lists episodes still to air after these, by themselves
-                    isMissing = if (seriesPageType == SeriesPageType.DETAILS) false else null,
-                    sortBy = ItemSortBy.INDEX_NUMBER,
-                    fields =
-                        listOf(
-                            ItemFields.MEDIA_SOURCES,
-                            ItemFields.MEDIA_SOURCE_COUNT,
-                            ItemFields.OVERVIEW,
-                            ItemFields.CUSTOM_RATING,
-                            ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
-                            ItemFields.CAN_DELETE,
-                            ItemFields.PARENT_ID,
-                        ),
+            val fields =
+                listOf(
+                    ItemFields.MEDIA_SOURCES,
+                    ItemFields.MEDIA_SOURCE_COUNT,
+                    ItemFields.OVERVIEW,
+                    ItemFields.CUSTOM_RATING,
+                    ItemFields.PRIMARY_IMAGE_ASPECT_RATIO,
+                    ItemFields.CAN_DELETE,
+                    ItemFields.PARENT_ID,
                 )
             Timber.v(
                 "loadEpisodesInternal: episodeId=%s, episodeNumber=%s",
                 episodeId,
                 episodeNumber,
             )
-            val pager = ApiRequestPager(api, request, GetEpisodesRequestHandler, viewModelScope)
+            val pager =
+                if (seriesPageType == SeriesPageType.DETAILS) {
+                    // Only the episodes that are in the library: the server's placeholders for
+                    // episodes it knows of but doesn't have ("virtual", missing or still to air)
+                    // are left out. The series page lists the ones still to air after these
+                    ApiRequestPager(
+                        api,
+                        GetItemsRequest(
+                            parentId = seasonId,
+                            userId = serverRepository.currentUser?.id,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            excludeLocationTypes = listOf(LocationType.VIRTUAL),
+                            sortBy = listOf(ItemSortBy.INDEX_NUMBER),
+                            sortOrder = listOf(SortOrder.ASCENDING),
+                            enableUserData = true,
+                            fields = fields,
+                        ),
+                        GetItemsRequestHandler,
+                        viewModelScope,
+                    )
+                } else {
+                    ApiRequestPager(
+                        api,
+                        GetEpisodesRequest(
+                            seriesId = seriesId,
+                            seasonId = seasonId,
+                            sortBy = ItemSortBy.INDEX_NUMBER,
+                            fields = fields,
+                        ),
+                        GetEpisodesRequestHandler,
+                        viewModelScope,
+                    )
+                }
             pager.init(episodeNumber ?: 0)
             val initialIndex =
                 if (episodeId != null || episodeNumber != null) {
@@ -809,7 +834,8 @@ class SeriesViewModel
                         parentId = seasonId,
                         userId = serverRepository.currentUser?.id,
                         includeItemTypes = listOf(BaseItemKind.EPISODE),
-                        isMissing = false,
+                        // In the library: not the server's placeholders for missing or future ones
+                        excludeLocationTypes = listOf(LocationType.VIRTUAL),
                         sortBy = listOf(ItemSortBy.INDEX_NUMBER),
                         sortOrder = listOf(SortOrder.DESCENDING),
                         limit = 1,
@@ -847,7 +873,7 @@ class SeriesViewModel
                             userId = userId,
                             recursive = true,
                             includeItemTypes = listOf(BaseItemKind.EPISODE),
-                            isMissing = false,
+                            excludeLocationTypes = listOf(LocationType.VIRTUAL),
                             maxPremiereDate = now,
                             sortBy = listOf(ItemSortBy.PREMIERE_DATE),
                             sortOrder = listOf(SortOrder.DESCENDING),
@@ -1071,7 +1097,7 @@ sealed interface EpisodeList {
 
     data class Success(
         val seasonId: UUID,
-        val episodes: ApiRequestPager<GetEpisodesRequest>,
+        val episodes: ApiRequestPager<*>,
         val initialEpisodeIndex: Int,
     ) : EpisodeList
 }
