@@ -1118,7 +1118,9 @@
     <string name="episode_n_of_m">Episode %1$d of %2$d</string>
     <string name="next_episode_heading">Next episode</string>
     <string name="latest_episode_heading">Latest episode</string>
-    <string name="airs_on">Airs %1$s</string>
+    <string name="airs_today">Airs today</string>
+    <string name="airs_tomorrow">Airs tomorrow</string>
+    <string name="air_date_line">Air date: %1$s</string>
     <string name="air_date_unknown">Date not announced</string>
     <plurals name="episode_count">
         <item quantity="one">%1$d episode</item>
@@ -1127,6 +1129,10 @@
     <plurals name="episode_count_of">
         <item quantity="one">%1$d of %2$d episode</item>
         <item quantity="other">%1$d of %2$d episodes</item>
+    </plurals>
+    <plurals name="airs_in_days">
+        <item quantity="one">Airs in %1$d day</item>
+        <item quantity="other">Airs in %1$d days</item>
     </plurals>
     <plurals name="season_count">
         <item quantity="one">%1$d season</item>

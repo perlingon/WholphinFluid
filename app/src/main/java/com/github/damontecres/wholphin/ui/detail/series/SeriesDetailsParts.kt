@@ -99,8 +99,10 @@ import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -606,16 +608,25 @@ private fun DetailLine(text: String) {
 }
 
 /**
- * When an episode still to air airs: "Airs 21 Dec", or with [long] "Airs Sunday 21 December";
- * "Date not announced" without a date
+ * How soon an episode still to air airs, for its card's picture: "Airs today", "Airs tomorrow"
+ * or "Airs in 3 days"; "Date not announced" without a date
  */
 @Composable
-fun upcomingAirText(
-    episode: BaseItem,
-    long: Boolean,
-): String =
+fun upcomingCountdownText(episode: BaseItem): String {
+    val date = episode.data.premiereDate ?: return stringResource(R.string.air_date_unknown)
+    val days = ChronoUnit.DAYS.between(LocalDate.now(), date.toLocalDate()).toInt()
+    return when {
+        days <= 0 -> stringResource(R.string.airs_today)
+        days == 1 -> stringResource(R.string.airs_tomorrow)
+        else -> LocalResources.current.getQuantityString(R.plurals.airs_in_days, days, days)
+    }
+}
+
+/** An episode's air date in full: "Air date: Monday 14 December"; "Date not announced" without one */
+@Composable
+fun upcomingAirDateText(episode: BaseItem): String =
     episode.data.premiereDate?.let {
-        stringResource(R.string.airs_on, formatAirDate(it, if (long) "EEEEdMMMM" else "dMMM"))
+        stringResource(R.string.air_date_line, formatAirDate(it, "EEEEdMMMM"))
     } ?: stringResource(R.string.air_date_unknown)
 
 @Composable
@@ -697,7 +708,7 @@ fun SeriesEpisodeCard(
                     ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier)
             if (episode == null || upcoming) {
                 // Not loaded yet: a plain dark fade on the diagonal, no icon. Still to air: the
-                // same, with when it airs in the middle ("Airs Monday 14 December")
+                // same, with how soon it airs in the middle ("Airs in 3 days")
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
@@ -715,7 +726,7 @@ fun SeriesEpisodeCard(
                 ) {
                     if (upcoming && episode != null) {
                         Text(
-                            text = upcomingAirText(episode, long = true),
+                            text = upcomingCountdownText(episode),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -775,7 +786,7 @@ fun SeriesEpisodeCard(
                     ) {
                         if (upcoming && episode != null) {
                             Text(
-                                text = upcomingAirText(episode, long = false),
+                                text = upcomingAirDateText(episode),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

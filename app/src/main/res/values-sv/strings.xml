@@ -778,7 +778,9 @@
     <string name="episode_n_of_m">Avsnitt %1$d av %2$d</string>
     <string name="next_episode_heading">Nästa avsnitt</string>
     <string name="latest_episode_heading">Senaste avsnittet</string>
-    <string name="airs_on">Sänds %1$s</string>
+    <string name="airs_today">Sänds idag</string>
+    <string name="airs_tomorrow">Sänds imorgon</string>
+    <string name="air_date_line">Sändningsdatum: %1$s</string>
     <string name="air_date_unknown">Inget datum än</string>
     <plurals name="episode_count">
         <item quantity="one">%1$d avsnitt</item>
@@ -787,6 +789,10 @@
     <plurals name="episode_count_of">
         <item quantity="one">%1$d av %2$d avsnitt</item>
         <item quantity="other">%1$d av %2$d avsnitt</item>
+    </plurals>
+    <plurals name="airs_in_days">
+        <item quantity="one">Sänds om %1$d dag</item>
+        <item quantity="other">Sänds om %1$d dagar</item>
     </plurals>
     <plurals name="season_count">
         <item quantity="one">%1$d säsong</item>
