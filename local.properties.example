@@ -1,0 +1,24 @@
+# Sample local.properties. Copy this file to local.properties in the same folder and fill in what
+# you need. local.properties is in .gitignore: keep keys and passwords there, never in this file.
+# Every setting is optional except sdk.dir, which Android Studio writes for you.
+
+# Where the Android SDK is installed (Android Studio sets this on first sync)
+sdk.dir=/path/to/Android/sdk
+
+# TMDB API key: a v3 API key or a v4 read access token, from https://www.themoviedb.org/settings/api
+# Used for what the server and the Media Insights plugin don't provide: telling miniseries apart,
+# episodes still to air and when the next one airs. Without it those parts are left out.
+# After changing it, sync Gradle or rebuild so the new value is built in.
+#TMDB_API_KEY=your-key-or-token
+
+# Own release signing key for local release builds. Without it, local release builds are signed
+# with the debug key so they install straight from Android Studio.
+# The path is relative to this folder.
+#release.storeFile=keystore/release.jks
+#release.storePassword=
+#release.keyAlias=
+#release.keyPassword=
+
+# Which signing config local release builds use: "local" (the key above), or "debug".
+# Defaults to "local" when release.storeFile is set, otherwise "debug".
+#release.signing.config=debug
