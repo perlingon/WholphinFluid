@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail.series
 
 import android.content.res.Resources
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -536,6 +538,9 @@ fun SeriesDetailsContent(
     // Chosen by the person, or by the episode the page was opened for: no longer follows next up
     var seasonChosen by rememberSaveable { mutableStateOf(false) }
     var focusEpisodesWhenLoaded by remember { mutableStateOf(false) }
+    // Focus waits here while right from the last episode switches to the next season's row
+    val seasonSwitchHolder = remember { FocusRequester() }
+    var holdForSeasonSwitch by remember { mutableStateOf(false) }
     // Moved on to this season by going right from the last episode of the one before: it starts
     // at its first episode, not at the episode to watch next
     var startAtFirstEpisodeOf by remember { mutableStateOf<UUID?>(null) }
@@ -1184,70 +1189,85 @@ fun SeriesDetailsContent(
                                             // season's episode, not where the last one was left
                                             // Before the seasons are known, the season the page was opened for, so the row is not
                                             // made again (losing focus) when they arrive
-                                            key(selectedSeasonItem?.id ?: initialSeasonEpisode?.seasonId) {
-                                                SeriesEpisodeRow(
-                                                    episodes = rowEpisodes,
-                                                    upcomingFrom = airedCount,
-                                                    growOnFocus = true,
-                                                    currentIndex = focusedEpisode,
-                                                    startPadding = rowStart,
-                                                    leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
-                                                    // Without the season list the row's fade starts at the screen's edge
-                                                    bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
-                                                    currentRequester = currentEpisodeRequester,
-                                                    // Up goes to the Episodes tab, not the nearest one
-                                                    up = tabRequesters[EPISODES_TAB],
-                                                    // An episode still to air can't be played
-                                                    onClick = { index, item ->
-                                                        position = SEASONS_ROW
-                                                        if (index < airedCount) playEpisode(item)
-                                                    },
-                                                    onLongClick = { index, item ->
-                                                        position = SEASONS_ROW
-                                                        if (index < airedCount) onLongClickItem(index, item)
-                                                    },
-                                                    // No focus frame until focus sits on the current episode
-                                                    showFocus = !placeEpisodeFocus,
-                                                    // Right from the last episode: the next season's first
-                                                    // episode; from the last season's, the season list
-                                                    rightOfLast =
-                                                        if (showSeasonList) {
-                                                            {
-                                                                val next = selectedSeason + 1
-                                                                val nextSeason = seasons.getOrNull(next)
-                                                                if (nextSeason != null) {
-                                                                    startAtFirstEpisodeOf = nextSeason.id
-                                                                    // The card left behind is gone with its row: whichever
-                                                                    // card it was, focus still has to be placed
-                                                                    lastFocusedEpisode = -1
-                                                                    episodeRowHasFocus = false
-                                                                    selectedSeason = next
-                                                                    seasonChosen = true
-                                                                    focusEpisodesWhenLoaded = true
-                                                                } else if (next > seasons.lastIndex) {
-                                                                    focusRequesters[SEASON_LIST_ROW].tryRequestFocus()
-                                                                }
-                                                            }
-                                                        } else {
-                                                            null
-                                                        },
-                                                    // While focus is still being placed, a card that takes it on
-                                                    // the way (such as the first) does not change the current episode
-                                                    onFocusEpisode = {
-                                                        if (!placeEpisodeFocus) {
-                                                            focusedEpisode = it
-                                                            focusedInSeason = true
-                                                        }
-                                                        lastFocusedEpisode = it
-                                                        episodeFocused = true
-                                                        position = SEASONS_ROW
-                                                        scrollToTopBlock()
-                                                    },
+                                            // Holds focus while the row is made again for the next season, so
+                                            // focus doesn't leave the page (opening the side menu) on the way
+                                            Box {
+                                                Box(
                                                     modifier =
                                                         Modifier
-                                                            .focusRequester(focusRequesters[SEASONS_ROW])
-                                                            .onFocusChanged { episodeRowHasFocus = it.hasFocus },
+                                                            .size(0.dp)
+                                                            .focusRequester(seasonSwitchHolder)
+                                                            .focusProperties { canFocus = holdForSeasonSwitch }
+                                                            .onFocusChanged { if (!it.isFocused) holdForSeasonSwitch = false }
+                                                            .focusable(),
                                                 )
+                                                key(selectedSeasonItem?.id ?: initialSeasonEpisode?.seasonId) {
+                                                    SeriesEpisodeRow(
+                                                        episodes = rowEpisodes,
+                                                        upcomingFrom = airedCount,
+                                                        growOnFocus = true,
+                                                        currentIndex = focusedEpisode,
+                                                        startPadding = rowStart,
+                                                        leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
+                                                        // Without the season list the row's fade starts at the screen's edge
+                                                        bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
+                                                        currentRequester = currentEpisodeRequester,
+                                                        // Up goes to the Episodes tab, not the nearest one
+                                                        up = tabRequesters[EPISODES_TAB],
+                                                        // An episode still to air can't be played
+                                                        onClick = { index, item ->
+                                                            position = SEASONS_ROW
+                                                            if (index < airedCount) playEpisode(item)
+                                                        },
+                                                        onLongClick = { index, item ->
+                                                            position = SEASONS_ROW
+                                                            if (index < airedCount) onLongClickItem(index, item)
+                                                        },
+                                                        // No focus frame until focus sits on the current episode
+                                                        showFocus = !placeEpisodeFocus,
+                                                        // Right from the last episode: the next season's first
+                                                        // episode; from the last season's, the season list
+                                                        rightOfLast =
+                                                            if (showSeasonList) {
+                                                                {
+                                                                    val next = selectedSeason + 1
+                                                                    val nextSeason = seasons.getOrNull(next)
+                                                                    if (nextSeason != null) {
+                                                                        holdForSeasonSwitch = true
+                                                                        seasonSwitchHolder.tryRequestFocus()
+                                                                        startAtFirstEpisodeOf = nextSeason.id
+                                                                        // The card left behind is gone with its row: whichever
+                                                                        // card it was, focus still has to be placed
+                                                                        lastFocusedEpisode = -1
+                                                                        episodeRowHasFocus = false
+                                                                        selectedSeason = next
+                                                                        seasonChosen = true
+                                                                        focusEpisodesWhenLoaded = true
+                                                                    } else if (next > seasons.lastIndex) {
+                                                                        focusRequesters[SEASON_LIST_ROW].tryRequestFocus()
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                null
+                                                            },
+                                                        // While focus is still being placed, a card that takes it on
+                                                        // the way (such as the first) does not change the current episode
+                                                        onFocusEpisode = {
+                                                            if (!placeEpisodeFocus) {
+                                                                focusedEpisode = it
+                                                                focusedInSeason = true
+                                                            }
+                                                            lastFocusedEpisode = it
+                                                            episodeFocused = true
+                                                            position = SEASONS_ROW
+                                                            scrollToTopBlock()
+                                                        },
+                                                        modifier =
+                                                            Modifier
+                                                                .focusRequester(focusRequesters[SEASONS_ROW])
+                                                                .onFocusChanged { episodeRowHasFocus = it.hasFocus },
+                                                    )
+                                                }
                                             }
                                             // The plot and buttons keep the tallest height they have had, so the
                                             // page does not jump while the next season's episodes load
