@@ -152,9 +152,8 @@ fun SeriesContinueBlock(
     // Some of the series is watched: the picture shows, and the heading reads "Next episode"
     started: Boolean,
     // Every aired episode is watched and the season is still on the air: the episode is the
-    // latest one, and the heading reads "Latest episode", with when the next one airs when known
+    // latest one, and the heading reads "Latest episode"
     caughtUp: Boolean = false,
-    nextAirDate: LocalDateTime? = null,
     miniseries: Boolean,
     // How many episodes the episode's season has, for "Episode 2 of 7"
     episodesInSeason: Int?,
@@ -177,18 +176,13 @@ fun SeriesContinueBlock(
             caughtUp -> R.string.latest_episode_heading
             else -> R.string.next_episode_heading
         }
-    // "Latest episode · Next on 21 Dec"
-    val nextAirText =
-        nextAirDate?.takeIf { caughtUp }?.let { date ->
-            stringResource(R.string.next_episode_airs, formatAirDate(date, "dMMM"))
-        }
     OnBackdropHeader {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = modifier.padding(start = HeaderUtils.startPadding),
         ) {
             Text(
-                text = listOfNotNull(stringResource(heading), nextAirText).joinToString(" · "),
+                text = stringResource(heading),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

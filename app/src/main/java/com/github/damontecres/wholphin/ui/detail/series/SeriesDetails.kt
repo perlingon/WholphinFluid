@@ -130,7 +130,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.serializer.toUUID
-import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.time.Duration
 
@@ -240,7 +239,7 @@ fun SeriesDetails(
                 nextUp = state.nextUp,
                 caughtUpOnAiringSeason = state.caughtUpOnAiringSeason,
                 upcomingEpisodes = state.upcoming,
-                nextAirDate = state.nextAirDate,
+                airingSeasonNumber = state.airingSeasonNumber,
                 renewal = state.renewal,
                 peopleInEpisode = state.peopleInEpisode,
                 onEpisodeChosen = viewModel::lookupPeopleInEpisode,
@@ -410,8 +409,8 @@ fun SeriesDetailsContent(
     // Every aired episode is watched, but the newest season is still on the air: nextUp is that
     // season's latest episode, and the season counts as being watched, not finished
     caughtUpOnAiringSeason: Boolean = false,
-    // When the next episode of that season airs, when known
-    nextAirDate: LocalDateTime? = null,
+    // The season still on the air, by number, if any
+    airingSeasonNumber: Int? = null,
     // The chosen season's episodes still to air, listed after the others
     upcomingEpisodes: UpcomingEpisodes? = null,
     onClickItem: (Int, BaseItem) -> Unit,
@@ -962,9 +961,13 @@ fun SeriesDetailsContent(
                                         episode = nextUp,
                                         started = started,
                                         caughtUp = caughtUpOnAiringSeason,
-                                        nextAirDate = nextAirDate,
                                         miniseries = miniseries,
-                                        episodesInSeason = nextUpSeason?.data?.childCount,
+                                        // A season still on the air: "Episode 5", not "of 5"
+                                        episodesInSeason =
+                                            nextUpSeason
+                                                ?.takeIf { airingSeasonNumber == null || it.indexNumber != airingSeasonNumber }
+                                                ?.data
+                                                ?.childCount,
                                         onPlay = {
                                             position = HEADER_ROW
                                             playOnClick.invoke(false)

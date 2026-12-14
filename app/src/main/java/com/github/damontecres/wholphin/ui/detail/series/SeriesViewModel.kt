@@ -729,14 +729,14 @@ class SeriesViewModel
                 // to the start of the series
                 val airing =
                     try {
-                        if (continueWith == null) findAiringSeason(fields) else null
+                        findAiringSeason(fields)
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
                         Timber.w(ex, "Error checking whether series %s is on the air", seriesId)
                         null
                     }
-                val caughtUp = airing?.latest?.userData?.played == true
+                val caughtUp = continueWith == null && airing?.latest?.userData?.played == true
                 // Next up or in progress: the series is being watched
                 continueSeasonNumber = continueWith?.parentIndexNumber
                     ?: airing?.latest?.parentIndexNumber?.takeIf { caughtUp }
@@ -757,7 +757,7 @@ class SeriesViewModel
                     it.copy(
                         nextUp = nextUp?.let { BaseItem(it) },
                         caughtUpOnAiringSeason = caughtUp,
-                        nextAirDate = airing?.nextAirDate.takeIf { caughtUp },
+                        airingSeasonNumber = airing?.latest?.parentIndexNumber,
                     )
                 }
             } catch (ex: CancellationException) {
@@ -848,8 +848,6 @@ class SeriesViewModel
         private class AiringSeason(
             // The season's newest episode that has aired
             val latest: BaseItemDto,
-            // When its next episode airs, when known
-            val nextAirDate: LocalDateTime?,
         )
 
         /**
@@ -894,7 +892,6 @@ class SeriesViewModel
             val nextInSeason =
                 tmdbNext?.takeIf { it.seasonNumber == seasonNumber && it.episodeNumber > lastPresent }
                     ?: tmdbSeason?.filter { it.episodeNumber > lastPresent }?.minByOrNull { it.episodeNumber }
-            val nextDate = nextInSeason?.airDate?.atStartOfDay()
             val airing =
                 when {
                     nextInSeason != null -> true
@@ -915,7 +912,7 @@ class SeriesViewModel
                 tmdbNext?.let { "S${it.seasonNumber}E${it.episodeNumber} ${it.airDate}" },
                 nextInSeason?.let { "E${it.episodeNumber} ${it.airDate}" },
             )
-            return if (airing) AiringSeason(latest, nextDate) else null
+            return if (airing) AiringSeason(latest) else null
         }
 
         fun navigateTo(destination: Destination) {
@@ -1285,8 +1282,8 @@ data class SeriesState(
     // Every aired episode is watched but the newest season is still on the air: nextUp is then
     // that season's latest episode, and the season isn't counted as finished
     val caughtUpOnAiringSeason: Boolean = false,
-    // When the next episode of that season airs, when the server knows
-    val nextAirDate: LocalDateTime? = null,
+    // The season still on the air, by number, if any: its episode count isn't final
+    val airingSeasonNumber: Int? = null,
     // The chosen season's episodes still to air, listed after its other episodes
     val upcoming: UpcomingEpisodes? = null,
     // TMDb's type, such as "Miniseries", from the Media Insights plugin
