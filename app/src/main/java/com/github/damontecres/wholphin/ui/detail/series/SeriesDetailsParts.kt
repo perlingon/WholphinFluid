@@ -608,14 +608,14 @@ private fun DetailLine(text: String) {
     )
 }
 
+// From this many days away, how soon an episode airs is told in weeks
+private const val WEEKS_FROM_DAYS = 14
+
 /**
  * How soon an episode still to air airs, for its card's picture: "Airs today", "Airs tomorrow",
  * "Airs in 3 days" or, from [WEEKS_FROM_DAYS] days on, "Airs in 3 weeks"; "Date not announced"
  * without a date
  */
-// From this many days away, how soon an episode airs is told in weeks
-private const val WEEKS_FROM_DAYS = 14
-
 @Composable
 fun upcomingCountdownText(episode: BaseItem): String {
     val date = episode.data.premiereDate ?: return stringResource(R.string.air_date_unknown)
