@@ -330,4 +330,6 @@ message MediaInsightsPreferences {
   bool hide_awards = 6;
   bool hide_renewal = 7;
   bool hide_carousel_plots = 8;
+  // Directors, reunions, co-stars and collections on person pages
+  bool hide_connections = 9;
 }
