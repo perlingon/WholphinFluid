@@ -14,12 +14,16 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,6 +33,7 @@ import timber.log.Timber
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -79,6 +84,14 @@ class MediaInsightsService
         // plugin) is cached as NONE so the detail page doesn't ask again.
         private val cache = LruCache<UUID, MediaInsights>(1000)
 
+        // Item id -> when the server last confirmed what is in [cache] (or on disk). Older than
+        // RECHECK_MS means it is asked again, with the stored ETag, so new or rewritten texts
+        // show up while an unchanged title only costs a 304
+        private val checkedAt = ConcurrentHashMap<UUID, Long>()
+
+        // Requests on their way, so a title is asked for once at a time
+        private val inFlight = ConcurrentHashMap<UUID, Deferred<MediaInsights?>>()
+
         // Kept on disk too, so the texts are there straight away after a restart
         private val diskDir get() = File(context.cacheDir, "media-insights")
 
@@ -94,25 +107,60 @@ class MediaInsightsService
 
         /**
          * Insights for a film or series (an episode or season gives its series'),
-         * or null when there are none.
+         * or null when there are none. [waitForCheck]: see getStored.
          */
-        suspend fun get(itemId: UUID): MediaInsights? {
+        suspend fun get(
+            itemId: UUID,
+            waitForCheck: Boolean = true,
+        ): MediaInsights? {
             val settings = settings()
             if (settings.disabled) return null
-            return getStored(itemId)?.forDisplay(settings)
+            return getStored(itemId, waitForCheck)?.forDisplay(settings)
         }
 
-        private suspend fun getStored(itemId: UUID): MediaInsights? {
-            cache.get(itemId)?.let { return it.takeIf { it !== NONE && it.hasTexts } }
+        /**
+         * The stored copy when the server confirmed it recently; otherwise asks the server. With
+         * [waitForCheck] (a detail page) the answer is awaited for a moment before falling back
+         * to the stored copy; without it the stored copy is returned and checked in the background
+         */
+        private suspend fun getStored(
+            itemId: UUID,
+            waitForCheck: Boolean,
+        ): MediaInsights? {
+            cache.get(itemId)?.let { hit ->
+                if (isFresh(itemId)) return hit.usable()
+            }
             val language = Locale.getDefault().language
             return withContext(WholphinDispatchers.IO) {
-                readDisk(itemId, language)?.let {
-                    cache.put(itemId, it)
-                    return@withContext it
+                val stored =
+                    cache.get(itemId) ?: readDisk(itemId, language)?.also {
+                        cache.put(itemId, it)
+                        checkedAt[itemId] = diskFile(itemId, language).lastModified()
+                    }
+                if (stored != null && isFresh(itemId)) return@withContext stored
+                val request =
+                    inFlight
+                        .computeIfAbsent(itemId) {
+                            // Started once it is in the map, so the removal below can't come first
+                            prefetchScope.async(start = CoroutineStart.LAZY) {
+                                try {
+                                    fetch(itemId, language, stored)
+                                } finally {
+                                    inFlight.remove(itemId)
+                                }
+                            }
+                        }.also { it.start() }
+                when {
+                    stored == null -> request.await()
+                    waitForCheck -> withTimeoutOrNull(CHECK_WAIT_MS) { request.await() } ?: stored
+                    else -> stored
                 }
-                fetch(itemId, language)
-            }?.takeIf { it !== NONE && it.hasTexts }
+            }?.usable()
         }
+
+        private fun isFresh(itemId: UUID) = System.currentTimeMillis() - (checkedAt[itemId] ?: 0L) <= RECHECK_MS
+
+        private fun MediaInsights.usable() = takeIf { it !== NONE && it.hasTexts }
 
         /**
          * Fetches the insights for the movies and series among [items] in the background, so they
@@ -129,35 +177,55 @@ class MediaInsightsService
             ids.forEach { id ->
                 prefetchScope.launch {
                     prefetchPermits.withPermit {
-                        if (cache.get(id) == null) getStored(id)
+                        if (cache.get(id) == null) getStored(id, waitForCheck = false)
                     }
                 }
             }
         }
 
+        /**
+         * Asks the server, sending the ETag of [stored] so an unchanged answer is a 304. Null when
+         * the request failed (the caller keeps what it has)
+         */
         private fun fetch(
             itemId: UUID,
             language: String,
+            stored: MediaInsights?,
         ): MediaInsights? {
             val base = api.baseUrl ?: return null
             val url =
                 base.trimEnd('/') + "/MediaInsights/Items/" + itemId.toString().replace("-", "") +
                     "?language=" + language
+            val etag = if (stored != null && stored !== NONE) readEtag(itemId, language) else null
+            val request =
+                Request
+                    .Builder()
+                    .url(url.toHttpUrl())
+                    .apply { if (etag != null) header("If-None-Match", etag) }
+                    .build()
             return try {
-                okHttpClient.newCall(Request(url.toHttpUrl())).execute().use { res ->
+                okHttpClient.newCall(request).execute().use { res ->
                     when {
+                        res.code == 304 && stored != null -> {
+                            checkedAt[itemId] = System.currentTimeMillis()
+                            diskFile(itemId, language).setLastModified(System.currentTimeMillis())
+                            stored
+                        }
+
                         res.isSuccessful -> {
                             val text = res.body.string()
                             json.decodeFromString<MediaInsights>(text).also {
                                 cache.put(itemId, it)
-                                writeDisk(itemId, language, text)
+                                checkedAt[itemId] = System.currentTimeMillis()
+                                writeDisk(itemId, language, text, res.header("ETag"))
                             }
                         }
 
                         res.code == 404 -> {
-                            // No insights for this title, or no plugin on the server
+                            // No insights for this title (yet), or no plugin on the server
                             cache.put(itemId, NONE)
-                            writeDisk(itemId, language, "")
+                            checkedAt[itemId] = System.currentTimeMillis()
+                            writeDisk(itemId, language, "", null)
                             NONE
                         }
 
@@ -315,14 +383,32 @@ class MediaInsightsService
             language: String,
         ) = File(diskDir, "${itemId}_$language.json")
 
-        /** What is stored on disk (NONE for a title without insights), or null when missing or too old */
+        private fun etagFile(
+            itemId: UUID,
+            language: String,
+        ) = File(diskDir, "${itemId}_$language.etag")
+
+        private fun readEtag(
+            itemId: UUID,
+            language: String,
+        ): String? =
+            try {
+                etagFile(itemId, language).takeIf { it.exists() }?.readText()?.ifBlank { null }
+            } catch (ex: Exception) {
+                null
+            }
+
+        /**
+         * What is stored on disk (NONE for a title without insights), or null when missing. An old
+         * copy is still shown at once; getStored checks it with the server
+         */
         private fun readDisk(
             itemId: UUID,
             language: String,
         ): MediaInsights? =
             try {
                 val file = diskFile(itemId, language)
-                if (!file.exists() || System.currentTimeMillis() - file.lastModified() > DISK_MAX_AGE_MS) {
+                if (!file.exists()) {
                     null
                 } else {
                     val text = file.readText()
@@ -337,10 +423,13 @@ class MediaInsightsService
             itemId: UUID,
             language: String,
             text: String,
+            etag: String?,
         ) {
             try {
                 diskDir.mkdirs()
                 diskFile(itemId, language).writeText(text)
+                // An ETag only from a plugin that sends one (1.22.3.0 and later)
+                if (etag != null) etagFile(itemId, language).writeText(etag) else etagFile(itemId, language).delete()
             } catch (ex: Exception) {
                 Timber.w(ex, "Media Insights: could not store %s", itemId)
             }
@@ -350,11 +439,16 @@ class MediaInsightsService
         fun isCached(itemId: UUID): Boolean = cache.get(itemId) != null
 
         /** What [get] would return from memory, or null when it isn't there (see [isCached]) */
-        fun peek(itemId: UUID): MediaInsights? =
-            cache
+        fun peek(itemId: UUID): MediaInsights? {
+            // Due a check: the copy in memory now, a new one (if any) next time
+            if (cache.get(itemId) != null && !isFresh(itemId)) {
+                prefetchScope.launch { getStored(itemId, waitForCheck = false) }
+            }
+            return cache
                 .get(itemId)
                 ?.takeIf { it !== NONE && it.hasTexts && !latestSettings.disabled }
                 ?.forDisplay(latestSettings)
+        }
 
         /**
          * Whether the plugin is installed on the server, and its version. Reading the server's
@@ -386,6 +480,7 @@ class MediaInsightsService
 
         fun clear() {
             cache.evictAll()
+            checkedAt.clear()
             connectionsCache.evictAll()
             try {
                 diskDir.deleteRecursively()
@@ -400,7 +495,13 @@ class MediaInsightsService
             // How many titles per home row are fetched ahead of time
             const val PREFETCH_PER_ROW = 20
 
-            // Stored copies older than this are fetched again (the texts rarely change)
+            // A stored copy is checked with the server when it was last confirmed longer ago than this
+            const val RECHECK_MS = 10L * 60 * 1000
+
+            // How long a detail page waits for that check before showing the stored copy
+            const val CHECK_WAIT_MS = 1_500L
+
+            // Stored series types older than this are fetched again (they rarely change)
             const val DISK_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
         }
     }
