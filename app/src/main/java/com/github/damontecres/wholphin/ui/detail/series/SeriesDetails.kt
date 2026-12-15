@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail.series
 
 import android.content.res.Resources
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -235,6 +237,9 @@ fun SeriesDetails(
                 similar = state.similar,
                 insights = state.insights,
                 nextUp = state.nextUp,
+                caughtUpOnAiringSeason = state.caughtUpOnAiringSeason,
+                upcomingEpisodes = state.upcoming,
+                airingSeasonNumber = state.airingSeasonNumber,
                 renewal = state.renewal,
                 peopleInEpisode = state.peopleInEpisode,
                 onEpisodeChosen = viewModel::lookupPeopleInEpisode,
@@ -401,6 +406,13 @@ fun SeriesDetailsContent(
     played: Boolean,
     favorite: Boolean,
     canDelete: Boolean,
+    // Every aired episode is watched, but the newest season is still on the air: nextUp is that
+    // season's latest episode, and the season counts as being watched, not finished
+    caughtUpOnAiringSeason: Boolean = false,
+    // The season still on the air, by number, if any
+    airingSeasonNumber: Int? = null,
+    // The chosen season's episodes still to air, listed after the others
+    upcomingEpisodes: UpcomingEpisodes? = null,
     onClickItem: (Int, BaseItem) -> Unit,
     onClickPerson: (Person) -> Unit,
     onLongClickItem: (Int, BaseItem) -> Unit,
@@ -488,7 +500,8 @@ fun SeriesDetailsContent(
 
     // Some of the series is watched, so the play buttons read "Continue"
     val started =
-        (nextUp?.resumeMs ?: 0L) > 0L ||
+        caughtUpOnAiringSeason ||
+            (nextUp?.resumeMs ?: 0L) > 0L ||
             series.data.userData?.let {
                 !it.played && ((it.playedPercentage ?: 0.0) > 0.0 || (it.playbackPositionTicks ?: 0L) > 0L)
             } == true ||
@@ -524,6 +537,9 @@ fun SeriesDetailsContent(
     // Chosen by the person, or by the episode the page was opened for: no longer follows next up
     var seasonChosen by rememberSaveable { mutableStateOf(false) }
     var focusEpisodesWhenLoaded by remember { mutableStateOf(false) }
+    // Focus waits here while right from the last episode switches to the next season's row
+    val seasonSwitchHolder = remember { FocusRequester() }
+    var holdForSeasonSwitch by remember { mutableStateOf(false) }
     // Moved on to this season by going right from the last episode of the one before: it starts
     // at its first episode, not at the episode to watch next
     var startAtFirstEpisodeOf by remember { mutableStateOf<UUID?>(null) }
@@ -561,12 +577,25 @@ fun SeriesDetailsContent(
             ?: 0
     }
     val selectedSeasonItem = seasons.getOrNull(selectedSeason)
-    // "12 episodes" for the chosen season
+    // The chosen season's episodes still to air
+    val upcoming =
+        upcomingEpisodes
+            ?.takeIf { it.seasonId == selectedSeasonItem?.id }
+            ?.episodes
+            .orEmpty()
+    // "12 episodes" for the chosen season, or "3 of 6 episodes" while some are still to air
     val episodeCountText =
         (
             episodeList?.takeIf { it.seasonId == selectedSeasonItem?.id }?.episodes?.size
                 ?: selectedSeasonItem?.data?.childCount
-        )?.let { resources.getQuantityString(R.plurals.episode_count, it, it) }
+        )?.let { aired ->
+            if (upcoming.isEmpty()) {
+                resources.getQuantityString(R.plurals.episode_count, aired, aired)
+            } else {
+                val total = aired + upcoming.size
+                resources.getQuantityString(R.plurals.episode_count_of, total, aired, total)
+            }
+        }
     // Seasons listed beside the episodes only with more than one; otherwise the episodes tab says
     // how many there are ("13 episodes")
     val showSeasonList = seasons.size > 1 && !miniseries
@@ -599,6 +628,18 @@ fun SeriesDetailsContent(
     val seasonEpisodes: List<BaseItem?> =
         loadedEpisodes?.episodes
             ?: List((selectedSeasonItem?.data?.childCount ?: 1).coerceAtLeast(1)) { null }
+    // The row: the season's episodes, then once they are loaded the ones still to air, from
+    // index [airedCount] on
+    val airedCount = seasonEpisodes.size
+    val rowEpisodes: List<BaseItem?> =
+        if (loadedEpisodes != null && upcoming.isNotEmpty()) {
+            // A view, not a copy: the loaded episodes keep filling in as their pages arrive
+            remember(System.identityHashCode(loadedEpisodes.episodes), upcoming) {
+                FollowedBy(loadedEpisodes.episodes, upcoming)
+            }
+        } else {
+            seasonEpisodes
+        }
     // The episode to start at, before the episodes are loaded: the one the page was opened for,
     // or the one to watch next, by its number
     val guessedEpisode =
@@ -919,8 +960,14 @@ fun SeriesDetailsContent(
                                     SeriesContinueBlock(
                                         episode = nextUp,
                                         started = started,
+                                        caughtUp = caughtUpOnAiringSeason,
                                         miniseries = miniseries,
-                                        episodesInSeason = nextUpSeason?.data?.childCount,
+                                        // A season still on the air: "Episode 5", not "of 5"
+                                        episodesInSeason =
+                                            nextUpSeason
+                                                ?.takeIf { airingSeasonNumber == null || it.indexNumber != airingSeasonNumber }
+                                                ?.data
+                                                ?.childCount,
                                         onPlay = {
                                             position = HEADER_ROW
                                             playOnClick.invoke(false)
@@ -1145,72 +1192,91 @@ fun SeriesDetailsContent(
                                             // season's episode, not where the last one was left
                                             // Before the seasons are known, the season the page was opened for, so the row is not
                                             // made again (losing focus) when they arrive
-                                            key(selectedSeasonItem?.id ?: initialSeasonEpisode?.seasonId) {
-                                                SeriesEpisodeRow(
-                                                    episodes = seasonEpisodes,
-                                                    growOnFocus = true,
-                                                    currentIndex = focusedEpisode,
-                                                    startPadding = rowStart,
-                                                    leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
-                                                    // Without the season list the row's fade starts at the screen's edge
-                                                    bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
-                                                    currentRequester = currentEpisodeRequester,
-                                                    // Up goes to the Episodes tab, not the nearest one
-                                                    up = tabRequesters[EPISODES_TAB],
-                                                    onClick = { _, item ->
-                                                        position = SEASONS_ROW
-                                                        playEpisode(item)
-                                                    },
-                                                    onLongClick = { index, item ->
-                                                        position = SEASONS_ROW
-                                                        onLongClickItem(index, item)
-                                                    },
-                                                    // No focus frame until focus sits on the current episode
-                                                    showFocus = !placeEpisodeFocus,
-                                                    // Right from the last episode: the next season's first
-                                                    // episode; from the last season's, the season list
-                                                    rightOfLast =
-                                                        if (showSeasonList) {
-                                                            {
-                                                                val next = selectedSeason + 1
-                                                                val nextSeason = seasons.getOrNull(next)
-                                                                if (nextSeason != null) {
-                                                                    startAtFirstEpisodeOf = nextSeason.id
-                                                                    // The card left behind is gone with its row: whichever
-                                                                    // card it was, focus still has to be placed
-                                                                    lastFocusedEpisode = -1
-                                                                    episodeRowHasFocus = false
-                                                                    selectedSeason = next
-                                                                    seasonChosen = true
-                                                                    focusEpisodesWhenLoaded = true
-                                                                } else if (next > seasons.lastIndex) {
-                                                                    focusRequesters[SEASON_LIST_ROW].tryRequestFocus()
-                                                                }
-                                                            }
-                                                        } else {
-                                                            null
-                                                        },
-                                                    // While focus is still being placed, a card that takes it on
-                                                    // the way (such as the first) does not change the current episode
-                                                    onFocusEpisode = {
-                                                        if (!placeEpisodeFocus) {
-                                                            focusedEpisode = it
-                                                            focusedInSeason = true
-                                                        }
-                                                        lastFocusedEpisode = it
-                                                        episodeFocused = true
-                                                        position = SEASONS_ROW
-                                                        scrollToTopBlock()
-                                                    },
+                                            // Holds focus while the row is made again for the next season, so
+                                            // focus doesn't leave the page (opening the side menu) on the way
+                                            Box {
+                                                Box(
                                                     modifier =
                                                         Modifier
-                                                            .focusRequester(focusRequesters[SEASONS_ROW])
-                                                            .onFocusChanged { episodeRowHasFocus = it.hasFocus },
+                                                            .size(0.dp)
+                                                            .focusRequester(seasonSwitchHolder)
+                                                            .focusProperties { canFocus = holdForSeasonSwitch }
+                                                            .onFocusChanged { if (!it.isFocused) holdForSeasonSwitch = false }
+                                                            .focusable(),
                                                 )
+                                                key(selectedSeasonItem?.id ?: initialSeasonEpisode?.seasonId) {
+                                                    SeriesEpisodeRow(
+                                                        episodes = rowEpisodes,
+                                                        upcomingFrom = airedCount,
+                                                        growOnFocus = true,
+                                                        currentIndex = focusedEpisode,
+                                                        startPadding = rowStart,
+                                                        leftOfFirst = focusRequesters[SEASON_LIST_ROW].takeIf { showSeasonList },
+                                                        // Without the season list the row's fade starts at the screen's edge
+                                                        bleedStart = if (showSeasonList) 0.dp else PageStartPadding + panelStart,
+                                                        currentRequester = currentEpisodeRequester,
+                                                        // Up goes to the Episodes tab, not the nearest one
+                                                        up = tabRequesters[EPISODES_TAB],
+                                                        // An episode still to air can't be played
+                                                        onClick = { index, item ->
+                                                            position = SEASONS_ROW
+                                                            if (index < airedCount) playEpisode(item)
+                                                        },
+                                                        onLongClick = { index, item ->
+                                                            position = SEASONS_ROW
+                                                            if (index < airedCount) onLongClickItem(index, item)
+                                                        },
+                                                        // No focus frame until focus sits on the current episode
+                                                        showFocus = !placeEpisodeFocus,
+                                                        // Right from the last episode: the next season's first
+                                                        // episode; from the last season's, the season list
+                                                        rightOfLast =
+                                                            if (showSeasonList) {
+                                                                {
+                                                                    val next = selectedSeason + 1
+                                                                    val nextSeason = seasons.getOrNull(next)
+                                                                    if (nextSeason != null) {
+                                                                        holdForSeasonSwitch = true
+                                                                        seasonSwitchHolder.tryRequestFocus()
+                                                                        startAtFirstEpisodeOf = nextSeason.id
+                                                                        // The card left behind is gone with its row: whichever
+                                                                        // card it was, focus still has to be placed
+                                                                        lastFocusedEpisode = -1
+                                                                        episodeRowHasFocus = false
+                                                                        selectedSeason = next
+                                                                        seasonChosen = true
+                                                                        focusEpisodesWhenLoaded = true
+                                                                    } else if (next > seasons.lastIndex) {
+                                                                        focusRequesters[SEASON_LIST_ROW].tryRequestFocus()
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                null
+                                                            },
+                                                        // While focus is still being placed, a card that takes it on
+                                                        // the way (such as the first) does not change the current episode
+                                                        onFocusEpisode = {
+                                                            if (!placeEpisodeFocus) {
+                                                                focusedEpisode = it
+                                                                focusedInSeason = true
+                                                            }
+                                                            lastFocusedEpisode = it
+                                                            episodeFocused = true
+                                                            position = SEASONS_ROW
+                                                            scrollToTopBlock()
+                                                        },
+                                                        modifier =
+                                                            Modifier
+                                                                .focusRequester(focusRequesters[SEASONS_ROW])
+                                                                .onFocusChanged { episodeRowHasFocus = it.hasFocus },
+                                                    )
+                                                }
                                             }
                                             // The plot and buttons keep the tallest height they have had, so the
                                             // page does not jump while the next season's episodes load
                                             Box(modifier = Modifier.heightIn(min = episodeBlockHeight)) {
+                                                // An episode still to air has no plot or buttons here: its
+                                                // card says when it airs
                                                 seasonEpisodes.getOrNull(focusedEpisode)?.let { episode ->
                                                     SeriesTextBlock(
                                                         heading = null,
@@ -1544,4 +1610,14 @@ fun buildDialogForSeason(
         fromLongClick = true,
         items = items,
     )
+}
+
+/** [first], then [then], without copying [first] */
+private class FollowedBy(
+    private val first: List<BaseItem?>,
+    private val then: List<BaseItem>,
+) : AbstractList<BaseItem?>() {
+    override val size: Int get() = first.size + then.size
+
+    override fun get(index: Int): BaseItem? = if (index < first.size) first[index] else then[index - first.size]
 }

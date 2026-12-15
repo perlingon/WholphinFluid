@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
 import java.io.File
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -73,12 +74,71 @@ class TmdbService
         }
 
         /** The type, "" when TMDB has none or doesn't know the id, or null when the request failed */
-        private fun fetchSeriesType(tmdbId: String): String? {
+        private fun fetchSeriesType(tmdbId: String): String? =
+            fetch("tv/$tmdbId")?.let { body ->
+                if (body.isEmpty()) "" else json.decodeFromString<TmdbTv>(body).type.orEmpty()
+            }
+
+        // TMDB id and season number -> the season's episodes, with when they were fetched
+        private val seasons = ConcurrentHashMap<String, Pair<Long, List<TmdbEpisode>>>()
+
+        // TMDB id -> the next episode to air, with when it was fetched
+        private val nextEpisodes = ConcurrentHashMap<String, Pair<Long, TmdbEpisode?>>()
+
+        /**
+         * A season's episodes as TMDB lists them, aired or not, each with its air date when TMDB
+         * has one. Null when there is no key, no TMDB id, or the request failed. Kept a few hours
+         */
+        suspend fun seasonEpisodes(
+            series: BaseItem,
+            seasonNumber: Int,
+        ): List<TmdbEpisode>? {
+            if (!ENABLED) return null
+            val tmdbId = series.tmdbId ?: return null
+            val cacheKey = "$tmdbId/$seasonNumber"
+            seasons[cacheKey]?.takeIf { System.currentTimeMillis() - it.first <= SCHEDULE_MAX_AGE_MS }?.let { return it.second }
+            return withContext(WholphinDispatchers.IO) {
+                fetch("tv/$tmdbId/season/$seasonNumber")
+                    ?.let { body ->
+                        if (body.isEmpty()) {
+                            emptyList()
+                        } else {
+                            json.decodeFromString<TmdbSeason>(body).episodes.map { it.toEpisode(seasonNumber) }
+                        }
+                    }?.also { seasons[cacheKey] = System.currentTimeMillis() to it }
+            }
+        }
+
+        /**
+         * The series' next episode to air, from TMDB. Null when there is none known, no key, no
+         * TMDB id, or the request failed. Kept a few hours
+         */
+        suspend fun nextEpisode(series: BaseItem): TmdbEpisode? {
+            if (!ENABLED) return null
+            val tmdbId = series.tmdbId ?: return null
+            nextEpisodes[tmdbId]?.takeIf { System.currentTimeMillis() - it.first <= SCHEDULE_MAX_AGE_MS }?.let { return it.second }
+            return withContext(WholphinDispatchers.IO) {
+                val body = fetch("tv/$tmdbId") ?: return@withContext null
+                val next =
+                    body
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { json.decodeFromString<TmdbTv>(it).nextEpisodeToAir }
+                        ?.let { it.toEpisode(it.seasonNumber ?: return@let null) }
+                nextEpisodes[tmdbId] = System.currentTimeMillis() to next
+                next
+            }
+        }
+
+        private val BaseItem.tmdbId: String?
+            get() = data.providerIds?.get("Tmdb")?.takeIf { it.isNotBlank() }
+
+        /** The answer's body, "" when TMDB doesn't know it (404), or null when the request failed */
+        private fun fetch(path: String): String? {
             val key = BuildConfig.TMDB_API_KEY
             // A v4 read access token is long and goes in a header; a v3 key goes in the address
             val bearer = key.length > V3_KEY_MAX_LENGTH
             val url =
-                "https://api.themoviedb.org/3/tv/$tmdbId"
+                "https://api.themoviedb.org/3/$path"
                     .toHttpUrl()
                     .newBuilder()
                     .apply {
@@ -95,7 +155,7 @@ class TmdbService
                 okHttpClient.newCall(request).execute().use { res ->
                     when {
                         res.isSuccessful -> {
-                            json.decodeFromString<TmdbTv>(res.body.string()).type.orEmpty()
+                            res.body.string()
                         }
 
                         res.code == 404 -> {
@@ -103,7 +163,7 @@ class TmdbService
                         }
 
                         else -> {
-                            Timber.w("TMDB: %d for tv %s", res.code, tmdbId)
+                            Timber.w("TMDB: %d for %s", res.code, path)
                             null
                         }
                     }
@@ -111,7 +171,7 @@ class TmdbService
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                Timber.w(ex, "TMDB: request failed for tv %s", tmdbId)
+                Timber.w(ex, "TMDB: request failed for %s", path)
                 null
             }
         }
@@ -123,10 +183,44 @@ class TmdbService
             // A series' type hardly ever changes
             private const val DISK_MAX_AGE_MS = 90L * 24 * 60 * 60 * 1000
             private const val V3_KEY_MAX_LENGTH = 40
+
+            // Air dates move now and then
+            private const val SCHEDULE_MAX_AGE_MS = 6L * 60 * 60 * 1000
         }
     }
 
 @Serializable
 private data class TmdbTv(
     @SerialName("type") val type: String? = null,
+    @SerialName("next_episode_to_air") val nextEpisodeToAir: TmdbEpisodeJson? = null,
+)
+
+@Serializable
+private data class TmdbSeason(
+    @SerialName("episodes") val episodes: List<TmdbEpisodeJson> = emptyList(),
+)
+
+@Serializable
+private data class TmdbEpisodeJson(
+    @SerialName("episode_number") val episodeNumber: Int = 0,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("air_date") val airDate: String? = null,
+) {
+    fun toEpisode(season: Int) =
+        TmdbEpisode(
+            seasonNumber = season,
+            episodeNumber = episodeNumber,
+            name = name?.takeIf { it.isNotBlank() },
+            airDate = airDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        )
+}
+
+/** An episode as TMDB lists it */
+data class TmdbEpisode(
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val name: String?,
+    // Null when not announced yet
+    val airDate: LocalDate?,
 )

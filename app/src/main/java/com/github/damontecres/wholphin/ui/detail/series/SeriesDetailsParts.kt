@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -97,6 +99,11 @@ import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -147,6 +154,9 @@ fun SeriesContinueBlock(
     episode: BaseItem,
     // Some of the series is watched: the picture shows, and the heading reads "Next episode"
     started: Boolean,
+    // Every aired episode is watched and the season is still on the air: the episode is the
+    // latest one, and the heading reads "Latest episode"
+    caughtUp: Boolean = false,
     miniseries: Boolean,
     // How many episodes the episode's season has, for "Episode 2 of 7"
     episodesInSeason: Int?,
@@ -166,6 +176,7 @@ fun SeriesContinueBlock(
         when {
             !started -> R.string.start_watching
             resume > Duration.ZERO -> R.string.continue_watching
+            caughtUp -> R.string.latest_episode_heading
             else -> R.string.next_episode_heading
         }
     OnBackdropHeader {
@@ -622,6 +633,46 @@ private fun DetailLine(text: String) {
     )
 }
 
+// From this many days away, how soon an episode airs is told in weeks
+private const val WEEKS_FROM_DAYS = 14
+
+/**
+ * How soon an episode still to air airs, for its card's picture: "Airs today", "Airs tomorrow",
+ * "Airs in 3 days" or, from [WEEKS_FROM_DAYS] days on, "Airs in 3 weeks"; "Date not announced"
+ * without a date
+ */
+@Composable
+fun upcomingCountdownText(episode: BaseItem): String {
+    val date = episode.data.premiereDate ?: return stringResource(R.string.air_date_unknown)
+    val days = ChronoUnit.DAYS.between(LocalDate.now(), date.toLocalDate()).toInt()
+    return when {
+        days <= 0 -> stringResource(R.string.airs_today)
+
+        days == 1 -> stringResource(R.string.airs_tomorrow)
+
+        days < WEEKS_FROM_DAYS -> LocalResources.current.getQuantityString(R.plurals.airs_in_days, days, days)
+
+        // Further off in whole weeks, rounded: 17 days is "in 2 weeks", 18 "in 3 weeks"
+        else -> (days / 7.0).roundToInt().let { LocalResources.current.getQuantityString(R.plurals.airs_in_weeks, it, it) }
+    }
+}
+
+/** An episode's air date in full: "Air date: Monday 14 December"; "Date not announced" without one */
+@Composable
+fun upcomingAirDateText(episode: BaseItem): String =
+    episode.data.premiereDate?.let {
+        stringResource(R.string.air_date_line, formatAirDate(it, "EEEEdMMMM"))
+    } ?: stringResource(R.string.air_date_unknown)
+
+@Composable
+private fun formatAirDate(
+    date: LocalDateTime,
+    skeleton: String,
+): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
+}
+
 /**
  * An episode: its picture, then "1.  Name" and the length. With [growOnFocus] it grows when it
  * has focus, the picture framed in gold
@@ -642,6 +693,8 @@ fun SeriesEpisodeCard(
     // False shows the card as not focused even when it has focus, such as while the page still
     // moves focus to the right episode
     showFocus: Boolean = true,
+    // Still to air: no picture, its air date instead, and when it airs under its name
+    upcoming: Boolean = false,
 ) {
     val width = EpisodeCardWidth
     val imageHeight = 111.dp
@@ -688,9 +741,11 @@ fun SeriesEpisodeCard(
                     .then(
                         if (focused) Modifier.border(2.dp, EpisodeFocusColor, shape) else Modifier,
                     ).then(if (growOnFocus) Modifier.withoutColour(1f - colour, dimmedImageAlpha, dimmedSaturation) else Modifier)
-            if (episode == null) {
-                // Not loaded yet: a plain dark fade on the diagonal, no icon
+            if (episode == null || upcoming) {
+                // Not loaded yet: a plain dark fade on the diagonal, no icon. Still to air: the
+                // same, with how soon it airs in the middle ("Airs in 3 days")
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier =
                         imageModifier.drawBehind {
                             // At 45 degrees, from the top left corner to the bottom right one
@@ -703,7 +758,18 @@ fun SeriesEpisodeCard(
                                 ),
                             )
                         },
-                )
+                ) {
+                    if (upcoming && episode != null) {
+                        Text(
+                            text = upcomingCountdownText(episode),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = Spacing.sm),
+                        )
+                    }
+                }
             } else {
                 ItemCardImage(
                     item = episode,
@@ -725,10 +791,18 @@ fun SeriesEpisodeCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.graphicsLayer { alpha = 1f - (1f - colour) * (1f - dimmedTextAlpha) },
             ) {
+                // A still to air episode without a title yet: "Episode 7"
+                val untitledUpcoming =
+                    episode
+                        ?.takeIf { upcoming && it.name.isNullOrBlank() }
+                        ?.data
+                        ?.indexNumber
+                        ?.let { stringResource(R.string.episode_n, it) }
                 Text(
                     text =
-                        listOfNotNull(episode?.data?.indexNumber?.let { "$it." }, episode?.name)
-                            .joinToString("  "),
+                        untitledUpcoming
+                            ?: listOfNotNull(episode?.data?.indexNumber?.let { "$it." }, episode?.name)
+                                .joinToString("  "),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -745,7 +819,15 @@ fun SeriesEpisodeCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (runtime == null && rating == null) {
+                        if (upcoming && episode != null) {
+                            Text(
+                                text = upcomingAirDateText(episode),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (runtime == null && rating == null) {
                             Text(text = " ", style = MaterialTheme.typography.bodySmall)
                         }
                         runtime?.let {
@@ -833,6 +915,8 @@ fun SeriesEpisodeRow(
     // False hides the focused card's focus, such as while the page still moves focus to the
     // right episode
     showFocus: Boolean = true,
+    // Episodes from this index on are still to air
+    upcomingFrom: Int = Int.MAX_VALUE,
     // Right from the last episode, such as on to the next season; null leaves right as it is
     rightOfLast: (() -> Unit)? = null,
 ) {
@@ -944,6 +1028,7 @@ fun SeriesEpisodeRow(
             itemsIndexed(episodes) { index, episode ->
                 SeriesEpisodeCard(
                     episode = episode,
+                    upcoming = index >= upcomingFrom,
                     growOnFocus = growOnFocus,
                     current = index == currentIndex,
                     showFocus = showFocus,
