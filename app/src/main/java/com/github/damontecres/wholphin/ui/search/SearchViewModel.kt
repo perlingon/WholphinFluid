@@ -493,6 +493,9 @@ class SearchViewModel
                         titleWords = maxOf(titleWords, hits.second.size)
                     }
                 }
+                if (tagged.isNotEmpty() && currentQuery == query) {
+                    labelWords.update { it + tagged.map { word -> word.lowercase() } }
+                }
                 found.values.toList()
             }
 
@@ -524,9 +527,6 @@ class SearchViewModel
                             }
                         }
                     }
-                if (tagged.isNotEmpty() && currentQuery == query) {
-                    labelWords.update { it + tagged.map { word -> word.lowercase() } }
-                }
                 found.values.toList()
             }
 
