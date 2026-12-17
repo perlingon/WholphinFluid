@@ -29,7 +29,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -40,7 +39,6 @@ import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
-import com.github.damontecres.wholphin.ui.util.LocalClock
 
 /**
  * A page in the top menu: Start, a library, Favorites…
@@ -57,7 +55,7 @@ class TopMenuPage(
  * down out of its way (see [reveal]).
  *
  * Search sits at the start (it opens the search side panel, see
- * [com.github.damontecres.wholphin.ui.search.SearchPanel]), the pages in the middle, the clock and
+ * [com.github.damontecres.wholphin.ui.search.SearchPanel]), Start, Movies and Shows in the middle,
  * Settings at the end. The pages have no submenus. Left and right stay within the menu; down goes
  * back into the page
  *
@@ -69,7 +67,6 @@ class TopMenuPage(
 fun TopMenu(
     reveal: Float,
     pages: List<TopMenuPage>,
-    showClock: Boolean,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     selectedFocusRequester: FocusRequester,
@@ -132,26 +129,12 @@ fun TopMenu(
                 )
             }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
+        TopMenuItem(
+            text = stringResource(R.string.settings),
+            selected = false,
+            onClick = onSettings,
             modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            if (showClock) {
-                val timeString by LocalClock.current.timeString
-                Text(
-                    text = timeString,
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-            TopMenuItem(
-                text = stringResource(R.string.settings),
-                selected = false,
-                onClick = onSettings,
-            )
-        }
+        )
     }
 }
 

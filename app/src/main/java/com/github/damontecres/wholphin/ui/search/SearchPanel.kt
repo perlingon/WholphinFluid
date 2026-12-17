@@ -53,6 +53,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
 import com.github.damontecres.wholphin.ui.components.KeyboardAlignment
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
@@ -65,7 +66,8 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
  *
  * The panel on the left has the search box, the recent searches and a button to clear them. The
  * on-screen keyboard is placed on the left too, under the panel, so the results show live on the
- * right while typing. The panel opens with focus in the search box and the keyboard up
+ * right while typing. The panel opens with focus in the search box. The search box and the search
+ * options (the sliders button) work as the search bar at the top did before
  *
  * Back closes the keyboard, then goes back to the search box (from the recent searches or the
  * results), then closes the panel
@@ -87,6 +89,10 @@ fun SearchPanel(
             .collectAsState(preferences)
             .value.appPreferences.interfacePreferences.searchPreferences
     val recentSearches = searchPrefs.recentSearchesList
+    val state by viewModel.state.collectAsState()
+    val seerrActive by viewModel.seerrActive.collectAsState()
+    var showViewOptions by rememberSaveable { mutableStateOf(false) }
+    var showFilterTypeDialog by rememberSaveable { mutableStateOf(false) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -103,16 +109,11 @@ fun SearchPanel(
         searchNowSignal++
     }
 
-    // Opens with focus in the search box and the keyboard up. The box may not be laid out on the
-    // first frame, so keep trying for a few frames
+    // Opens with focus in the search box; OK opens the keyboard, as in the search bar before. The
+    // box may not be laid out on the first frame, so keep trying for a few frames
     LaunchedEffect(Unit) {
         repeat(30) {
-            if (isTextFieldFocused) {
-                isSearchActive = true
-                withFrameNanos { }
-                keyboardController?.show()
-                return@LaunchedEffect
-            }
+            if (isTextFieldFocused) return@LaunchedEffect
             textFieldFocusRequester.tryRequestFocus()
             withFrameNanos { }
         }
@@ -207,6 +208,11 @@ fun SearchPanel(
                                 }
                             },
                 )
+                ExpandableFaButton(
+                    title = R.string.view_options,
+                    iconStringRes = R.string.fa_sliders,
+                    onClick = { showViewOptions = true },
+                )
                 // "< Search" closes the panel, back to the top menu
                 PanelTextButton(
                     text = stringResource(R.string.search),
@@ -255,6 +261,28 @@ fun SearchPanel(
                 )
             }
         }
+    }
+
+    if (showViewOptions) {
+        SearchViewOptionsDialog(
+            combinedResults = searchPrefs.combinedSearchResults,
+            onCombinedResultsChange = viewModel::setCombinedResults,
+            voiceSearchButtonVisible = searchPrefs.showVoiceSearchButton,
+            onVoiceSearchButtonVisibleChange = viewModel::setVoiceSearchButtonVisible,
+            onClickFilterTypes = { showFilterTypeDialog = true },
+            onDismissRequest = { showViewOptions = false },
+        )
+    }
+    if (showFilterTypeDialog) {
+        SearchTypeOptionsDialog(
+            onDismissRequest = { showFilterTypeDialog = false },
+            searchableTypes = state.possibleSearchableTypes,
+            excludedSearchableTypes = state.excludedSearchableTypes,
+            discoverAvailable = seerrActive,
+            discoverEnabled = state.discoverEnabled,
+            onClick = viewModel::onClickExcludeSearchableType,
+            onClickDiscover = viewModel::onClickExcludeDiscover,
+        )
     }
 }
 

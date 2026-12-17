@@ -273,7 +273,7 @@ private const val SEARCH_INDEX = -2
 private const val NOW_PLAYING_INDEX = -3
 
 /**
- * The main menu along the top of the screen (see [TopMenu]), with [content] (the pages) beneath it,
+ * The main menu along the top of the screen (see [TopMenu]): Search, Start, Movies, Shows, Settings, with [content] (the pages) beneath it,
  * and the search side panel (see [SearchPanel]) over them while it's open
  *
  * The menu is hidden until pressing up at the top of a page, or back on the home page. It's shown,
@@ -415,24 +415,18 @@ fun NavDrawer(
                     },
                 ),
             )
+            // Only the movie and TV show libraries: the menu is Start, Movies and Shows
             serviceState.items.forEachIndexed { index, item ->
+                if (item !is ServerNavDrawerItem ||
+                    (item.type != CollectionType.MOVIES && item.type != CollectionType.TVSHOWS)
+                ) {
+                    return@forEachIndexed
+                }
                 add(
                     TopMenuPage(
                         label = item.name(context),
                         selected = selectedIndex == index,
                         onClick = { openPage(index, item) },
-                    ),
-                )
-            }
-            if (serviceState.nowPlayingEnabled) {
-                add(
-                    TopMenuPage(
-                        label = stringResource(R.string.now_playing),
-                        selected = selectedIndex == NOW_PLAYING_INDEX,
-                        onClick = {
-                            viewModel.setIndex(NOW_PLAYING_INDEX)
-                            viewModel.navigationManager.navigateTo(Destination.NowPlaying)
-                        },
                     ),
                 )
             }
@@ -478,7 +472,6 @@ fun NavDrawer(
             TopMenu(
                 reveal = menuReveal,
                 pages = pages,
-                showClock = preferences.appPreferences.interfacePreferences.showClock,
                 onSearch = { searchOpen = true },
                 onSettings = {
                     viewModel.navigationManager.navigateTo(
@@ -495,7 +488,7 @@ fun NavDrawer(
             )
         }
         if (!hidden && preferences.appPreferences.interfacePreferences.showClock) {
-            // Dark on a light backdrop. While the menu is shown, the clock is in the menu
+            // Dark on a light backdrop. Hidden while the menu is shown, where Settings is
             TimeDisplay(
                 color = BackdropContrast.clockText(),
                 modifier = Modifier.graphicsLayer { alpha = 1f - menuReveal },
