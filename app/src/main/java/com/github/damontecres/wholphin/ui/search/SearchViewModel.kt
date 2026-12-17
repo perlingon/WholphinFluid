@@ -384,11 +384,23 @@ class SearchViewModel
                 frequentPeopleService
                     .current()
                     .mapNotNull { person -> start.find(person.name)?.let { person.name to if (it.range.first == 0) 0 else 1 } }
-            return (labels + people)
-                .sortedBy { it.second }
-                .map { it.first }
-                .distinctBy { it.lowercase() }
-                .take(MAX_SUGGESTIONS)
+            // Genres and tags first; people only in the places left, at most two of them while any
+            // genre or tag matches (there can be thousands of people)
+            val words =
+                labels
+                    .sortedBy { it.second }
+                    .map { it.first }
+                    .distinctBy { it.lowercase() }
+                    .take(MAX_SUGGESTIONS)
+            val places = if (words.isEmpty()) MAX_SUGGESTIONS else minOf(MAX_PEOPLE_WITH_LABELS, MAX_SUGGESTIONS - words.size)
+            val names =
+                people
+                    .sortedBy { it.second }
+                    .map { it.first }
+                    .filter { name -> words.none { it.equals(name, ignoreCase = true) } }
+                    .distinctBy { it.lowercase() }
+                    .take(places)
+            return words + names
         }
 
         /** How many of a search's words a movie or show matches, and how many of them by its title */
@@ -945,6 +957,9 @@ private const val SEARCH_LIMIT = 50
 
 /** Most words offered above the keyboard */
 private const val MAX_SUGGESTIONS = 5
+
+/** Most people offered while a genre or tag is offered too */
+private const val MAX_PEOPLE_WITH_LABELS = 2
 
 /** The word being typed: the text after the last space or comma; empty right after one */
 internal fun currentWord(query: String): String = query.substringAfterLast(' ').substringAfterLast(',')
