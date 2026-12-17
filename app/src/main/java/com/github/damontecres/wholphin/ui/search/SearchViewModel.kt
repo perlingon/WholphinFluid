@@ -547,35 +547,45 @@ class SearchViewModel
 
         /**
          * The person whose last name is [word], among people in at least two titles of the library;
-         * with several, the one in the most titles
+         * with several, the one in the most titles. A word that is in a movie or show title of the
+         * library is an ordinary word, not a surname: such a person needs their full name
          */
         private suspend fun findBySurname(word: String): SearchPerson? =
             try {
-                api.personApi
-                    .getPersons(searchTerm = word, limit = SURNAME_LOOKUP_LIMIT, fields = listOf(ItemFields.ITEM_COUNTS))
-                    .content.items
-                    .filter {
-                        it.name
-                            ?.trim()
-                            ?.substringAfterLast(' ')
-                            ?.equals(word, ignoreCase = true) == true
-                    }.map { it to (it.movieCount ?: 0) + (it.seriesCount ?: 0) }
-                    .filter { (_, titles) -> titles >= 2 }
-                    .maxByOrNull { (_, titles) -> titles }
-                    ?.first
-                    ?.let {
-                        SearchPerson(
-                            id = it.id,
-                            name = it.name.orEmpty(),
-                            imageUrl =
-                                imageUrlService.getItemImageUrl(
-                                    itemId = it.id,
-                                    imageType = ImageType.PRIMARY,
-                                    fillHeight = PERSON_IMAGE_HEIGHT,
-                                    tag = it.imageTags?.get(ImageType.PRIMARY),
-                                ),
-                        )
+                val whole = wholeWords(word)
+                val inTitles =
+                    listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES).any { type ->
+                        titleSearch(word, type, SURNAME_LOOKUP_LIMIT).any { whole.containsMatchIn(it.name.orEmpty()) }
                     }
+                if (inTitles) {
+                    null
+                } else {
+                    api.personApi
+                        .getPersons(searchTerm = word, limit = SURNAME_LOOKUP_LIMIT, fields = listOf(ItemFields.ITEM_COUNTS))
+                        .content.items
+                        .filter {
+                            it.name
+                                ?.trim()
+                                ?.substringAfterLast(' ')
+                                ?.equals(word, ignoreCase = true) == true
+                        }.map { it to (it.movieCount ?: 0) + (it.seriesCount ?: 0) }
+                        .filter { (_, titles) -> titles >= 2 }
+                        .maxByOrNull { (_, titles) -> titles }
+                        ?.first
+                        ?.let {
+                            SearchPerson(
+                                id = it.id,
+                                name = it.name.orEmpty(),
+                                imageUrl =
+                                    imageUrlService.getItemImageUrl(
+                                        itemId = it.id,
+                                        imageType = ImageType.PRIMARY,
+                                        fillHeight = PERSON_IMAGE_HEIGHT,
+                                        tag = it.imageTags?.get(ImageType.PRIMARY),
+                                    ),
+                            )
+                        }
+                }
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
