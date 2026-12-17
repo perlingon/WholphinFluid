@@ -496,7 +496,7 @@ class SearchViewModel
          */
         private suspend fun peopleIn(query: String): Map<String, SearchPerson> {
             val runs = nameRuns(query)
-            // A single word may be a surname ("Tarantino"), unless it is a tag or genre of the library
+            // A single word may be a surname, unless it is a tag or genre of the library
             val labelNames =
                 localLabels()?.let { (it.tags + it.genres).mapTo(HashSet()) { label -> label.lowercase() } }.orEmpty()
             val surnames = surnameWords(query).filter { it !in labelNames }
