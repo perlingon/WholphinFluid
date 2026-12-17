@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,12 +16,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -24,8 +32,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -109,10 +117,9 @@ fun TopMenu(
                     translationY = (reveal - 1f) * size.height
                 }.padding(start = margin, end = margin, top = Spacing.lg, bottom = Spacing.sm),
     ) {
-        TopMenuItem(
+        TopMenuIconButton(
+            icon = Icons.Default.Search,
             text = stringResource(R.string.search),
-            selected = false,
-            showBackChevron = true,
             onClick = onSearch,
             modifier =
                 Modifier
@@ -134,9 +141,9 @@ fun TopMenu(
                 )
             }
         }
-        TopMenuItem(
+        TopMenuIconButton(
+            icon = Icons.Default.Settings,
             text = stringResource(R.string.settings),
-            selected = false,
             onClick = onSettings,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
@@ -154,7 +161,6 @@ private fun TopMenuItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showUnderline: Boolean = false,
-    showBackChevron: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -179,17 +185,6 @@ private fun TopMenuItem(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
                 ) {
-                    if (showBackChevron) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = color,
-                            modifier =
-                                Modifier
-                                    .size(TopMenuChevronSize)
-                                    .rotate(180f),
-                        )
-                    }
                     Text(
                         text = text,
                         color = color,
@@ -223,6 +218,59 @@ private fun TopMenuItem(
     }
 }
 
-private val TopMenuChevronSize = 16.dp
+/**
+ * A round button with an icon, at either end of the menu (search and settings). On focus it
+ * widens to show its label next to the icon
+ */
+@Composable
+private fun TopMenuIconButton(
+    icon: ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.White.copy(alpha = .08f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(TopMenuIconPadding),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = text,
+                modifier = Modifier.size(TopMenuIconSize),
+            )
+            AnimatedVisibility(
+                visible = focused,
+                enter = expandHorizontally() + fadeIn(),
+                exit = shrinkHorizontally() + fadeOut(),
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = Spacing.sm, end = Spacing.xs),
+                )
+            }
+        }
+    }
+}
+
+private val TopMenuIconSize = 20.dp
+private val TopMenuIconPadding = 10.dp
 private val TopMenuUnderlineHeight = 2.dp
 private val TopMenuUnderlineGap = Spacing.xs
