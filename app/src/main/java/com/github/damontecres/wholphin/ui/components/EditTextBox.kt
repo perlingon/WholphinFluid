@@ -226,6 +226,7 @@ fun EditTextBox(
     supportingText: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    visualTransformation: VisualTransformation? = null,
 ) {
     val colors =
         TextFieldDefaults.colors(
@@ -259,7 +260,7 @@ fun EditTextBox(
             maxLines = 1,
             minLines = 1,
             visualTransformation =
-                if (keyboardOptions.keyboardType == KeyboardType.Password ||
+                visualTransformation ?: if (keyboardOptions.keyboardType == KeyboardType.Password ||
                     keyboardOptions.keyboardType == KeyboardType.NumberPassword
                 ) {
                     PasswordVisualTransformation()
@@ -272,7 +273,7 @@ fun EditTextBox(
                     TextFieldDefaults.DecorationBox(
                         value = value,
                         visualTransformation =
-                            if (keyboardOptions.keyboardType == KeyboardType.Password ||
+                            visualTransformation ?: if (keyboardOptions.keyboardType == KeyboardType.Password ||
                                 keyboardOptions.keyboardType == KeyboardType.NumberPassword
                             ) {
                                 PasswordVisualTransformation()
@@ -332,6 +333,7 @@ fun SearchEditTextBox(
     placeholder: String? = null,
     iconAtEnd: Boolean = false,
     keyboardAlignment: KeyboardAlignment = KeyboardAlignment.CENTER,
+    visualTransformation: VisualTransformation? = null,
 ) {
     val icon: @Composable () -> Unit = {
         Icon(
@@ -374,6 +376,7 @@ fun SearchEditTextBox(
         readOnly = readOnly,
         height = height,
         interactionSource = interactionSource,
+        visualTransformation = visualTransformation,
     )
 }
 

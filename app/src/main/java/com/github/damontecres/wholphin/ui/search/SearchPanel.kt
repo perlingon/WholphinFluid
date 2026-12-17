@@ -48,7 +48,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -238,6 +246,9 @@ fun SearchPanel(
                         readOnly = true,
                         placeholder = stringResource(R.string.search_panel_placeholder),
                         iconAtEnd = true,
+                        // While the panel's keyboard types, a blinking caret at the end shows the box is
+                        // being typed into, and where a space was typed
+                        visualTransformation = if (keyboardShown) rememberCaret(MaterialTheme.colorScheme.onPrimaryContainer) else null,
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -458,3 +469,47 @@ private val SearchPanelColor = Color(0xFF12110F)
 
 // Over the page beside the panel, until there are results
 private val SearchPanelPageDim = Color.Black.copy(alpha = .5f)
+
+/** How long the typing caret stays on, and off */
+private const val CARET_BLINK_MS = 530L
+
+/**
+ * A blinking caret drawn after the text, for a box typed into with the panel's own keyboard (the
+ * box itself doesn't have focus then, so it shows no cursor of its own)
+ */
+@Composable
+private fun rememberCaret(color: Color): VisualTransformation {
+    var on by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(CARET_BLINK_MS)
+            on = !on
+        }
+    }
+    return remember(on, color) { CaretTransformation(if (on) color else Color.Transparent) }
+}
+
+private class CaretTransformation(
+    private val color: Color,
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val shown =
+            buildAnnotatedString {
+                append(text)
+                withStyle(SpanStyle(color = color, fontWeight = FontWeight.Light)) { append("|") }
+            }
+        val length = text.length
+        return TransformedText(
+            shown,
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int) = offset
+
+                override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(length)
+            },
+        )
+    }
+
+    override fun equals(other: Any?) = other is CaretTransformation && other.color == color
+
+    override fun hashCode() = color.hashCode()
+}
