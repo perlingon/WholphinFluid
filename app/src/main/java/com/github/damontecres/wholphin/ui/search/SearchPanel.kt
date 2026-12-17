@@ -236,6 +236,14 @@ fun SearchPanel(
                             },
                 )
             }
+            // The app's own keyboard, as the system keyboard can't be placed beside the results on
+            // every device. OK on the search box still opens the system keyboard
+            PanelKeyboard(
+                onType = { query += it },
+                onBackspace = { query = query.dropLast(1) },
+                onClear = { query = "" },
+                modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.md),
+            )
             recentSearches.forEachIndexed { index, recent ->
                 key(recent) {
                     RecentSearchRow(
