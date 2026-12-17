@@ -121,6 +121,42 @@ class SearchViewModel
         /** People named in the search (lower-case name to person), each shown as one word in the heading */
         val searchPeople = MutableStateFlow<Map<String, SearchPerson>>(emptyMap())
 
+        /** Tags and genres of several words in the search (lower case), each shown as one word in the heading */
+        val searchPhrases = MutableStateFlow<Set<String>>(emptySet())
+
+        // Words of several words picked from the suggestions (lower case), also when the library
+        // has them only in another language
+        private val pickedPhrases: MutableSet<String> =
+            java.util.concurrent.ConcurrentHashMap
+                .newKeySet()
+
+        /** A suggestion was picked: one of several words stays one word in the search */
+        fun suggestionPicked(text: String) {
+            val words = queryWords(text)
+            if (words.size > 1) pickedPhrases.add(words.joinToString(" ").lowercase())
+        }
+
+        /**
+         * The library's tags and genres of several words, and picked suggestions of several words,
+         * that are in the search as whole words
+         */
+        private suspend fun phrasesIn(query: String): Set<String> {
+            val text = queryWords(query).joinToString(" ")
+            val found =
+                if (' ' !in text) {
+                    emptySet()
+                } else {
+                    val local = localLabels()
+                    (local?.tags.orEmpty() + local?.genres.orEmpty())
+                        .map { queryWords(it).joinToString(" ").lowercase() }
+                        .filter { ' ' in it }
+                        .plus(pickedPhrases)
+                        .filterTo(HashSet()) { wholeWords(it).containsMatchIn(text) }
+                }
+            if (currentQuery == query) searchPhrases.value = found
+            return found
+        }
+
         /** For movies and shows in the results: the people named in the search who are in them */
         val itemPeople = MutableStateFlow<Map<UUID, List<SearchPerson>>>(emptyMap())
         private var combinedMode = false
@@ -277,6 +313,17 @@ class SearchViewModel
                         } else {
                             emptyMap()
                         }
+                    // Tags and genres of several words in the search, each one word ("based on true story")
+                    val phrases =
+                        if (type == BaseItemKind.MOVIE ||
+                            type == BaseItemKind.SERIES ||
+                            type == BaseItemKind.EPISODE ||
+                            type == BaseItemKind.PERSON
+                        ) {
+                            phrasesIn(query)
+                        } else {
+                            emptySet()
+                        }
                     // People named in the search come first among the people (required ones first),
                     // then people credited in two or more titles
                     var namedOrder = emptyMap<UUID, Int>()
@@ -317,7 +364,7 @@ class SearchViewModel
                                             fields = SlimItemFields + ItemFields.ITEM_COUNTS,
                                             limit = SEARCH_LIMIT,
                                         ).toBaseItems(api, false)
-                                val named = namedPeople(query, people, required)
+                                val named = namedPeople(query, people, phrases, required)
                                 namedOrder = named.withIndex().associate { it.value.id to it.index }
                                 val frequent = frequentPeople(query).filter { it.id !in namedOrder }
                                 frequentIds = frequent.mapTo(HashSet()) { it.id }
@@ -335,13 +382,22 @@ class SearchViewModel
                                         enableTotalRecordCount = false,
                                     )
                                 if (type == BaseItemKind.MOVIE || type == BaseItemKind.SERIES) {
-                                    moviesOrShows(query, type, wordRanks, people, required)
+                                    moviesOrShows(query, type, wordRanks, people, phrases, required)
                                 } else {
                                     val found = api.libraryApi.getItems(request).toBaseItems(api, false)
                                     if (type == BaseItemKind.EPISODE) {
                                         val byTitle = if (found.isEmpty()) episodesByWords(query, wordRanks) else found
-                                        val episodes = (byTitle + episodesWithPeople(query, people, wordRanks)).distinctBy { it.id }
-                                        if (required.isEmpty()) episodes else requiredEpisodes(episodes, query, people, required)
+                                        val episodes =
+                                            (
+                                                byTitle +
+                                                    episodesWithPeople(
+                                                        query,
+                                                        people,
+                                                        phrases,
+                                                        wordRanks,
+                                                    )
+                                            ).distinctBy { it.id }
+                                        if (required.isEmpty()) episodes else requiredEpisodes(episodes, query, people, phrases, required)
                                     } else {
                                         found
                                     }
@@ -408,10 +464,11 @@ class SearchViewModel
         private suspend fun namedPeople(
             query: String,
             people: Map<String, SearchPerson>,
+            phrases: Set<String>,
             required: Set<String>,
         ): List<BaseItem> {
             val named =
-                searchTokens(query, people.keys)
+                searchTokens(query, people.keys, phrases)
                     .filter { it.isPerson }
                     .sortedBy { if (it.key in required) 0 else 1 }
                     .mapNotNull { people[it.key]?.id }
@@ -564,10 +621,11 @@ class SearchViewModel
             type: BaseItemKind,
             ranks: MutableMap<UUID, WordRank>,
             people: Map<String, SearchPerson>,
+            phrases: Set<String>,
             required: Set<String>,
         ): List<BaseItem> =
             coroutineScope {
-                val tokens = searchTokens(query, people.keys).take(MAX_SEARCH_WORDS)
+                val tokens = searchTokens(query, people.keys, phrases).take(MAX_SEARCH_WORDS)
                 // One word on its own (and nothing required) is looked up as the whole search only;
                 // a person on their own still brings the movies and shows they are in
                 val oneWord = tokens.size <= 1 && required.isEmpty() && tokens.none { it.isPerson }
@@ -730,10 +788,11 @@ class SearchViewModel
         private suspend fun episodesWithPeople(
             query: String,
             people: Map<String, SearchPerson>,
+            phrases: Set<String>,
             ranks: MutableMap<UUID, WordRank>,
         ): List<BaseItem> =
             coroutineScope {
-                val named = searchTokens(query, people.keys).filter { it.isPerson }.mapNotNull { people[it.key] }
+                val named = searchTokens(query, people.keys, phrases).filter { it.isPerson }.mapNotNull { people[it.key] }
                 if (named.isEmpty()) return@coroutineScope emptyList()
                 val found = LinkedHashMap<UUID, BaseItem>()
                 val withPeople = HashMap<UUID, MutableList<SearchPerson>>()
@@ -768,10 +827,11 @@ class SearchViewModel
             episodes: List<BaseItem>,
             query: String,
             people: Map<String, SearchPerson>,
+            phrases: Set<String>,
             required: Set<String>,
         ): List<BaseItem> {
             var kept = episodes
-            for (token in searchTokens(query, people.keys).filter { it.key in required }) {
+            for (token in searchTokens(query, people.keys, phrases).filter { it.key in required }) {
                 if (kept.isEmpty()) break
                 val person = if (token.isPerson) people[token.key] else null
                 kept =
@@ -1295,6 +1355,9 @@ private const val REQUIRED_LIMIT = 500
  */
 private const val LABEL_LIMIT = 300
 
+/** Most words of a tag or genre kept as one word in a search */
+private const val MAX_PHRASE_WORDS = 6
+
 /** Most words in a person's name found in a search */
 private const val MAX_NAME_WORDS = 3
 
@@ -1320,23 +1383,27 @@ internal data class SearchToken(
 private fun queryWords(query: String) = query.trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
 
 /**
- * The parts of a search: runs of two or three words that are a name in [people] (lower case) make
- * one part, every other word is its own part. Each part once, any case
+ * The parts of a search: runs of words that are a name in [people] or a tag or genre in [phrases]
+ * (lower case) make one part, every other word is its own part. Each part once, any case
  */
 internal fun searchTokens(
     query: String,
     people: Set<String>,
+    phrases: Set<String> = emptySet(),
 ): List<SearchToken> {
     val words = queryWords(query)
     val tokens = ArrayList<SearchToken>()
     var i = 0
     while (i < words.size) {
         val n =
-            (MAX_NAME_WORDS downTo 2).firstOrNull { n ->
-                i + n <= words.size && words.subList(i, i + n).joinToString(" ").lowercase() in people
+            (MAX_PHRASE_WORDS downTo 2).firstOrNull { n ->
+                if (i + n > words.size) return@firstOrNull false
+                val run = words.subList(i, i + n).joinToString(" ").lowercase()
+                run in people || run in phrases
             }
         if (n != null) {
-            tokens.add(SearchToken(words.subList(i, i + n).joinToString(" "), isPerson = true))
+            val run = words.subList(i, i + n).joinToString(" ")
+            tokens.add(SearchToken(run, isPerson = run.lowercase() in people))
             i += n
         } else {
             tokens.add(SearchToken(words[i], isPerson = false))

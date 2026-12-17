@@ -49,7 +49,7 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 /**
  * The search panel's heading over the results, as big as a library's genre page title: each word
  * of the search on its own. A person named in the search ([people]) is one word, with the
- * person's photo. Words that found movies or shows by a tag or genre ([labelWords], lower case)
+ * person's photo, and so is a tag or genre of several words ([phrases]). Words that found movies or shows by a tag or genre ([labelWords], lower case)
  * look like a tag; other words are in quotes. Required words ([required]) have an outline and bold
  * text. OK on a word opens a menu: remove it, or make it required (or optional again)
  */
@@ -57,13 +57,14 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 fun SearchWordsHeading(
     query: String,
     people: Map<String, SearchPerson>,
+    phrases: Set<String>,
     labelWords: Set<String>,
     required: Set<String>,
     onQueryChange: (String) -> Unit,
     onToggleRequired: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = remember(query, people) { searchTokens(query, people.keys) }
+    val tokens = remember(query, people, phrases) { searchTokens(query, people.keys, phrases) }
     val requesters = remember(tokens.size) { List(tokens.size) { FocusRequester() } }
     // After removing a word, the place to focus once the words have updated
     var focusAfterRemove by remember { mutableStateOf<Int?>(null) }

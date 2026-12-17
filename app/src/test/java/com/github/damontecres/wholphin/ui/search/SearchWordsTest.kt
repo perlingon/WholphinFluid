@@ -50,4 +50,12 @@ class SearchWordsTest {
         assertEquals(listOf("a b", "b c", "a b c"), nameRuns("A b, c"))
         assertEquals(emptyList<String>(), nameRuns("single"))
     }
+
+    @Test
+    fun aTagOfSeveralWordsIsOneWord() {
+        assertEquals(
+            listOf(SearchToken("based on true story", false), SearchToken("crime", false)),
+            searchTokens("based on true story crime", emptySet(), setOf("based on true story")),
+        )
+    }
 }

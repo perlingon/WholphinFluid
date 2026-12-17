@@ -267,7 +267,10 @@ fun SearchPanel(
                         onClear = { query = "" },
                         onSearch = { searchNow(query) },
                         suggestions = suggestions,
-                        onSuggestion = { query = replaceCurrentWord(query, it) },
+                        onSuggestion = {
+                            viewModel.suggestionPicked(it)
+                            query = replaceCurrentWord(query, it)
+                        },
                         modifier =
                             Modifier
                                 .padding(vertical = Spacing.sm)
