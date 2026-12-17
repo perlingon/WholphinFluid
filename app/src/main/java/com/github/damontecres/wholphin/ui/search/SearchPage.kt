@@ -544,16 +544,25 @@ fun SearchPage(
                                 val noMoviesOrShows =
                                     done && types.filter { it == BaseItemKind.MOVIE || it == BaseItemKind.SERIES }.all { empty(it) }
                                 val nothing = done && types.all { empty(it) }
+                                // With "och" or "eller" every word is needed, as if all were required
+                                val people by viewModel.searchPeople.collectAsState()
+                                val phrases by viewModel.searchPhrases.collectAsState()
+                                val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
+                                val anyNeeded = required.isNotEmpty() || parsed.hasOperators
                                 when {
-                                    required.isNotEmpty() && noMoviesOrShows -> {
+                                    anyNeeded && noMoviesOrShows -> {
                                         SearchNoMatches(
                                             message = stringResource(R.string.search_no_required_matches),
-                                            onMakeAllOptional = viewModel::makeAllOptional,
+                                            onMakeAllOptional = {
+                                                viewModel.makeAllOptional()
+                                                // Without "och" and "eller", every word is optional
+                                                if (parsed.hasOperators) onQueryChange(parsed.withoutOperators())
+                                            },
                                             onClear = { onQueryChange("") },
                                         )
                                     }
 
-                                    required.isEmpty() && nothing -> {
+                                    !anyNeeded && nothing -> {
                                         SearchNoMatches(
                                             message = stringResource(R.string.search_no_word_matches),
                                             onMakeAllOptional = null,

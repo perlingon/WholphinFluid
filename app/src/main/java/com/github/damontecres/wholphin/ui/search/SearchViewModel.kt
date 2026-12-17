@@ -402,7 +402,7 @@ class SearchViewModel
                                                         wordRanks,
                                                     )
                                             ).distinctBy { it.id }
-                                        if (required.isEmpty()) episodes else requiredEpisodes(episodes, query, people, phrases, required)
+                                        requiredEpisodes(episodes, query, people, phrases, required)
                                     } else {
                                         found
                                     }
@@ -682,10 +682,13 @@ class SearchViewModel
             required: Set<String>,
         ): List<BaseItem> =
             coroutineScope {
-                val tokens = searchTokens(query, people.keys, phrases).take(MAX_SEARCH_WORDS)
+                val parsed = searchQuery(query, people.keys, phrases)
+                val tokens = parsed.tokens.take(MAX_SEARCH_WORDS)
+                // With "och" or "eller" every word is needed (see SearchQuery)
+                val needed = if (parsed.hasOperators) tokens.mapTo(HashSet()) { it.key } else required
                 // One word on its own (and nothing required) is looked up as the whole search only;
                 // a person on their own still brings the movies and shows they are in
-                val oneWord = tokens.size <= 1 && required.isEmpty() && tokens.none { it.isPerson }
+                val oneWord = tokens.size <= 1 && needed.isEmpty() && tokens.none { it.isPerson }
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
                 // Decades written short are looked up in full: "80-talet" as "1980-talet", "70s" as "1970s"
@@ -705,7 +708,7 @@ class SearchViewModel
                     words.map { token ->
                         async {
                             // A required word is looked up more widely, as only its matches are kept
-                            val limit = if (token.key in required) REQUIRED_LIMIT else SEARCH_LIMIT
+                            val limit = if (token.key in needed) REQUIRED_LIMIT else SEARCH_LIMIT
                             val person = if (token.isPerson) people[token.key] else null
                             val byPerson = person?.let { async { withPerson(it.id, type, limit) } }
                             // A full name is only the person. A single word read as a surname is
@@ -796,11 +799,23 @@ class SearchViewModel
                             .filterValues { it.isNotEmpty() }
                     itemPeople.update { it + withPeople }
                 }
-                val mustMatch = words.indices.filter { words[it].key in required }
+                // Each group needs one of its words: with "och"/"eller", every group of the search;
+                // otherwise each required word on its own
+                val mustMatch =
+                    if (parsed.hasOperators) {
+                        parsed.groups
+                            .map { group -> group.mapNotNull { t -> words.indexOfFirst { it.key == t.key }.takeIf { it >= 0 } } }
+                            .filter { it.isNotEmpty() }
+                    } else {
+                        words.indices.filter { words[it].key in required }.map { listOf(it) }
+                    }
                 if (mustMatch.isEmpty()) {
                     found.values.toList()
                 } else {
-                    found.values.filter { item -> wordHits[item.id]?.first?.containsAll(mustMatch) == true }
+                    found.values.filter { item ->
+                        val hits = wordHits[item.id]?.first.orEmpty()
+                        mustMatch.all { group -> group.any { it in hits } }
+                    }
                 }
             }
 
@@ -903,18 +918,30 @@ class SearchViewModel
             phrases: Set<String>,
             required: Set<String>,
         ): List<BaseItem> {
+            // Like movies and shows: with "och"/"eller" every group needs one of its words, otherwise
+            // each required word
+            val parsed = searchQuery(query, people.keys, phrases)
+            val groups =
+                if (parsed.hasOperators) {
+                    parsed.groups
+                } else {
+                    parsed.tokens.filter { it.key in required }.map { listOf(it) }
+                }
             var kept = episodes
-            for (token in searchTokens(query, people.keys, phrases).filter { it.key in required }) {
+            for (group in groups) {
                 if (kept.isEmpty()) break
-                val person = if (token.isPerson) people[token.key] else null
-                kept =
+                val matching = HashSet<UUID>()
+                for (token in group) {
+                    val person = if (token.isPerson) people[token.key] else null
                     if (person != null) {
                         val ids = withPerson(person.id, BaseItemKind.EPISODE, REQUIRED_LIMIT).mapTo(HashSet()) { it.id }
-                        kept.filter { it.id in ids }
+                        kept.filter { it.id in ids }.mapTo(matching) { it.id }
                     } else {
                         val whole = wholeWords(token.text)
-                        kept.filter { whole.containsMatchIn(it.name.orEmpty()) }
+                        kept.filter { whole.containsMatchIn(it.name.orEmpty()) }.mapTo(matching) { it.id }
                     }
+                }
+                kept = kept.filter { it.id in matching }
             }
             return kept
         }
@@ -1455,17 +1482,95 @@ internal data class SearchToken(
 
 private fun queryWords(query: String) = query.trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
 
+/** One part of a search as written: a word (or name, or tag of several words), or "och"/"eller" */
+internal sealed interface SearchPart {
+    data class Word(
+        val token: SearchToken,
+    ) : SearchPart
+
+    data class Operator(
+        val text: String,
+        val isOr: Boolean,
+    ) : SearchPart
+}
+
 /**
- * The parts of a search: runs of words that are a name in [people] or a tag or genre in [phrases]
- * (lower case) make one part, every other word is its own part. Each part once, any case
+ * A search read as words joined by "och" and "eller". Without either, every word is optional (as
+ * before). With one of them, every word is needed, except that words joined by "eller" make one
+ * [groups] entry of which one is enough: "70-talet och natur eller rymden" = 70-talet, and natur
+ * or rymden. "eller" joins only the words right beside it
  */
-internal fun searchTokens(
+internal data class SearchQuery(
+    val parts: List<SearchPart>,
+) {
+    val hasOperators: Boolean get() = parts.any { it is SearchPart.Operator }
+
+    /** The words, each once */
+    val tokens: List<SearchToken>
+        get() = parts.filterIsInstance<SearchPart.Word>().map { it.token }.distinctBy { it.key }
+
+    /** Words joined by "eller" are one group; every group is needed when [hasOperators] */
+    val groups: List<List<SearchToken>>
+        get() {
+            val groups = ArrayList<MutableList<SearchToken>>()
+            var or = false
+            for (part in parts) {
+                when (part) {
+                    is SearchPart.Operator -> {
+                        or = part.isOr && groups.isNotEmpty()
+                    }
+
+                    is SearchPart.Word -> {
+                        if (or) groups.last().add(part.token) else groups.add(mutableListOf(part.token))
+                        or = false
+                    }
+                }
+            }
+            return groups.map { group -> group.distinctBy { it.key } }
+        }
+
+    /**
+     * The search without its word at [index] (of [tokens]), and the "och" or "eller" that joined it:
+     * the "eller" after it if any (it leaves its group), else the joining word before it
+     */
+    fun without(index: Int): String {
+        val key = tokens.getOrNull(index)?.key ?: return text()
+        val kept = parts.toMutableList()
+        val at = kept.indexOfFirst { it is SearchPart.Word && it.token.key == key }
+        val after = kept.getOrNull(at + 1) as? SearchPart.Operator
+        val before = kept.getOrNull(at - 1) as? SearchPart.Operator
+        when {
+            after?.isOr == true || (after != null && before == null) -> kept.subList(at, at + 2).clear()
+            before != null -> kept.subList(at - 1, at + 1).clear()
+            else -> kept.removeAt(at)
+        }
+        return SearchQuery(kept).text()
+    }
+
+    /** The search with "och" and "eller" left out: every word optional again */
+    fun withoutOperators(): String = SearchQuery(parts.filterIsInstance<SearchPart.Word>()).text()
+
+    fun text(): String =
+        parts.joinToString(" ") {
+            when (it) {
+                is SearchPart.Word -> it.token.text
+                is SearchPart.Operator -> it.text
+            }
+        }
+}
+
+/**
+ * Reads a search: runs of words that are a name in [people] or a tag or genre in [phrases] (lower
+ * case) make one word, "och"/"and"/"&" and "eller"/"or" join words, every other word is a word of
+ * its own. A single word in [people] is a person known by their surname
+ */
+internal fun searchQuery(
     query: String,
     people: Set<String>,
     phrases: Set<String> = emptySet(),
-): List<SearchToken> {
+): SearchQuery {
     val words = queryWords(query)
-    val tokens = ArrayList<SearchToken>()
+    val parts = ArrayList<SearchPart>()
     var i = 0
     while (i < words.size) {
         val n =
@@ -1476,18 +1581,34 @@ internal fun searchTokens(
             }
         if (n != null) {
             val run = words.subList(i, i + n).joinToString(" ")
-            tokens.add(SearchToken(run, isPerson = run.lowercase() in people))
+            parts.add(SearchPart.Word(SearchToken(run, isPerson = run.lowercase() in people)))
             i += n
         } else {
-            // "och" and "and" between words only join them, they're never a word of their own. A
-            // single word in [people] is a person known by their surname
             val word = words[i].lowercase()
-            if (word !in JoinWords) tokens.add(SearchToken(words[i], isPerson = word in people))
+            when {
+                word in AndWords || word in OrWords -> {
+                    // Only between words; two in a row count as the last one
+                    if (parts.lastOrNull() is SearchPart.Operator) parts.removeAt(parts.lastIndex)
+                    if (parts.isNotEmpty()) parts.add(SearchPart.Operator(words[i], isOr = word in OrWords))
+                }
+
+                else -> {
+                    parts.add(SearchPart.Word(SearchToken(words[i], isPerson = word in people)))
+                }
+            }
             i++
         }
     }
-    return tokens.distinctBy { it.key }
+    if (parts.lastOrNull() is SearchPart.Operator) parts.removeAt(parts.lastIndex)
+    return SearchQuery(parts)
 }
+
+/** The words of a search, each once, any case (see [searchQuery]); "och" and "eller" aren't words */
+internal fun searchTokens(
+    query: String,
+    people: Set<String>,
+    phrases: Set<String> = emptySet(),
+): List<SearchToken> = searchQuery(query, people, phrases).tokens
 
 /**
  * The single words of a search that could be someone's surname (lower case): words of letters,
@@ -1519,8 +1640,12 @@ internal fun searchWords(query: String): List<String> {
     return if (words.size > 1) words.take(MAX_SEARCH_WORDS) else emptyList()
 }
 
-/** Words that only join others ("drama och komedi"), never searched or shown as a word of their own */
-private val JoinWords = setOf("och", "and", "&")
+/** Words that join others: "drama och komedi", "natur eller rymden" (see [searchQuery]) */
+private val AndWords = setOf("och", "and", "&")
+
+private val OrWords = setOf("eller", "or")
+
+private val JoinWords = AndWords + OrWords
 
 private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNORE_CASE)
 

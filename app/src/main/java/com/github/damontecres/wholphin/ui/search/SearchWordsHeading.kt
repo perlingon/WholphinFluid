@@ -64,7 +64,8 @@ fun SearchWordsHeading(
     onToggleRequired: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = remember(query, people, phrases) { searchTokens(query, people.keys, phrases) }
+    val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
+    val tokens = parsed.tokens
     val requesters = remember(tokens.size) { List(tokens.size) { FocusRequester() } }
     // After removing a word, the place to focus once the words have updated
     var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
@@ -89,7 +90,18 @@ fun SearchWordsHeading(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(start = Spacing.md, bottom = Spacing.md),
     ) {
-        tokens.forEachIndexed { index, token ->
+        parsed.parts.forEach { part ->
+            if (part is SearchPart.Operator) {
+                // "och" and "eller" between the words, so the search's grouping shows
+                Text(
+                    text = part.text.lowercase(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f),
+                )
+                return@forEach
+            }
+            val token = (part as SearchPart.Word).token
+            val index = tokens.indexOfFirst { it.key == token.key }
             val person = if (token.isPerson) people[token.key] else null
             val isRequired = token.key in required
             var height by remember { mutableIntStateOf(0) }
@@ -113,7 +125,7 @@ fun SearchWordsHeading(
                         onRemove = {
                             menuFor = null
                             focusAfterRemove = index
-                            onQueryChange(tokens.filterIndexed { i, _ -> i != index }.joinToString(" ") { it.text })
+                            onQueryChange(parsed.without(index))
                         },
                         onToggleRequired = {
                             menuFor = null

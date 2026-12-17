@@ -91,4 +91,24 @@ class SearchWordsTest {
             searchTokens("1970s Examplesson", setOf("examplesson")),
         )
     }
+
+    @Test
+    fun ellerJoinsTheWordsBesideIt() {
+        val q = searchQuery("70-talet natur och Examplesson eller Jane Example", setOf("examplesson", "jane example"))
+        assertTrue(q.hasOperators)
+        assertEquals(
+            listOf(listOf("70-talet"), listOf("natur"), listOf("examplesson", "jane example")),
+            q.groups.map { group -> group.map { it.key } },
+        )
+        assertFalse(searchQuery("drama komedi", emptySet()).hasOperators)
+    }
+
+    @Test
+    fun removingAWordTakesItsJoiningWordWithIt() {
+        val q = searchQuery("drama och natur eller rymden", emptySet())
+        assertEquals("drama och rymden", q.without(1))
+        assertEquals("natur eller rymden", q.without(0))
+        assertEquals("drama och natur", q.without(2))
+        assertEquals("drama natur rymden", q.withoutOperators())
+    }
 }
