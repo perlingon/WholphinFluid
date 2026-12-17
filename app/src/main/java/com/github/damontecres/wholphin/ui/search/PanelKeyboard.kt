@@ -81,7 +81,8 @@ private class KeySpec(
  * @param onClear empties the search
  * @param onSearch the search key
  * @param suggestions words offered for the word being typed, in a row above the keys
- * @param onSuggestion puts a suggestion in place of the word being typed
+ * @param onSuggestion puts a suggestion in place of the word being typed; true when long pressed,
+ *   to add it as a word the results must match
  */
 @Composable
 fun PanelKeyboard(
@@ -91,7 +92,7 @@ fun PanelKeyboard(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     suggestions: List<String> = emptyList(),
-    onSuggestion: (String) -> Unit = {},
+    onSuggestion: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     var symbols by rememberSaveable { mutableStateOf(false) }
     val layout = stringResource(R.string.panel_keyboard_rows)
@@ -154,7 +155,12 @@ fun PanelKeyboard(
             SuggestionRow(
                 suggestions = suggestions,
                 onClick = {
-                    onSuggestion(it)
+                    onSuggestion(it, false)
+                    backToTopRow()
+                },
+                // A long press adds the word as one the results must match
+                onLongClick = {
+                    onSuggestion(it, true)
                     backToTopRow()
                 },
                 down = topKeys.getOrNull(lastTopKey) ?: topKeys.first(),
@@ -199,6 +205,7 @@ fun PanelKeyboard(
 private fun SuggestionRow(
     suggestions: List<String>,
     onClick: (String) -> Unit,
+    onLongClick: (String) -> Unit,
     down: FocusRequester,
 ) {
     LazyRow(
@@ -212,6 +219,7 @@ private fun SuggestionRow(
         items(suggestions, key = { it }) { word ->
             Surface(
                 onClick = { onClick(word) },
+                onLongClick = { onLongClick(word) },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors =
                     ClickableSurfaceDefaults.colors(

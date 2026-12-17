@@ -278,9 +278,9 @@ fun SearchPanel(
                         onClear = { query = "" },
                         onSearch = { searchNow(query) },
                         suggestions = suggestions,
-                        onSuggestion = {
-                            viewModel.suggestionPicked(it)
-                            query = replaceCurrentWord(query, it)
+                        onSuggestion = { word, required ->
+                            viewModel.suggestionPicked(word, required)
+                            query = replaceCurrentWord(query, word)
                         },
                         modifier =
                             Modifier

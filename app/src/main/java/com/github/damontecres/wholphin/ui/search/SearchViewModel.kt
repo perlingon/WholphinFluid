@@ -131,9 +131,14 @@ class SearchViewModel
                 .newKeySet()
 
         /** A suggestion was picked: one of several words stays one word in the search */
-        fun suggestionPicked(text: String) {
+        fun suggestionPicked(
+            text: String,
+            required: Boolean = false,
+        ) {
             val words = queryWords(text)
             if (words.size > 1) pickedPhrases.add(words.joinToString(" ").lowercase())
+            // Kept once the search has the word, as it then is a whole word of the search
+            if (required) requiredWords.update { it + words.joinToString(" ").lowercase() }
         }
 
         /**
