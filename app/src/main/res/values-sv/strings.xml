@@ -849,6 +849,10 @@
     <string name="clear_search_history">Rensa sökhistorik</string>
     <string name="keyboard_space">Mellanslag</string>
     <string name="keyboard_backspace">Radera</string>
+    <plurals name="search_results_count">
+        <item quantity="one">%1$d sökträff</item>
+        <item quantity="other">%1$d sökträffar</item>
+    </plurals>
     <plurals name="search_results_heading">
         <item quantity="one">\'%1$s\' %2$d sökträff</item>
         <item quantity="other">\'%1$s\' %2$d sökträffar</item>

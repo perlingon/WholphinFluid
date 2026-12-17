@@ -320,6 +320,11 @@ fun SearchPanel(
                             viewModel.addRecentSearch(query)
                             onOpenResult()
                         },
+                        onQueryChange = {
+                            query = it
+                            // The last word removed: the results go, so focus goes back to the box
+                            if (it.isBlank()) textFieldFocusRequester.tryRequestFocus()
+                        },
                         modifier =
                             Modifier
                                 .fillMaxSize()

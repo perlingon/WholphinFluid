@@ -112,6 +112,7 @@ internal const val RESULTS_START = SEERR_ROW + 1
  * @param searchNowSignal for the side panel: each new value searches straight away, without waiting
  * for typing to stop, and then moves focus into the results
  * @param onOpenResult called before a result is opened
+ * @param onQueryChange for the side panel: a word was removed from the search in the heading
  */
 @Composable
 fun SearchPage(
@@ -122,6 +123,7 @@ fun SearchPage(
     externalQuery: String? = null,
     searchNowSignal: Int = 0,
     onOpenResult: () -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
 ) {
     val inPanel = externalQuery != null
     val focusManager = LocalFocusManager.current
@@ -522,7 +524,13 @@ fun SearchPage(
                                     state.includedSearchableTypes.sumOf {
                                         (shown?.get(it) as? SearchResult.Success)?.items?.size ?: 0
                                     }
-                                SearchResultsHeading(query.trim(), count)
+                                val labelWords by viewModel.labelWords.collectAsState()
+                                SearchWordsHeading(
+                                    query = query,
+                                    count = count,
+                                    labelWords = labelWords,
+                                    onRemoveWord = onQueryChange,
+                                )
                             }
                         }
                         itemsIndexed(state.includedSearchableTypes) { index, type ->
@@ -946,12 +954,6 @@ private data class ShownSearchResults(
     val results: Map<BaseItemKind, SearchResult>,
     val seerr: SearchResult,
 )
-
-@Composable
-private fun SearchResultsHeading(
-    query: String,
-    count: Int,
-) = SearchResultsHeading(pluralStringResource(R.plurals.search_results_heading, count, query, count))
 
 /**
  * The search panel's heading over the results, as big as a library's genre page title

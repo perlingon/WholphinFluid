@@ -108,6 +108,9 @@ class SearchViewModel
         val position = MutableStateFlow(RowColumn(0, 0))
 
         private var currentQuery: String? = null
+
+        /** The words of the current search (lower case) that found movies or shows by a tag or genre */
+        val labelWords = MutableStateFlow<Set<String>>(emptySet())
         private var combinedMode = false
 
         private val _programDialogState = MutableStateFlow(ProgramDialogState())
@@ -194,6 +197,7 @@ class SearchViewModel
             }
             currentQuery = query
             combinedMode = combined
+            labelWords.value = emptySet()
             if (query.isNotNullOrBlank()) {
                 _state.update {
                     it.copy(
@@ -461,12 +465,16 @@ class SearchViewModel
                         titleWords = all
                     }
                 }
-                byLabel.await().forEach {
+                val phraseByLabel = byLabel.await()
+                phraseByLabel.forEach {
                     found.putIfAbsent(it.id, it)
                     rank(it.id).words = all
                 }
+                val tagged = HashSet<String>()
+                if (phraseByLabel.isNotEmpty()) tagged.addAll(words.ifEmpty { listOf(query.trim()) })
                 val wordHits = HashMap<UUID, Pair<MutableSet<Int>, MutableSet<Int>>>()
                 perWord.awaitAll().forEachIndexed { n, (titles, labels) ->
+                    if (labels.isNotEmpty()) tagged.add(words[n])
                     titles.forEach {
                         found.putIfAbsent(it.id, it)
                         wordHits.getOrPut(it.id) { HashSet<Int>() to HashSet() }.apply {
@@ -516,6 +524,9 @@ class SearchViewModel
                             }
                         }
                     }
+                if (tagged.isNotEmpty() && currentQuery == query) {
+                    labelWords.update { it + tagged.map { word -> word.lowercase() } }
+                }
                 found.values.toList()
             }
 
