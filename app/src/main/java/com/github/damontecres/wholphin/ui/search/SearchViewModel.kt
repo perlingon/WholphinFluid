@@ -120,6 +120,9 @@ class SearchViewModel
 
         /** People named in the search (lower-case name to person), each shown as one word in the heading */
         val searchPeople = MutableStateFlow<Map<String, SearchPerson>>(emptyMap())
+
+        /** For movies and shows in the results: the people named in the search who are in them */
+        val itemPeople = MutableStateFlow<Map<UUID, List<SearchPerson>>>(emptyMap())
         private var combinedMode = false
 
         private val _programDialogState = MutableStateFlow(ProgramDialogState())
@@ -207,6 +210,7 @@ class SearchViewModel
             currentQuery = query
             combinedMode = combined
             labelWords.value = emptySet()
+            itemPeople.value = emptyMap()
             // A required word that was taken out of the search is no longer required
             requiredWords.update { keys -> keys.filterTo(HashSet()) { query != null && wholeWords(it).containsMatchIn(query) } }
             if (query.isNotNullOrBlank()) {
@@ -638,6 +642,15 @@ class SearchViewModel
                 }
                 if (tagged.isNotEmpty() && currentQuery == query) {
                     labelWords.update { it + tagged.map { word -> word.lowercase() } }
+                }
+                // The people of the search each one has, shown on its card
+                val personWords = words.indices.filter { words[it].isPerson }
+                if (personWords.isNotEmpty() && currentQuery == query) {
+                    val withPeople =
+                        wordHits
+                            .mapValues { (_, hits) -> personWords.filter { it in hits.first }.mapNotNull { people[words[it].key] } }
+                            .filterValues { it.isNotEmpty() }
+                    itemPeople.update { it + withPeople }
                 }
                 val mustMatch = words.indices.filter { words[it].key in required }
                 if (mustMatch.isEmpty()) {

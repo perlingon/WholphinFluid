@@ -601,9 +601,11 @@ fun SearchPage(
                                             modifier = mod,
                                         )
                                     } else {
+                                        val itemPeople by viewModel.itemPeople.collectAsState()
                                         SearchPageCard(
                                             item = item,
                                             type = type,
+                                            people = item?.let { itemPeople[it.id] }.orEmpty(),
                                             onClick = {
                                                 setPosition(RowColumn(rowIndex, index))
                                                 onClick.invoke()

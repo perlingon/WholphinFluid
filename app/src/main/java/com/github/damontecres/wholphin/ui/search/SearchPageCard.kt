@@ -1,14 +1,27 @@
 package com.github.damontecres.wholphin.ui.search
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.Cards
@@ -19,6 +32,7 @@ import com.github.damontecres.wholphin.ui.cards.PersonCard
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.cards.personRowCardWidth
 import com.github.damontecres.wholphin.ui.cards.rememberImageUrl
+import com.github.damontecres.wholphin.ui.detail.PersonPhoto
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
@@ -31,6 +45,7 @@ fun SearchPageCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    people: List<SearchPerson> = emptyList(),
 ) {
     val context = LocalContext.current
     when (type) {
@@ -146,7 +161,67 @@ fun SearchPageCard(
                 imageHeight = Cards.height2x3,
                 showImageOverlay = true,
                 modifier = modifier,
+                imageOverlay = {
+                    if (people.isNotEmpty()) {
+                        SearchPeopleStack(
+                            people = people,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.sm),
+                        )
+                    }
+                },
             )
         }
     }
 }
+
+/**
+ * The people of the search who are in a movie or show, as overlapping round photos (initials when
+ * there is none), like the group cards of library connections. At most three, then "+N"
+ */
+@Composable
+fun SearchPeopleStack(
+    people: List<SearchPerson>,
+    modifier: Modifier = Modifier,
+) {
+    val shown = people.take(MAX_STACKED_PEOPLE)
+    val more = people.size - shown.size
+    val ring = Color(0xFF2A2533)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+        modifier = modifier,
+    ) {
+        shown.forEach { person ->
+            PersonPhoto(
+                imageUrl = person.imageUrl,
+                name = person.name,
+                shape = CircleShape,
+                fontSize = 10.sp,
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .border(2.dp, ring, CircleShape)
+                        .clip(CircleShape),
+            )
+        }
+        if (more > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .border(2.dp, ring, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color(0xFF6B6470)),
+            ) {
+                Text(
+                    text = "+$more",
+                    color = Color(0xFFEDECE8),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_STACKED_PEOPLE = 3

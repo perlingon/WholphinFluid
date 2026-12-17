@@ -60,6 +60,7 @@ fun SeasonCard(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     showImageOverlay: Boolean = false,
     aspectRatio: Float = item?.aspectRatio ?: AspectRatios.TALL,
+    imageOverlay: @Composable BoxScope.() -> Unit = {},
 ) {
     PrebakeBackdrop(item)
     val imageUrl = rememberImageUrl(item, imageHeight, imageWidth)
@@ -82,6 +83,7 @@ fun SeasonCard(
         interactionSource = interactionSource,
         showImageOverlay = showImageOverlay,
         aspectRatio = aspectRatio,
+        imageOverlay = imageOverlay,
     )
 }
 
