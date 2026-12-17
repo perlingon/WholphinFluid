@@ -51,9 +51,11 @@ private fun Cue.stripEmbeddedFormatting(
             val remove =
                 when (span) {
                     is ForegroundColorSpan, is BackgroundColorSpan -> colors
+
                     is StyleSpan, is UnderlineSpan, is StrikethroughSpan, is TypefaceSpan,
                     is AbsoluteSizeSpan, is RelativeSizeSpan,
                     -> styles
+
                     else -> false
                 }
             if (remove) stripped.removeSpan(span)
