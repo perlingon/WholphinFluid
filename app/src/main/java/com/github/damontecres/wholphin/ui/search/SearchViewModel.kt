@@ -552,8 +552,9 @@ class SearchViewModel
         ): List<BaseItem> =
             coroutineScope {
                 val tokens = searchTokens(query, people.keys).take(MAX_SEARCH_WORDS)
-                // One word on its own (and nothing required) is looked up as the whole search only
-                val oneWord = tokens.size <= 1 && required.isEmpty()
+                // One word on its own (and nothing required) is looked up as the whole search only;
+                // a person on their own still brings the movies and shows they are in
+                val oneWord = tokens.size <= 1 && required.isEmpty() && tokens.none { it.isPerson }
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
                 val plugin = async { mediaInsightsService.searchLabels(query.trim()) }
