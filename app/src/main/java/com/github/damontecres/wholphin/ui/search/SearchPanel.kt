@@ -29,13 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -53,9 +57,11 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.components.BackdropGlows
 import com.github.damontecres.wholphin.ui.components.KeyboardAlignment
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
+import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.navItemColor
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -96,6 +102,10 @@ fun SearchPanel(
     // Each new value searches straight away and moves focus into the results
     var searchNowSignal by remember { mutableIntStateOf(0) }
     val textFieldFocusRequester = remember { FocusRequester() }
+    // The results are shown on the colour tint the screen had when the panel opened (the backdrop's
+    // background glows), not on whatever the backdrop changes to while browsing the results
+    val baseColor = MaterialTheme.colorScheme.background
+    val tint = remember { Triple(BackdropGlows.primary, BackdropGlows.secondary, BackdropGlows.tertiary) }
 
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
@@ -135,7 +145,10 @@ fun SearchPanel(
     Row(
         modifier =
             modifier
-                .focusProperties {
+                .drawBehind {
+                    // Laid out over the whole screen, so the tint lines up with the backdrop's
+                    if (query.isNotBlank()) drawTint(baseColor, tint.first, tint.second, tint.third)
+                }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
                     onExit = {
                         if (requestedFocusDirection == FocusDirection.Left ||
@@ -224,7 +237,7 @@ fun SearchPanel(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .background(if (query.isBlank()) SearchPanelPageDim else SearchPanelColor),
+                    .ifElse(query.isBlank(), Modifier.background(SearchPanelPageDim)),
         ) {
             if (query.isNotBlank()) {
                 SearchPage(
@@ -328,6 +341,33 @@ private fun ClearHistoryButton(
 // keyboard (Gboard, aligned left) has its own width, about 37% of the screen as far as we know, so
 // the panel is a little wider to leave some room around it
 private const val SearchPanelWidthFraction = .42f
+
+/**
+ * The backdrop's background tint, as the backdrop draws it (see Backdrop): the theme background with
+ * a colour glow in three corners
+ */
+private fun DrawScope.drawTint(
+    base: Color,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+) {
+    drawRect(color = base)
+    listOf(
+        secondary to Offset(0f, 0f),
+        primary to Offset(size.width, size.height),
+        tertiary to Offset(size.width, 0f),
+    ).forEach { (color, center) ->
+        drawRect(
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(color, Color.Transparent),
+                    center = center,
+                    radius = size.width * 0.8f,
+                ),
+        )
+    }
+}
 
 // The panel's background, near black (from the mockup)
 private val SearchPanelColor = Color(0xFF12110F)
