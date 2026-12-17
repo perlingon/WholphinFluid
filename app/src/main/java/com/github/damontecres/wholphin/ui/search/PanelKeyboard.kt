@@ -1,15 +1,16 @@
 package com.github.damontecres.wholphin.ui.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -20,6 +21,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -32,29 +37,39 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 
-// The digits and symbols, in place of the letters. Comma, full stop and backspace follow the last row
+// The digits and symbols, in place of the letters. Backspace and the search key follow the last row
 private val SymbolRows =
     listOf(
         "1234567890",
         "-/:;()&@\"'",
-        "!?#%+*=_",
+        ",.!?#%+*=_",
     )
 
-// After the last row of letters (or symbols)
-private const val LastRowExtras = ",."
-
-// The bottom row: the mode switch and the search key are this many keys wide; the space bar fills
-// the rest
+// Backspace and the search key, after the last row of letters, are this many keys wide each, and
+// so is the mode switch in the bottom row (the space bar fills the rest)
 private const val WideKeyWidth = 2
 
 private val KeyHeight = 32.dp
 private val KeyGap = Spacing.xs
 
+// A focused key grows a little
+private const val FocusedKeyScale = 1.12f
+
+private class KeySpec(
+    val width: Int,
+    val onClick: () -> Unit,
+    val onLongClick: (() -> Unit)? = null,
+    val content: @Composable () -> Unit,
+)
+
 /**
- * An on-screen keyboard inside the search panel, used with the d-pad. It fits the panel's width,
- * and its letters follow the app's language (see keyboard.xml). It types straight into the search,
- * so the results update with each key. Long press on backspace clears the search
+ * An on-screen keyboard inside the search panel, used with the d-pad, on a lighter plate. It fits
+ * the panel's width, and its letters follow the app's language (see keyboard.xml). It types
+ * straight into the search, so the results update with each key. Focus stays on it: moving past
+ * the end of a row comes back in at its other end, and past the top or bottom row at the other.
+ * Long press on backspace clears the search
  *
  * @param onType adds the text at the end of the search
  * @param onBackspace removes the last character
@@ -72,106 +87,119 @@ fun PanelKeyboard(
     var symbols by rememberSaveable { mutableStateOf(false) }
     val layout = stringResource(R.string.panel_keyboard_rows)
     val letterRows = remember(layout) { layout.split('|').filter { it.isNotEmpty() } }
-    val rows = if (symbols) SymbolRows else letterRows
-    // Every key is the same width, set by the longest row, so the keyboard fills the panel's width
-    val columns =
-        remember(rows) {
-            maxOf(
-                rows.maxOf { it.length },
-                rows.last().length + LastRowExtras.length + 1,
-                WideKeyWidth * 2 + 2,
-            )
+    val charRows = if (symbols) SymbolRows else letterRows
+
+    val backspaceLabel = stringResource(R.string.keyboard_backspace)
+    val searchLabel = stringResource(R.string.search)
+    val spaceLabel = stringResource(R.string.keyboard_space)
+    val modeLabel = stringResource(if (symbols) R.string.keyboard_letters_mode else R.string.keyboard_symbols_mode)
+
+    val rows: List<List<KeySpec>> =
+        charRows.mapIndexed { index, chars ->
+            val keys = chars.map { c -> KeySpec(1, { onType(c.toString()) }) { CharLabel(c) } }
+            if (index == charRows.lastIndex) {
+                keys +
+                    KeySpec(WideKeyWidth, onBackspace, onClear) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_backspace),
+                            contentDescription = backspaceLabel,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } +
+                    KeySpec(WideKeyWidth, onSearch) { TextLabel(searchLabel) }
+            } else {
+                keys
+            }
         }
+    // Every key is the same width, set by the widest row, so the keyboard fills the panel's width
+    val columns = maxOf(rows.maxOf { row -> row.sumOf { it.width } }, WideKeyWidth + 2)
+    val allRows =
+        rows +
+            listOf(
+                listOf(
+                    KeySpec(WideKeyWidth, { symbols = !symbols }) { TextLabel(modeLabel) },
+                    KeySpec(columns - WideKeyWidth, { onType(" ") }) { TextLabel(spaceLabel) },
+                ),
+            )
+    // The first and last key of each row, for moving round from one end to the other
+    val firstKeys = remember(allRows.size) { List(allRows.size) { FocusRequester() } }
+    val lastKeys = remember(allRows.size) { List(allRows.size) { FocusRequester() } }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(KeyGap),
-        modifier = modifier.fillMaxWidth().focusGroup(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(KeyboardPlateColor, RoundedCornerShape(10.dp))
+                .padding(Spacing.sm)
+                .focusProperties {
+                    // Focus stays on the keyboard: past the top or bottom row, it comes back in at
+                    // the other
+                    onExit = {
+                        when (requestedFocusDirection) {
+                            FocusDirection.Up -> {
+                                cancelFocusChange()
+                                firstKeys.last().tryRequestFocus()
+                            }
+
+                            FocusDirection.Down -> {
+                                cancelFocusChange()
+                                firstKeys.first().tryRequestFocus()
+                            }
+
+                            FocusDirection.Left, FocusDirection.Right -> {
+                                cancelFocusChange()
+                            }
+
+                            else -> {}
+                        }
+                    }
+                }.focusGroup(),
     ) {
-        rows.forEachIndexed { index, keys ->
-            val last = index == rows.lastIndex
-            val keyCount = keys.length + if (last) LastRowExtras.length + 1 else 0
-            KeyRow(columns - keyCount) {
-                keys.forEach { CharacterKey(it, onType) }
-                if (last) {
-                    LastRowExtras.forEach { CharacterKey(it, onType) }
+        allRows.forEachIndexed { rowIndex, keys ->
+            val missing = columns - keys.sumOf { it.width }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(KeyGap),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                // A row with fewer keys than the widest is centred
+                if (missing > 0) Spacer(Modifier.weight(missing / 2f))
+                keys.forEachIndexed { keyIndex, key ->
+                    val first = keyIndex == 0
+                    val last = keyIndex == keys.lastIndex
                     KeySurface(
-                        onClick = onBackspace,
-                        onLongClick = onClear,
-                        modifier = Modifier.weight(1f),
+                        onClick = key.onClick,
+                        onLongClick = key.onLongClick,
+                        modifier =
+                            Modifier
+                                .weight(key.width.toFloat())
+                                .then(if (first) Modifier.focusRequester(firstKeys[rowIndex]) else Modifier)
+                                .then(if (last) Modifier.focusRequester(lastKeys[rowIndex]) else Modifier)
+                                .focusProperties {
+                                    // Past the end of a row, round to its other end
+                                    if (first) left = lastKeys[rowIndex]
+                                    if (last) right = firstKeys[rowIndex]
+                                },
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_backspace),
-                            contentDescription = stringResource(R.string.keyboard_backspace),
-                            modifier = Modifier.size(16.dp),
-                        )
+                        key.content()
                     }
                 }
+                if (missing > 0) Spacer(Modifier.weight(missing / 2f))
             }
         }
-        KeyRow(0) {
-            LabelKey(
-                text =
-                    stringResource(
-                        if (symbols) R.string.keyboard_letters_mode else R.string.keyboard_symbols_mode,
-                    ),
-                onClick = { symbols = !symbols },
-                modifier = Modifier.weight(WideKeyWidth.toFloat()),
-            )
-            LabelKey(
-                text = stringResource(R.string.keyboard_space),
-                onClick = { onType(" ") },
-                modifier = Modifier.weight((columns - WideKeyWidth * 2).toFloat()),
-            )
-            LabelKey(
-                text = stringResource(R.string.search),
-                onClick = onSearch,
-                modifier = Modifier.weight(WideKeyWidth.toFloat()),
-            )
-        }
-    }
-}
-
-/**
- * A row of keys; a row with fewer keys than the widest is centred
- */
-@Composable
-private fun KeyRow(
-    missingKeys: Int,
-    content: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(KeyGap),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        if (missingKeys > 0) Spacer(Modifier.weight(missingKeys / 2f))
-        content()
-        if (missingKeys > 0) Spacer(Modifier.weight(missingKeys / 2f))
     }
 }
 
 @Composable
-private fun RowScope.CharacterKey(
-    key: Char,
-    onType: (String) -> Unit,
-) = KeySurface(
-    onClick = { onType(key.toString()) },
-    modifier = Modifier.weight(1f),
-) {
+private fun CharLabel(c: Char) {
     Text(
-        text = key.toString(),
+        text = c.toString(),
         style = MaterialTheme.typography.titleSmall,
     )
 }
 
 @Composable
-private fun LabelKey(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) = KeySurface(
-    onClick = onClick,
-    modifier = modifier,
-) {
+private fun TextLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
@@ -187,7 +215,7 @@ private fun KeySurface(
     onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    // The same look as the panel's other buttons
+    // The same look as the panel's other buttons; the focused key grows a little (animated)
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -199,7 +227,7 @@ private fun KeySurface(
                 focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.surface,
             ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = FocusedKeyScale),
         modifier = modifier.height(KeyHeight),
     ) {
         Box(
@@ -210,3 +238,6 @@ private fun KeySurface(
         }
     }
 }
+
+// The plate under the keys, a little lighter than the panel
+private val KeyboardPlateColor = Color.White.copy(alpha = .06f)

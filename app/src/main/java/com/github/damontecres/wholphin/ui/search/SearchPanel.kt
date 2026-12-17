@@ -197,8 +197,6 @@ fun SearchPanel(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        // Moving up from the keyboard to the search box or the history hides it
-                        .onFocusChanged { if (it.hasFocus) keyboardShown = false }
                         .focusGroup()
                         .verticalScroll(rememberScrollState()),
             ) {
@@ -243,6 +241,20 @@ fun SearchPanel(
                                 },
                     )
                 }
+                // The app's own keyboard, as the system keyboard can't be placed beside the results
+                // on every device. Focus stays on it until back closes it or the search key searches
+                if (keyboardShown) {
+                    PanelKeyboard(
+                        onType = { query += it },
+                        onBackspace = { query = query.dropLast(1) },
+                        onClear = { query = "" },
+                        onSearch = { searchNow(query) },
+                        modifier =
+                            Modifier
+                                .padding(vertical = Spacing.sm)
+                                .focusRequester(keyboardFocusRequester),
+                    )
+                }
                 recentSearches.forEachIndexed { index, recent ->
                     key(recent) {
                         RecentSearchRow(
@@ -266,20 +278,6 @@ fun SearchPanel(
                         modifier = Modifier.padding(top = Spacing.md),
                     )
                 }
-            }
-            // The app's own keyboard, as the system keyboard can't be placed beside the results on
-            // every device. It stays open while browsing the results
-            if (keyboardShown) {
-                PanelKeyboard(
-                    onType = { query += it },
-                    onBackspace = { query = query.dropLast(1) },
-                    onClear = { query = "" },
-                    onSearch = { searchNow(query) },
-                    modifier =
-                        Modifier
-                            .padding(top = Spacing.md)
-                            .focusRequester(keyboardFocusRequester),
-                )
             }
         }
         Box(
