@@ -484,7 +484,13 @@ fun NavDrawer(
                         .align(Alignment.CenterStart)
                         .width(1.dp)
                         .fillMaxHeight()
-                        .onFocusChanged { if (it.isFocused) searchOpen = true }
+                        // Only a press of left may reach it. Otherwise it would take focus when a
+                        // new page opens and nothing on it can be focused yet
+                        .focusProperties {
+                            onEnter = {
+                                if (requestedFocusDirection != FocusDirection.Left) cancelFocusChange()
+                            }
+                        }.onFocusChanged { if (it.isFocused) searchOpen = true }
                         .focusable(),
             )
         }
