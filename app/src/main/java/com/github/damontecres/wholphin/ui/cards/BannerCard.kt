@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +74,7 @@ fun BannerCard(
     dimAmount: Float = 0f,
     scale: CardScale = CardDefaults.scale(),
     numberOfVersions: Int = 0,
+    imageOverlay: @Composable BoxScope.() -> Unit = {},
 ) {
     PrebakeBackdrop(item)
     val dimAlpha by animateFloatAsState(dimAmount, label = "cardDim")
@@ -245,6 +247,7 @@ fun BannerCard(
                     modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
+            imageOverlay()
             // Darkens the card, e.g. episodes that aren't focused
             if (dimAlpha > 0f) {
                 Box(
@@ -278,6 +281,7 @@ fun BannerCardWithTitle(
     imageContentScale: ContentScale = ContentScale.FillBounds,
     useSeriesForPrimary: Boolean = item?.useSeriesForPrimary ?: true,
     numberOfVersions: Int = 0,
+    imageOverlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     val focusedAfterDelay by rememberFocusedAfterDelay(interactionSource)
@@ -305,6 +309,7 @@ fun BannerCardWithTitle(
             imageContentScale = imageContentScale,
             useSeriesForPrimary = useSeriesForPrimary,
             numberOfVersions = numberOfVersions,
+            imageOverlay = imageOverlay,
         )
         SlidingCardText(focused) {
             Text(

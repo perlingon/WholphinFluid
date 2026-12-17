@@ -58,6 +58,15 @@ fun SearchPageCard(
                 onLongClick = onLongClick,
                 modifier = modifier.padding(horizontal = Spacing.sm),
                 cardHeight = Cards.heightEpisode,
+                imageOverlay = {
+                    // Bottom right: the series logo can be bottom left on an episode's own picture
+                    if (people.isNotEmpty()) {
+                        SearchPeopleStack(
+                            people = people,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.sm),
+                        )
+                    }
+                },
             )
         }
 

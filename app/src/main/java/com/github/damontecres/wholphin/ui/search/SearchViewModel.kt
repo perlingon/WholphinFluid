@@ -728,15 +728,19 @@ class SearchViewModel
                 val named = searchTokens(query, people.keys).filter { it.isPerson }.mapNotNull { people[it.key] }
                 if (named.isEmpty()) return@coroutineScope emptyList()
                 val found = LinkedHashMap<UUID, BaseItem>()
+                val withPeople = HashMap<UUID, MutableList<SearchPerson>>()
                 named
-                    .map { person -> async { withPerson(person.id, BaseItemKind.EPISODE, SEARCH_LIMIT) } }
+                    .map { person -> async { person to withPerson(person.id, BaseItemKind.EPISODE, SEARCH_LIMIT) } }
                     .awaitAll()
-                    .forEach { episodes ->
+                    .forEach { (person, episodes) ->
                         episodes.forEach {
                             found.putIfAbsent(it.id, it)
                             ranks.getOrPut(it.id) { WordRank() }.words++
+                            withPeople.getOrPut(it.id) { ArrayList() }.add(person)
                         }
                     }
+                // The people of the search each episode has, shown on its card
+                if (withPeople.isNotEmpty() && currentQuery == query) itemPeople.update { it + withPeople }
                 found.values.toList()
             }
 
