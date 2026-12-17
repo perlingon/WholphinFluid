@@ -448,7 +448,8 @@ private fun RecentSearchRow(
                 .onFocusChanged { rowHasFocus = it.hasFocus }
                 .focusGroup(),
     ) {
-        PanelButton(onClick = onClick, modifier = modifier) {
+        // A long search is cut short (…) so the remove button still fits beside it
+        PanelButton(onClick = onClick, modifier = modifier.weight(1f, fill = false)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
