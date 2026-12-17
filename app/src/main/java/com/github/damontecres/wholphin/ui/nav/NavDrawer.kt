@@ -563,14 +563,8 @@ fun NavDrawer(
                 preferences = preferences,
                 onClose = {
                     searchOpen = false
-                    // Back to Search in the menu, where the panel was opened from
-                    scope.launch {
-                        repeat(30) {
-                            if (menuHasFocus) return@launch
-                            focusMenu(searchFocusRequester)
-                            withFrameNanos { }
-                        }
-                    }
+                    // Back into the page, where focus was before; the top menu stays hidden
+                    scope.launch { enterPage() }
                 },
                 onOpenResult = {
                     // The result's page takes focus once it has opened
