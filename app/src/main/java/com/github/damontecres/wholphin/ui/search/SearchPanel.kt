@@ -221,6 +221,13 @@ fun SearchPanel(
                                     isSearchActive = true
                                     keyboardController?.show()
                                     true
+                                } else if (event.key == Key.DirectionRight &&
+                                    !isSearchActive &&
+                                    query.isBlank()
+                                ) {
+                                    // With no results to the right, right closes the panel
+                                    if (event.type == KeyEventType.KeyDown) onClose()
+                                    true
                                 } else {
                                     false
                                 }
