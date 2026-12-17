@@ -24,7 +24,7 @@
     <string name="file_size">Storlek</string>
     <string name="live_tv">Direktsänd TV</string>
     <string name="genres">Genrer</string>
-    <string name="episodes">Episoder</string>
+    <string name="episodes">Avsnitt</string>
     <string name="favorites">Favoriter</string>
     <string name="library">Bibliotek</string>
     <string name="more">Mer</string>
@@ -602,7 +602,7 @@
     <string name="no_more_images">Inga fler bilder</string>
     <string name="go_to_artist">Gå till artist</string>
     <string name="load_from_web_client">Ladda från webbklient</string>
-    <string name="for_episodes">För episoder</string>
+    <string name="for_episodes">För avsnitt</string>
     <string name="increase_all_cards_size">Öka storleken för alla kort</string>
     <string name="decrease_all_cards_size">Minska storleken för alla kort</string>
     <string name="animate">Animera</string>
