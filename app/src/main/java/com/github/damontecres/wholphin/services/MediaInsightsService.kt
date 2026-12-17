@@ -169,6 +169,7 @@ class MediaInsightsService
          */
         fun prefetch(items: List<BaseItem?>) {
             if (latestSettings.disabled) return
+            refreshCollectionNames()
             val ids =
                 items
                     .filter { it?.type == BaseItemKind.MOVIE || it?.type == BaseItemKind.SERIES }
@@ -421,6 +422,43 @@ class MediaInsightsService
             }
         }
 
+        // When the collection names were last asked for
+        @Volatile
+        private var collectionNamesAt = 0L
+
+        /**
+         * Asks the plugin for the collection names in the app's language, in the background, when
+         * they were last asked for more than [RECHECK_MS] ago; [CollectionNames] then shows them
+         */
+        fun refreshCollectionNames() {
+            val now = System.currentTimeMillis()
+            if (now - collectionNamesAt < RECHECK_MS) return
+            collectionNamesAt = now
+            prefetchScope.launch {
+                if (settings().disabled) return@launch
+                val base = api.baseUrl ?: return@launch
+                val language = Locale.getDefault().language
+                val url =
+                    (base.trimEnd('/') + "/MediaInsights/Labels/Collections")
+                        .toHttpUrl()
+                        .newBuilder()
+                        .addQueryParameter("language", language)
+                        .build()
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            CollectionNames.set(json.decodeFromString<CollectionNamesAnswer>(res.body.string()).names)
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: collection names failed")
+                    collectionNamesAt = 0L
+                }
+            }
+        }
+
         /**
          * Genres, tags (in the app's language) and people credited in two or more titles with a
          * word starting with [prefix], best first. Null when the plugin isn't there or fails
@@ -624,21 +662,44 @@ private data class PersonSearchAnswer(
     val people: List<FoundPersonAnswer> = emptyList(),
 )
 
-/** Genres and tags a search found, see [MediaInsightsService.searchLabels] */
+/** Genres, tags and collections (library names) a search found, see [MediaInsightsService.searchLabels] */
 @kotlinx.serialization.Serializable
 data class LabelSearch(
     val genres: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
+    val collections: List<String> = emptyList(),
     val words: List<LabelWord> = emptyList(),
 )
 
-/** One word's genres and tags in a search of several words */
+/** One word's genres, tags and collections in a search of several words */
 @kotlinx.serialization.Serializable
 data class LabelWord(
     val word: String = "",
     val genres: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
+    val collections: List<String> = emptyList(),
 )
+
+@kotlinx.serialization.Serializable
+private data class CollectionNamesAnswer(
+    val names: Map<String, String> = emptyMap(),
+)
+
+/**
+ * The library's collection names in the app's language, from the Media Insights plugin (library
+ * name → name to show). Empty until asked for, or without the plugin: the library's names show
+ */
+object CollectionNames {
+    @Volatile
+    private var names: Map<String, String> = emptyMap()
+
+    fun set(map: Map<String, String>) {
+        names = map.mapKeys { it.key.lowercase() }
+    }
+
+    /** The name to show for a collection named [name] in the library */
+    fun shown(name: String?): String? = name?.let { names[it.lowercase()] ?: it }
+}
 
 @kotlinx.serialization.Serializable
 private data class SuggestAnswer(

@@ -406,12 +406,21 @@ class SearchViewModel
                                     } else if (type == BaseItemKind.BOX_SET) {
                                         // Also the collections named by a word of the search, whose
                                         // movies and shows count as matches of that word
+                                        val words = searchTokens(query, people.keys, phrases).filter { !it.isPerson }.take(MAX_SEARCH_WORDS)
+                                        // Collections named by a word in the app's language too
+                                        val translated =
+                                            mediaInsightsService.searchLabels(words.joinToString(" ") { decadeForm(it.text) ?: it.text })
                                         val byWord =
-                                            searchTokens(query, people.keys, phrases)
-                                                .filter { !it.isPerson }
-                                                .take(MAX_SEARCH_WORDS)
-                                                .map { async { collectionsNamed(it.text) } }
-                                                .awaitAll()
+                                            words
+                                                .map { token ->
+                                                    val names =
+                                                        translated
+                                                            ?.words
+                                                            ?.firstOrNull { it.word.equals(token.text, ignoreCase = true) }
+                                                            ?.collections
+                                                            ?: translated?.collections.takeIf { words.size == 1 }
+                                                    async { collectionsNamed(token.text, names.orEmpty()) }
+                                                }.awaitAll()
                                                 .flatten()
                                         (found + byWord).distinctBy { it.id }
                                     } else {
@@ -733,7 +742,7 @@ class SearchViewModel
                                     titleSearch(token.text, type, limit).filter { whole.containsMatchIn(it.name.orEmpty()) }
                                 val labelText = decadeForm(token.text) ?: token.text
                                 val found = translated?.words?.firstOrNull { it.word.equals(labelText, ignoreCase = true) }
-                                val collected = async { inCollections(collectionsNamed(token.text), type) }
+                                val collected = async { inCollections(collectionsNamed(token.text, found?.collections.orEmpty()), type) }
                                 val labels =
                                     byLabels(
                                         matching(labelText, local.await(), found?.genres, found?.tags),
@@ -964,15 +973,29 @@ class SearchViewModel
         private val collectionContents = HashMap<Pair<UUID, BaseItemKind>, List<BaseItem>>()
         private val collectionMutex = Mutex()
 
-        /** The library's collections with [word] as whole words in their name */
-        private suspend fun collectionsNamed(word: String): List<BaseItem> {
-            val key = word.lowercase()
+        /**
+         * The library's collections with [word] as whole words in their name, and those named
+         * [names] (library names whose translation holds the word, from Media Insights)
+         */
+        private suspend fun collectionsNamed(
+            word: String,
+            names: List<String> = emptyList(),
+        ): List<BaseItem> {
+            val key = (listOf(word) + names.sorted()).joinToString("|").lowercase()
             collectionMutex.withLock { collectionLookups[key] }?.let { return it }
             val found =
                 try {
                     val whole = wholeWords(word)
-                    titleSearch(word, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
-                        .filter { whole.containsMatchIn(it.name.orEmpty()) }
+                    val byName =
+                        names.take(MAX_COLLECTIONS_PER_WORD).flatMap { name ->
+                            titleSearch(name, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
+                                .filter { it.data.name.equals(name, ignoreCase = true) }
+                        }
+                    (
+                        byName +
+                            titleSearch(word, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
+                                .filter { whole.containsMatchIn(it.data.name.orEmpty()) }
+                    ).distinctBy { it.id }
                         .take(MAX_COLLECTIONS_PER_WORD)
                 } catch (ex: CancellationException) {
                     throw ex
@@ -1220,6 +1243,8 @@ class SearchViewModel
 
         init {
             addCloseable(voiceInputManager)
+            // Collections shown with their names in the app's language
+            mediaInsightsService.refreshCollectionNames()
         }
 
         override fun navigateTo(destination: Destination) {

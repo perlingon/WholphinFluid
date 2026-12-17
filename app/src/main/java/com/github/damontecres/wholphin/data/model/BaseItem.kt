@@ -7,6 +7,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.ui.abbreviateNumber
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
 import com.github.damontecres.wholphin.ui.detail.music.artistsString
@@ -60,7 +61,8 @@ data class BaseItem(
 
     val type get() = data.type
 
-    val name get() = data.name
+    // A collection shows its name in the app's language when Media Insights has it
+    val name get() = if (type == BaseItemKind.BOX_SET) CollectionNames.shown(data.name) else data.name
 
     val title get() = if (type == BaseItemKind.EPISODE) data.seriesName else name
 
