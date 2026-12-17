@@ -1251,7 +1251,8 @@ private val allSearchableTypes =
         BaseItemKind.PHOTO_ALBUM,
     )
 
-private const val SEARCH_LIMIT = 50
+/** Most results a search fetches for each row */
+internal const val SEARCH_LIMIT = 50
 
 /** Most words offered above the keyboard */
 private const val MAX_SUGGESTIONS = 5

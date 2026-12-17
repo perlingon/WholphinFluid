@@ -850,24 +850,24 @@
     <string name="keyboard_space">Mellanslag</string>
     <string name="keyboard_backspace">Radera</string>
     <plurals name="search_row_movies">
-        <item quantity="one">%1$d film</item>
-        <item quantity="other">%1$d filmer</item>
+        <item quantity="one">%1$s film</item>
+        <item quantity="other">%1$s filmer</item>
     </plurals>
     <plurals name="search_row_shows">
-        <item quantity="one">%1$d serie</item>
-        <item quantity="other">%1$d serier</item>
+        <item quantity="one">%1$s serie</item>
+        <item quantity="other">%1$s serier</item>
     </plurals>
     <plurals name="search_row_episodes">
-        <item quantity="one">%1$d avsnitt</item>
-        <item quantity="other">%1$d avsnitt</item>
+        <item quantity="one">%1$s avsnitt</item>
+        <item quantity="other">%1$s avsnitt</item>
     </plurals>
     <plurals name="search_row_collections">
-        <item quantity="one">%1$d samling</item>
-        <item quantity="other">%1$d samlingar</item>
+        <item quantity="one">%1$s samling</item>
+        <item quantity="other">%1$s samlingar</item>
     </plurals>
     <plurals name="search_row_people">
-        <item quantity="one">%1$d person</item>
-        <item quantity="other">%1$d personer</item>
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s personer</item>
     </plurals>
     <string name="search_word_remove">Ta bort</string>
     <string name="search_word_require">Måste matcha</string>

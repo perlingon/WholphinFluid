@@ -947,7 +947,8 @@ fun SearchRowResult(
 }
 
 /**
- * A results row's title with how many it found ("4 filmer"), for the types a library search
+ * A results row's title with how many it found ("4 filmer", "50+ filmer" when the row is full),
+ * for the types a library search
  * shows; other types keep their plain title
  */
 @Composable
@@ -964,7 +965,9 @@ private fun rowCountTitle(
             BaseItemKind.PERSON -> R.plurals.search_row_people
             else -> null
         }
-    return if (plural != null) pluralStringResource(plural, count, count) else stringResource(type.titleStringRes)
+    // A full row may have more than it fetched: "50+ filmer"
+    val shown = if (count >= SEARCH_LIMIT) "$count+" else count.toString()
+    return if (plural != null) pluralStringResource(plural, count, shown) else stringResource(type.titleStringRes)
 }
 
 /**

@@ -1256,24 +1256,24 @@
     <string name="keyboard_backspace">Backspace</string>
     <string name="keyboard_symbols_mode">\?123</string>
     <plurals name="search_row_movies">
-        <item quantity="one">%1$d movie</item>
-        <item quantity="other">%1$d movies</item>
+        <item quantity="one">%1$s movie</item>
+        <item quantity="other">%1$s movies</item>
     </plurals>
     <plurals name="search_row_shows">
-        <item quantity="one">%1$d show</item>
-        <item quantity="other">%1$d shows</item>
+        <item quantity="one">%1$s show</item>
+        <item quantity="other">%1$s shows</item>
     </plurals>
     <plurals name="search_row_episodes">
-        <item quantity="one">%1$d episode</item>
-        <item quantity="other">%1$d episodes</item>
+        <item quantity="one">%1$s episode</item>
+        <item quantity="other">%1$s episodes</item>
     </plurals>
     <plurals name="search_row_collections">
-        <item quantity="one">%1$d collection</item>
-        <item quantity="other">%1$d collections</item>
+        <item quantity="one">%1$s collection</item>
+        <item quantity="other">%1$s collections</item>
     </plurals>
     <plurals name="search_row_people">
-        <item quantity="one">%1$d person</item>
-        <item quantity="other">%1$d people</item>
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s people</item>
     </plurals>
     <string name="search_word_remove">Remove</string>
     <string name="search_word_require">Must match</string>
