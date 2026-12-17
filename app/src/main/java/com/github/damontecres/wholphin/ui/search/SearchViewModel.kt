@@ -57,6 +57,7 @@ import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.personApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -252,7 +253,8 @@ class SearchViewModel
                                 api.personApi
                                     .getPersons(
                                         searchTerm = query,
-                                        fields = SlimItemFields,
+                                        // How many titles each person has (see libraryAppearances)
+                                        fields = SlimItemFields + ItemFields.ITEM_COUNTS,
                                         limit = SEARCH_LIMIT,
                                     ).toBaseItems(api, false)
                             }
@@ -270,9 +272,12 @@ class SearchViewModel
                                 api.libraryApi.getItems(request).toBaseItems(api, false)
                             }
                         }
+                    // Closest matches first. Among people who match equally closely, the ones with
+                    // the most movies and shows in the library come first
                     val sorted =
                         items.sortedWith(
-                            compareBy<BaseItem> { SearchRelevance.score(it, query) },
+                            compareBy<BaseItem> { SearchRelevance.score(it, query) }
+                                .thenByDescending { it.libraryAppearances },
                         )
                     Timber.v("Search finished for %s, %s results", type, sorted.size)
                     _state.value.results[type] = SearchResult.Success(sorted)
@@ -294,7 +299,8 @@ class SearchViewModel
                             searchTerm = query,
                             recursive = true,
                             includeItemTypes = state.value.includedSearchableTypes,
-                            fields = SlimItemFields,
+                            // How many titles each person has (see libraryAppearances)
+                            fields = SlimItemFields + ItemFields.ITEM_COUNTS,
                             limit = SEARCH_LIMIT,
                         )
 
@@ -303,9 +309,12 @@ class SearchViewModel
                         result.items.map {
                             BaseItem(it, false)
                         }
+                    // Closest matches first. Among people who match equally closely, the ones with
+                    // the most movies and shows in the library come first
                     val sorted =
                         items.sortedWith(
-                            compareBy<BaseItem> { SearchRelevance.score(it, query) },
+                            compareBy<BaseItem> { SearchRelevance.score(it, query) }
+                                .thenByDescending { it.libraryAppearances },
                         )
                     Timber.v("searchCombined complete %s results", sorted.size)
                     _state.update { it.copy(combinedResults = SearchResult.Success(sorted)) }
@@ -672,3 +681,12 @@ private val allSearchableTypes =
 private const val SEARCH_LIMIT = 50
 
 private const val MAX_RECENT_SEARCHES = 6
+
+// How many movies and shows a person is in, in the library (0 for anything that isn't a person)
+private val BaseItem.libraryAppearances: Int
+    get() =
+        if (type == BaseItemKind.PERSON) {
+            (data.movieCount ?: 0) + (data.seriesCount ?: 0)
+        } else {
+            0
+        }
