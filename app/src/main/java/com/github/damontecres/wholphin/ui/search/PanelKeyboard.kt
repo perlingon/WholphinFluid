@@ -57,7 +57,7 @@ private val SymbolRows =
 // so is the mode switch in the bottom row (the space bar fills the rest)
 private const val WideKeyWidth = 2
 
-private val KeyHeight = 32.dp
+private val KeyHeight = 40.dp
 private val KeyGap = Spacing.xs
 
 // A focused key grows a little
@@ -113,7 +113,7 @@ fun PanelKeyboard(
                         Icon(
                             painter = painterResource(R.drawable.ic_backspace),
                             contentDescription = backspaceLabel,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     } +
                     KeySpec(WideKeyWidth, onSearch) { TextLabel(searchLabel) }
@@ -273,7 +273,7 @@ private fun SuggestionRow(
 private fun CharLabel(c: Char) {
     Text(
         text = c.toString(),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium,
     )
 }
 
@@ -281,7 +281,7 @@ private fun CharLabel(c: Char) {
 private fun TextLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelLarge,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
