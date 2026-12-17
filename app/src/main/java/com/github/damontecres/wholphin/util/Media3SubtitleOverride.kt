@@ -14,6 +14,7 @@ class Media3SubtitleOverride(
     val outlineThicknessPx: Float,
     val shadowOffsetPx: Float,
     val shadowRadiusPx: Float,
+    val lineSpacingMultiplier: Float = DEFAULT_LINE_SPACING_MULTIPLIER,
 ) {
     companion object {
         private lateinit var outputField: Field
@@ -23,6 +24,13 @@ class Media3SubtitleOverride(
         private lateinit var outlineWidthField: Field
         private lateinit var shadowOffsetField: Field
         private lateinit var shadowRadiusField: Field
+        private var spacingMultField: Field? = null
+
+        /**
+         * Line spacing for text subtitles, as a multiple of the font's own line height, so it
+         * follows the font size. media3's default of 1.0 looks tight on TV.
+         */
+        const val DEFAULT_LINE_SPACING_MULTIPLIER = 1.18f
 
         var initialized: Boolean
             private set
@@ -43,6 +51,14 @@ class Media3SubtitleOverride(
                 shadowRadiusField.isAccessible = true
                 paintersField.isAccessible = true
                 initialized = true
+                // Separate, so a missing line spacing field doesn't turn off outline and shadow
+                spacingMultField =
+                    try {
+                        classSubtitlePainter.getDeclaredField("spacingMult").apply { isAccessible = true }
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "Line spacing override unavailable")
+                        null
+                    }
             } catch (ex: Exception) {
                 Timber.w(ex, "Error initializing")
                 initialized = false
@@ -53,13 +69,14 @@ class Media3SubtitleOverride(
     fun apply(subtitleView: SubtitleView) {
         try {
             if (initialized) {
-                // Basically hijack the fields that control the subtitle outline and shadow
+                // Basically hijack the fields that control the subtitle outline, shadow and line spacing
                 val canvasSubtitleOutput = outputField.get(subtitleView)
                 val painters = paintersField.get(canvasSubtitleOutput) as List<*>
                 painters.forEach { painter ->
                     outlineWidthField.set(painter, outlineThicknessPx)
                     shadowOffsetField.set(painter, shadowOffsetPx)
                     shadowRadiusField.set(painter, shadowRadiusPx)
+                    spacingMultField?.setFloat(painter, lineSpacingMultiplier)
                 }
                 // A shadow layer for Outline + shadow is a SubtitleView inside this one
                 for (i in 0 until subtitleView.childCount) {
