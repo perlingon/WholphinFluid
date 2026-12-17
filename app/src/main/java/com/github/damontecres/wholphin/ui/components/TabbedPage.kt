@@ -193,9 +193,11 @@ fun TabbedPage(
                     onClick = updateSelectedTabIndex,
                     modifier =
                         Modifier
+                            // At the left, in line with the top menu's search button (the screen's
+                            // left margin, less the page's own small indent)
                             .padding(
-                                start = FluidLayout.headlineInset(),
-                                top = Spacing.md,
+                                start = (FluidLayout.leftMargin() - Spacing.sm).coerceAtLeast(Spacing.lg),
+                                top = Spacing.xl,
                                 bottom = Spacing.md,
                                 end = endPadding,
                             ),
