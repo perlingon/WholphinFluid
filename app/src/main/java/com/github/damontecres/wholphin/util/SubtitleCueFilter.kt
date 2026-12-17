@@ -1,6 +1,8 @@
 package com.github.damontecres.wholphin.util
 
+import android.text.Layout
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.BackgroundColorSpan
@@ -13,16 +15,15 @@ import android.text.style.UnderlineSpan
 import androidx.annotation.OptIn
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
-import kotlin.math.abs
 
 /**
  * Removes formatting embedded in text subtitles (such as `<font color>` in SRT or SSA/ASS styles
  * rendered by ExoPlayer) so that the user's subtitle style is used instead.
  *
- * Explicit positions and line breaks are kept. Removing styles also drops embedded font sizes (SSA/ASS
- * `Fontsize`, which ExoPlayer turns into a fractional cue text size) and ExoPlayer's default
- * SSA/ASS bottom placement, so the user's font size and bottom margin settings apply just as they
- * do for SRT. Cues with an explicit position keep it.
+ * Line breaks are kept. Removing styles also:
+ * - drops embedded font sizes (SSA/ASS `Fontsize`, which ExoPlayer turns into a fractional cue text
+ *   size), so the font size setting applies just as it does for SRT
+ * - lays out positioned text cues like SRT, see [mergePositionedLines]
  */
 @OptIn(UnstableApi::class)
 fun List<Cue>.stripEmbeddedFormatting(
@@ -30,7 +31,8 @@ fun List<Cue>.stripEmbeddedFormatting(
     styles: Boolean,
 ): List<Cue> {
     if (!colors && !styles) return this
-    return map { it.stripEmbeddedFormatting(colors, styles) }
+    val stripped = map { it.stripEmbeddedFormatting(colors, styles) }
+    return if (styles) stripped.mergePositionedLines() else stripped
 }
 
 @OptIn(UnstableApi::class)
@@ -46,14 +48,6 @@ private fun Cue.stripEmbeddedFormatting(
     }
     if (styles) {
         builder.setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
-        if (isSsaDefaultBottomPlacement()) {
-            // Let the bottom margin setting place the cue, the same way as SRT
-            builder
-                .setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
-                .setLineAnchor(Cue.TYPE_UNSET)
-                .setPosition(Cue.DIMEN_UNSET)
-                .setPositionAnchor(Cue.TYPE_UNSET)
-        }
     }
     if (text is Spanned) {
         val stripped = SpannableString(text)
@@ -76,15 +70,57 @@ private fun Cue.stripEmbeddedFormatting(
 }
 
 /**
- * ExoPlayer's SSA/ASS parser places cues without an explicit `\pos` at a fixed 5% above the bottom
- * of the video (line 0.95, bottom-centre alignment), which ignores the bottom margin setting that
- * SRT cues follow.
+ * Lays out text cues that carry an explicit line position (SSA/ASS `\pos` or alignment, WebVTT
+ * `line`) the way SRT cues are laid out.
+ *
+ * SSA/ASS files converted from image subtitles often put each line of a subtitle in its own event,
+ * left-anchored at an x and y tuned for the original font. With another font and size those lines
+ * no longer look centred, and the gap between them comes from the file rather than the font.
+ *
+ * Cues showing at the same time are split into the lower and upper half of the screen. Each half
+ * becomes one centred cue with its lines joined in top-to-bottom order, so they share one centre
+ * and the normal line spacing. The lower cue is placed by the bottom margin setting like SRT; the
+ * upper cue keeps the line of its topmost line.
  */
 @OptIn(UnstableApi::class)
-private fun Cue.isSsaDefaultBottomPlacement(): Boolean =
-    lineType == Cue.LINE_TYPE_FRACTION &&
-        lineAnchor == Cue.ANCHOR_TYPE_END &&
-        abs(line - SSA_DEFAULT_BOTTOM_LINE) < 0.001f &&
-        (position == Cue.DIMEN_UNSET || abs(position - 0.5f) < 0.001f)
+private fun List<Cue>.mergePositionedLines(): List<Cue> {
+    val (positioned, others) = partition { it.isPositionedText() }
+    if (positioned.isEmpty()) return this
+    val (bottom, top) = positioned.partition { it.line >= 0.5f }
+    return others + listOfNotNull(top.joinLines(bottom = false), bottom.joinLines(bottom = true))
+}
 
-private const val SSA_DEFAULT_BOTTOM_LINE = 0.95f
+@OptIn(UnstableApi::class)
+private fun Cue.isPositionedText(): Boolean =
+    bitmap == null &&
+        text != null &&
+        lineType == Cue.LINE_TYPE_FRACTION &&
+        line != Cue.DIMEN_UNSET &&
+        verticalType == Cue.TYPE_UNSET
+
+@OptIn(UnstableApi::class)
+private fun List<Cue>.joinLines(bottom: Boolean): Cue? {
+    if (isEmpty()) return null
+    val lines = sortedBy { it.line }
+    val text = SpannableStringBuilder()
+    lines.forEachIndexed { index, cue ->
+        if (index > 0) text.append('\n')
+        text.append(cue.text)
+    }
+    val builder =
+        lines
+            .first()
+            .buildUpon()
+            .setText(text)
+            .setTextAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setPosition(Cue.DIMEN_UNSET)
+            .setPositionAnchor(Cue.TYPE_UNSET)
+            .setSize(Cue.DIMEN_UNSET)
+            .setZIndex(lines.maxOf { it.zIndex })
+    if (bottom) {
+        builder
+            .setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+            .setLineAnchor(Cue.TYPE_UNSET)
+    }
+    return builder.build()
+}
