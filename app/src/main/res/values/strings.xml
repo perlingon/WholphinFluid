@@ -1253,7 +1253,7 @@
     <string name="search_panel_placeholder">Search movies, shows, people</string>
     <string name="clear_search_history">Clear search history</string>
     <plurals name="search_results_heading">
-        <item quantity="one">‘%1$s’ %2$d result</item>
-        <item quantity="other">‘%1$s’ %2$d results</item>
+        <item quantity="one">\'%1$s\' %2$d result</item>
+        <item quantity="other">\'%1$s\' %2$d results</item>
     </plurals>
 </resources>
