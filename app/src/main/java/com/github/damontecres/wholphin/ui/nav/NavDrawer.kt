@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -317,6 +318,7 @@ fun NavDrawer(
     // The current page's item in the menu, and the search item
     val selectedFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
     // Set just before focus is moved into the menu on purpose (when the app starts, back on the
     // home page, closing the search panel); otherwise only moving up from the page reaches it
     var menuFocusAllowed by remember { mutableStateOf(false) }
@@ -330,6 +332,7 @@ fun NavDrawer(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // The search panel or the settings panel is open over the page
     val panelOpen = searchOpen || settingsOpen
+    val currentSettingsOpen by rememberUpdatedState(settingsOpen)
     LaunchedEffect(menuHasFocus, panelOpen) {
         onTopMenuFocusChange(menuHasFocus || panelOpen)
     }
@@ -482,6 +485,22 @@ fun NavDrawer(
         BackHandler(enabled = !hidden && !menuHasFocus && !panelOpen && destination is Destination.Home) {
             focusMenu(selectedFocusRequester)
         }
+        // Back in the settings panel goes back a settings screen, and from the first one closes the
+        // panel (focus back on Settings in the menu). Not left to the page navigation, which can
+        // let back quit the app while the panel is open over the home page
+        BackHandler(enabled = settingsOpen) {
+            viewModel.navigationManager.goBack()
+            scope.launch {
+                // Once the panel has gone
+                repeat(30) {
+                    withFrameNanos { }
+                    if (!currentSettingsOpen) {
+                        focusMenu(settingsFocusRequester)
+                        return@launch
+                    }
+                }
+            }
+        }
         // Back from the menu, on other pages, goes back down into the page
         BackHandler(enabled = !hidden && menuHasFocus && destination !is Destination.Home) {
             scope.launch { enterPage() }
@@ -516,6 +535,7 @@ fun NavDrawer(
                 },
                 selectedFocusRequester = selectedFocusRequester,
                 searchFocusRequester = searchFocusRequester,
+                settingsFocusRequester = settingsFocusRequester,
                 canEnter = { contentHasFocus || menuHasFocus || menuFocusAllowed },
                 onFocusChange = { menuHasFocus = it },
                 modifier =

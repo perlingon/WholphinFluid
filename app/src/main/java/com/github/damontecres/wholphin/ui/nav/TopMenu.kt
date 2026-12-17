@@ -70,6 +70,7 @@ class TopMenuPage(
  * @param reveal how far the menu is shown, from 0 (hidden) to 1
  * @param selectedFocusRequester the current page's item, which takes focus on entering the menu
  * @param searchFocusRequester the search item, which takes focus again when the search panel closes
+ * @param settingsFocusRequester the settings item, which takes focus again when the settings close
  */
 @Composable
 fun TopMenu(
@@ -79,6 +80,7 @@ fun TopMenu(
     onSettings: () -> Unit,
     selectedFocusRequester: FocusRequester,
     searchFocusRequester: FocusRequester,
+    settingsFocusRequester: FocusRequester,
     // Whether focus may move into the menu now; it is refused otherwise, eg when a page has just
     // opened and focus would otherwise land in the first focusable place it finds
     canEnter: () -> Boolean,
@@ -145,7 +147,10 @@ fun TopMenu(
             icon = Icons.Default.Settings,
             text = stringResource(R.string.settings),
             onClick = onSettings,
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier =
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .focusRequester(settingsFocusRequester),
         )
     }
 }
