@@ -716,7 +716,8 @@ class SearchViewModel
             }
 
         /**
-         * Episodes a person named in the search is in, e.g. as a guest star; [ranks] gets one
+         * Episodes a person named in the search is in as a guest star (not episodes of a series
+         * the person is in the cast of); [ranks] gets one
          * word for each such person in an episode
          */
         private suspend fun episodesWithPeople(
@@ -730,8 +731,16 @@ class SearchViewModel
                 val found = LinkedHashMap<UUID, BaseItem>()
                 val withPeople = HashMap<UUID, MutableList<SearchPerson>>()
                 named
-                    .map { person -> async { person to withPerson(person.id, BaseItemKind.EPISODE, SEARCH_LIMIT) } }
-                    .awaitAll()
+                    .map { person ->
+                        async {
+                            // As on person pages: a person in a series' own cast is not listed by
+                            // that series' episodes, only by episodes of other series (guest roles)
+                            val ownSeries = async { withPerson(person.id, BaseItemKind.SERIES, REQUIRED_LIMIT).mapTo(HashSet()) { it.id } }
+                            val episodes = withPerson(person.id, BaseItemKind.EPISODE, SEARCH_LIMIT)
+                            val cast = ownSeries.await()
+                            person to episodes.filter { it.data.seriesId !in cast }
+                        }
+                    }.awaitAll()
                     .forEach { (person, episodes) ->
                         episodes.forEach {
                             found.putIfAbsent(it.id, it)
