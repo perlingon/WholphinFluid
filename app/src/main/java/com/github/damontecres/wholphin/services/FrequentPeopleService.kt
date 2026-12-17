@@ -62,7 +62,8 @@ data class FrequentPeople(
 /**
  * Keeps a list of the people credited in two or more movies or shows in the library, saved on the
  * device. A person search only gets the server's first matches, so people from this list who
- * match are added to the results, and someone who is in a lot of the library isn't left out
+ * match are added to the results, and someone who is in a lot of the library isn't left out.
+ * Only used when the server has no Media Insights plugin, which keeps the same list
  */
 @Singleton
 class FrequentPeopleService
@@ -71,6 +72,7 @@ class FrequentPeopleService
         @param:ApplicationContext private val context: Context,
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
+        private val mediaInsightsService: MediaInsightsService,
         @param:IoCoroutineScope private val scope: CoroutineScope,
     ) {
         private val json = Json { ignoreUnknownKeys = true }
@@ -100,6 +102,9 @@ class FrequentPeopleService
         private suspend fun refreshIfOld() {
             val builtAt = people.value?.builtAt ?: 0
             if (System.currentTimeMillis() - builtAt < MAX_AGE.inWholeMilliseconds) return
+            // The Media Insights plugin keeps the same list on the server; the search asks it first,
+            // so this one is only built when the plugin isn't there to answer
+            if (mediaInsightsService.searchPeople(PLUGIN_PROBE, 1) != null) return
             try {
                 refresh()
             } catch (ex: Exception) {
@@ -194,5 +199,8 @@ class FrequentPeopleService
             private val MAX_AGE = 24.hours
             private val STARTUP_DELAY = 20.seconds
             private const val PAGE_SIZE = 200
+
+            // Any search, to see whether the plugin answers
+            private const val PLUGIN_PROBE = "e"
         }
     }

@@ -17,6 +17,7 @@ import com.github.damontecres.wholphin.services.FrequentPeopleService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.KeyValueService
 import com.github.damontecres.wholphin.services.LiveTvService
+import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -84,6 +85,7 @@ class SearchViewModel
         private val navDrawerService: NavDrawerService,
         private val collectionTreeService: CollectionTreeService,
         private val frequentPeopleService: FrequentPeopleService,
+        private val mediaInsightsService: MediaInsightsService,
         private val imageUrlService: ImageUrlService,
     ) : ViewModel(),
         ContextMenuProvider {
@@ -226,6 +228,8 @@ class SearchViewModel
         ) {
             viewModelScope.launchIO {
                 try {
+                    // People credited in two or more titles, who come first among the people
+                    var frequentIds = emptySet<UUID>()
                     val items: List<BaseItem> =
                         when (type) {
                             BaseItemKind.LIVE_TV_PROGRAM -> {
@@ -252,14 +256,17 @@ class SearchViewModel
                             }
 
                             BaseItemKind.PERSON -> {
-                                api.personApi
-                                    .getPersons(
-                                        searchTerm = query,
-                                        // How many titles each person has (see libraryAppearances)
-                                        fields = SlimItemFields + ItemFields.ITEM_COUNTS,
-                                        limit = SEARCH_LIMIT,
-                                    ).toBaseItems(api, false)
-                                    .withFrequentPeople(query)
+                                val server =
+                                    api.personApi
+                                        .getPersons(
+                                            searchTerm = query,
+                                            // How many titles each person has (see libraryAppearances)
+                                            fields = SlimItemFields + ItemFields.ITEM_COUNTS,
+                                            limit = SEARCH_LIMIT,
+                                        ).toBaseItems(api, false)
+                                val frequent = frequentPeople(query)
+                                frequentIds = frequent.mapTo(HashSet()) { it.id }
+                                frequent + server.filter { it.id !in frequentIds }
                             }
 
                             else -> {
@@ -280,7 +287,7 @@ class SearchViewModel
                     // movies and shows in the library come first
                     val sorted =
                         items.sortedWith(
-                            compareBy<BaseItem> { if (it.libraryAppearances >= 2) 0 else 1 }
+                            compareBy<BaseItem> { if (it.id in frequentIds) 0 else 1 }
                                 .thenBy { SearchRelevance.score(it, query) }
                                 .thenByDescending { it.libraryAppearances },
                         )
@@ -296,18 +303,29 @@ class SearchViewModel
         }
 
         /**
-         * Adds the people credited in two or more titles whose names match, from the saved list,
-         * as the server only returns its first matches
+         * The people credited in two or more titles whose names match: from the Media Insights
+         * plugin when the server has it, else from the app's own saved list
          */
-        private fun List<BaseItem>.withFrequentPeople(query: String): List<BaseItem> {
-            val ids = mapTo(HashSet()) { it.id }
-            val extra =
-                frequentPeopleService
+        private suspend fun frequentPeople(query: String): List<BaseItem> {
+            val ids = mediaInsightsService.searchPeople(query, SEARCH_LIMIT)
+            if (ids == null) {
+                return frequentPeopleService
                     .current()
                     .filter { SearchRelevance.score(it.name, BaseItemKind.PERSON, query) <= FREQUENT_PERSON_MIN_MATCH }
                     .map { BaseItem.from(it.toDto(), api) }
-                    .filter { it.id !in ids }
-            return this + extra
+            }
+            if (ids.isEmpty()) return emptyList()
+            val byId =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            ids = ids,
+                            fields = SlimItemFields + ItemFields.ITEM_COUNTS,
+                            enableTotalRecordCount = false,
+                        ),
+                    ).toBaseItems(api, false)
+                    .associateBy { it.id }
+            return ids.mapNotNull { byId[it] }
         }
 
         private fun searchCombined(query: String) {

@@ -29,6 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
 import java.io.File
 import java.util.Locale
@@ -348,6 +349,45 @@ class MediaInsightsService
             }?.takeUnless { it.isEmpty }
         }
 
+        /**
+         * The people credited in two or more of the library's titles (any role) whose names match,
+         * best match first, from the plugin's person search. Null when the plugin isn't there (or is
+         * an older one), has library connections turned off, or the request failed
+         */
+        suspend fun searchPeople(
+            query: String,
+            limit: Int = 50,
+        ): List<UUID>? {
+            if (settings().disabled) return null
+            val base = api.baseUrl ?: return null
+            val url =
+                (base.trimEnd('/') + "/MediaInsights/Persons/Search")
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("query", query)
+                    .addQueryParameter("limit", limit.toString())
+                    .build()
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            json
+                                .decodeFromString<PersonSearchAnswer>(res.body.string())
+                                .people
+                                .mapNotNull { it.id.toUUIDOrNull() }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: person search failed")
+                    null
+                }
+            }
+        }
+
         /** The type, "" when the plugin doesn't know it, or null when the request failed */
         private fun fetchSeriesType(itemId: UUID): String? {
             val base = api.baseUrl ?: return null
@@ -505,6 +545,16 @@ class MediaInsightsService
             const val DISK_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
         }
     }
+
+@kotlinx.serialization.Serializable
+private data class PersonSearchAnswer(
+    val people: List<FoundPersonAnswer> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+private data class FoundPersonAnswer(
+    val id: String,
+)
 
 @kotlinx.serialization.Serializable
 private data class SeriesTypeAnswer(
