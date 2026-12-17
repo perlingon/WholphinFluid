@@ -268,7 +268,11 @@ class SearchViewModel
                 try {
                     val required = requiredWords.value
                     val people =
-                        if (type == BaseItemKind.MOVIE || type == BaseItemKind.SERIES || type == BaseItemKind.PERSON) {
+                        if (type == BaseItemKind.MOVIE ||
+                            type == BaseItemKind.SERIES ||
+                            type == BaseItemKind.PERSON ||
+                            (type == BaseItemKind.EPISODE && required.isNotEmpty())
+                        ) {
                             peopleIn(query)
                         } else {
                             emptyMap()
@@ -334,8 +338,9 @@ class SearchViewModel
                                     moviesOrShows(query, type, wordRanks, people, required)
                                 } else {
                                     val found = api.libraryApi.getItems(request).toBaseItems(api, false)
-                                    if (found.isEmpty() && type == BaseItemKind.EPISODE) {
-                                        episodesByWords(query, wordRanks)
+                                    if (type == BaseItemKind.EPISODE) {
+                                        val episodes = if (found.isEmpty()) episodesByWords(query, wordRanks) else found
+                                        if (required.isEmpty()) episodes else requiredEpisodes(episodes, query, people, required)
                                     } else {
                                         found
                                     }
@@ -708,6 +713,32 @@ class SearchViewModel
                     }
                 found.values.toList()
             }
+
+        /**
+         * The episodes that match every required word of the search: a word in the episode's
+         * title (whole words), a person in the episode's credits
+         */
+        private suspend fun requiredEpisodes(
+            episodes: List<BaseItem>,
+            query: String,
+            people: Map<String, SearchPerson>,
+            required: Set<String>,
+        ): List<BaseItem> {
+            var kept = episodes
+            for (token in searchTokens(query, people.keys).filter { it.key in required }) {
+                if (kept.isEmpty()) break
+                val person = if (token.isPerson) people[token.key] else null
+                kept =
+                    if (person != null) {
+                        val ids = withPerson(person.id, BaseItemKind.EPISODE, REQUIRED_LIMIT).mapTo(HashSet()) { it.id }
+                        kept.filter { it.id in ids }
+                    } else {
+                        val whole = wholeWords(token.text)
+                        kept.filter { whole.containsMatchIn(it.name.orEmpty()) }
+                    }
+            }
+            return kept
+        }
 
         private suspend fun titleSearch(
             text: String,
