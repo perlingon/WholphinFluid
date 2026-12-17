@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ import com.github.damontecres.wholphin.ui.components.KeyboardAlignment
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
@@ -266,21 +268,25 @@ fun SearchPanel(
                     .ifElse(query.isBlank(), Modifier.background(SearchPanelPageDim)),
         ) {
             if (query.isNotBlank()) {
-                SearchPage(
-                    initialQuery = query,
-                    userPreferences = preferences,
-                    viewModel = viewModel,
-                    externalQuery = query,
-                    searchNowSignal = searchNowSignal,
-                    onOpenResult = {
-                        viewModel.addRecentSearch(query)
-                        onOpenResult()
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(top = Spacing.lg),
-                )
+                // The results start next to the panel, not at the screen's left edge, so rows
+                // line up with the heading rather than the screen's left margin
+                CompositionLocalProvider(LocalHeadlineInset provides Spacing.md) {
+                    SearchPage(
+                        initialQuery = query,
+                        userPreferences = preferences,
+                        viewModel = viewModel,
+                        externalQuery = query,
+                        searchNowSignal = searchNowSignal,
+                        onOpenResult = {
+                            viewModel.addRecentSearch(query)
+                            onOpenResult()
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = Spacing.lg),
+                    )
+                }
             }
         }
     }

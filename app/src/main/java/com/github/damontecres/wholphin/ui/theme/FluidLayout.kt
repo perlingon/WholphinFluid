@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
+
+/**
+ * Set to give headlines and rows a fixed indent instead of the screen's left margin, such as in a
+ * panel that doesn't start at the screen's left edge
+ */
+val LocalHeadlineInset = compositionLocalOf<Dp?> { null }
 
 /**
  * Side margins that adapt to the shape of the screen.
@@ -20,6 +27,7 @@ import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
  * The backdrop image ends at the right margin. Card rows ignore both and scroll across the full
  * width of the screen.
  */
+
 object FluidLayout {
     // Width beyond a 16:9 shape; vw is the screen width and vh the screen height
     @Composable
@@ -90,7 +98,9 @@ object FluidLayout {
      * indent
      */
     @Composable
-    fun headlineInset(): Dp = (leftMargin() - (CollapsedDrawerItemWidth + 8.dp)).coerceAtLeast(8.dp)
+    fun headlineInset(): Dp =
+        LocalHeadlineInset.current
+            ?: (leftMargin() - (CollapsedDrawerItemWidth + 8.dp)).coerceAtLeast(8.dp)
 
     /**
      * Where the first card of a row starts: level with the headlines, or at the row's own usual
