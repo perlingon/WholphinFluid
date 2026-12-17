@@ -125,7 +125,8 @@ fun SearchPage(
         viewModel.userPreferencesService.flow
             .collectAsState(userPreferences)
             .value.appPreferences.interfacePreferences.searchPreferences
-    val combinedMode = prefs.combinedSearchResults
+    // The side panel always shows one combined list of results
+    val combinedMode = prefs.combinedSearchResults || inPanel
     val voiceSearchButtonVisible = prefs.showVoiceSearchButton
 
 //    val query = rememberTextFieldState()

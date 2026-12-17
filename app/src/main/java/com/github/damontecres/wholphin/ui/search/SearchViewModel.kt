@@ -109,20 +109,9 @@ class SearchViewModel
                         .flatMap { it.collectionType.baseItemKinds }
                         .toSet()
 
-                val excludedSearchableTypes =
-                    serverRepository.currentUser?.id?.let { userId ->
-                        try {
-                            keyValueService
-                                .get<List<BaseItemKind>>(
-                                    userId,
-                                    EXCLUDED_SEARCHABLE_TYPES_KEY,
-                                    emptyList(),
-                                ).firstOrNull()
-                        } catch (ex: Exception) {
-                            Timber.e(ex, "Error occurred fetching excluded search types")
-                            emptyList()
-                        }
-                    } ?: emptyList()
+                // WholphinFluid: search always includes every type. The search options were
+                // removed with the search side panel, so earlier exclusions are ignored
+                val excludedSearchableTypes = emptyList<BaseItemKind>()
                 val discoverEnabled =
                     serverRepository.currentUser?.id?.let { userId ->
                         try {

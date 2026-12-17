@@ -878,8 +878,9 @@ fun PreferencesPage(
     preferenceScreenOption: PreferenceScreenOption,
     modifier: Modifier = Modifier,
 ) {
+    // Shown as a panel over the page it was opened from, which shows (dimmed) beside it
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.background),
+        modifier = modifier,
     ) {
         when (preferenceScreenOption) {
             PreferenceScreenOption.BASIC,

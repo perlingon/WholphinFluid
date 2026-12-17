@@ -10,15 +10,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -293,6 +296,7 @@ fun NavDrawer(
     openOnStart: Boolean = false,
     onOpenedOnStart: () -> Unit = {},
     hidden: Boolean = false,
+    settingsOpen: Boolean = false,
     onTopMenuFocusChange: (Boolean) -> Unit = {},
     viewModel: NavDrawerViewModel =
         hiltViewModel(
@@ -316,8 +320,10 @@ fun NavDrawer(
 
     var menuHasFocus by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(menuHasFocus, searchOpen) {
-        onTopMenuFocusChange(menuHasFocus || searchOpen)
+    // The search panel or the settings panel is open over the page
+    val panelOpen = searchOpen || settingsOpen
+    LaunchedEffect(menuHasFocus, panelOpen) {
+        onTopMenuFocusChange(menuHasFocus || panelOpen)
     }
 
     // While the menu has focus, the rest of the UI moves down out of its way and fades
@@ -362,8 +368,8 @@ fun NavDrawer(
             enterPage()
         }
     }
-    LaunchedEffect(menuHasFocus, searchOpen) {
-        if (!menuHasFocus && !searchOpen) releaseToContent = false
+    LaunchedEffect(menuHasFocus, panelOpen) {
+        if (!menuHasFocus && !panelOpen) releaseToContent = false
     }
     // Full screen pages have no menu
     LaunchedEffect(hidden) {
@@ -436,7 +442,7 @@ fun NavDrawer(
         modifier = modifier,
     ) {
         CompositionLocalProvider(
-            LocalNavDrawerOpen provides (menuHasFocus || searchOpen),
+            LocalNavDrawerOpen provides (menuHasFocus || panelOpen),
         ) {
             content(
                 Modifier
@@ -448,6 +454,7 @@ fun NavDrawer(
                     ).focusProperties {
                         onEnter = {
                             if (requestedFocusDirection == FocusDirection.Enter &&
+                                // The settings panel is part of the pages, so it may take focus
                                 (menuHasFocus || searchOpen) &&
                                 !releaseToContent
                             ) {
@@ -461,12 +468,25 @@ fun NavDrawer(
         }
         // After the pages, so these take priority over going back a page
         // Back on the home page shows the menu; another back press there quits the app
-        BackHandler(enabled = !hidden && !menuHasFocus && !searchOpen && destination is Destination.Home) {
+        BackHandler(enabled = !hidden && !menuHasFocus && !panelOpen && destination is Destination.Home) {
             selectedFocusRequester.tryRequestFocus()
         }
         // Back from the menu, on other pages, goes back down into the page
         BackHandler(enabled = !hidden && menuHasFocus && destination !is Destination.Home) {
             scope.launch { enterPage() }
+        }
+        // Pressing left at the start of a page (a row at its first card, and so on) opens the search
+        // panel, as it used to open the nav drawer. Focus moves to this thin edge, which opens it
+        if (!hidden && !panelOpen) {
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .onFocusChanged { if (it.isFocused) searchOpen = true }
+                        .focusable(),
+            )
         }
         if (!hidden) {
             TopMenu(
@@ -474,6 +494,8 @@ fun NavDrawer(
                 pages = pages,
                 onSearch = { searchOpen = true },
                 onSettings = {
+                    // The settings panel takes focus from the menu once it opens
+                    releaseToContent = true
                     viewModel.navigationManager.navigateTo(
                         Destination.Settings(PreferenceScreenOption.BASIC),
                     )

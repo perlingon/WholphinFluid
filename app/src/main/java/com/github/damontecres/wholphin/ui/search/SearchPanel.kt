@@ -53,7 +53,6 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
-import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
 import com.github.damontecres.wholphin.ui.components.KeyboardAlignment
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
@@ -66,8 +65,9 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
  *
  * The panel on the left has the search box, the recent searches and a button to clear them. The
  * on-screen keyboard is placed on the left too, under the panel, so the results show live on the
- * right while typing. The panel opens with focus in the search box. The search box and the search
- * options (the sliders button) work as the search bar at the top did before
+ * right while typing. The panel opens with focus in the search box, which works as the search bar
+ * at the top did before. The search options are fixed: one combined list of results, the voice
+ * button shown and every type searched
  *
  * Back closes the keyboard, then goes back to the search box (from the recent searches or the
  * results), then closes the panel
@@ -89,10 +89,6 @@ fun SearchPanel(
             .collectAsState(preferences)
             .value.appPreferences.interfacePreferences.searchPreferences
     val recentSearches = searchPrefs.recentSearchesList
-    val state by viewModel.state.collectAsState()
-    val seerrActive by viewModel.seerrActive.collectAsState()
-    var showViewOptions by rememberSaveable { mutableStateOf(false) }
-    var showFilterTypeDialog by rememberSaveable { mutableStateOf(false) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -168,15 +164,13 @@ fun SearchPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                if (searchPrefs.showVoiceSearchButton) {
-                    VoiceSearchButton(
-                        onSpeechResult = { spokenText ->
-                            query = spokenText
-                            searchNow(spokenText)
-                        },
-                        voiceInputManager = viewModel.voiceInputManager,
-                    )
-                }
+                VoiceSearchButton(
+                    onSpeechResult = { spokenText ->
+                        query = spokenText
+                        searchNow(spokenText)
+                    },
+                    voiceInputManager = viewModel.voiceInputManager,
+                )
                 SearchEditTextBox(
                     value = query,
                     onValueChange = {
@@ -207,11 +201,6 @@ fun SearchPanel(
                                     false
                                 }
                             },
-                )
-                ExpandableFaButton(
-                    title = R.string.view_options,
-                    iconStringRes = R.string.fa_sliders,
-                    onClick = { showViewOptions = true },
                 )
                 // "< Search" closes the panel, back to the top menu
                 PanelTextButton(
@@ -261,28 +250,6 @@ fun SearchPanel(
                 )
             }
         }
-    }
-
-    if (showViewOptions) {
-        SearchViewOptionsDialog(
-            combinedResults = searchPrefs.combinedSearchResults,
-            onCombinedResultsChange = viewModel::setCombinedResults,
-            voiceSearchButtonVisible = searchPrefs.showVoiceSearchButton,
-            onVoiceSearchButtonVisibleChange = viewModel::setVoiceSearchButtonVisible,
-            onClickFilterTypes = { showFilterTypeDialog = true },
-            onDismissRequest = { showViewOptions = false },
-        )
-    }
-    if (showFilterTypeDialog) {
-        SearchTypeOptionsDialog(
-            onDismissRequest = { showFilterTypeDialog = false },
-            searchableTypes = state.possibleSearchableTypes,
-            excludedSearchableTypes = state.excludedSearchableTypes,
-            discoverAvailable = seerrActive,
-            discoverEnabled = state.discoverEnabled,
-            onClick = viewModel::onClickExcludeSearchableType,
-            onClickDiscover = viewModel::onClickExcludeDiscover,
-        )
     }
 }
 
@@ -363,8 +330,8 @@ private fun ClearHistoryButton(
     }
 }
 
-// How much of the screen's width the panel takes (from the mockup)
-private const val SearchPanelWidthFraction = .44f
+// How much of the screen's width the panel takes; the results get the rest
+private const val SearchPanelWidthFraction = .3f
 
 // The panel's background, near black (from the mockup)
 private val SearchPanelColor = Color(0xFF12110F)

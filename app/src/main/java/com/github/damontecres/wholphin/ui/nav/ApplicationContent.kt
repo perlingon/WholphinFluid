@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -20,6 +24,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
@@ -89,14 +94,21 @@ fun ApplicationContent(
         )
         // The top menu stays in place around the pages, so changing pages only animates the page.
         // Full screen pages hide it
-        val current = navigationManager.backStack.lastOrNull() ?: Destination.Home()
+        // The settings pages are a panel over the page they were opened from (see
+        // OverlayPanelSceneStrategy), so the page below them counts as the current one
+        val backStack = navigationManager.backStack
+        val settingsOpen = backStack.lastOrNull() is Destination.Settings
+        val current =
+            backStack.lastOrNull { it !is Destination.Settings }
+                ?: backStack.lastOrNull()
+                ?: Destination.Home()
         // The movie page has a wider backdrop image than the carousels. Set from the destination,
         // so the image starts resizing as soon as the page changes, not when the old page is gone
         val wideBackdrop = (current as? Destination.MediaItem)?.type == BaseItemKind.MOVIE
         LaunchedEffect(wideBackdrop) { FluidLayout.wideBackdrop = wideBackdrop }
         // Opening a series or movie page swaps its backdrop in straight away, except from the carousels
         // (the home page and the libraries), where the usual crossfade stays
-        val previous = navigationManager.backStack.getOrNull(navigationManager.backStack.size - 2)
+        val previous = backStack.getOrNull(backStack.indexOf(current) - 1)
         LaunchedEffect(current) {
             val fromCarousel =
                 previous is Destination.Home ||
@@ -119,12 +131,14 @@ fun ApplicationContent(
             openOnStart = drawerOpenOnStart,
             onOpenedOnStart = { drawerOpenOnStart = false },
             hidden = current.fullScreen,
+            settingsOpen = settingsOpen,
             onTopMenuFocusChange = { topMenuHasFocus = it },
         ) { contentModifier ->
             NavDisplay(
                 backStack = navigationManager.backStack,
                 onBack = { navigationManager.goBack() },
                 modifier = contentModifier,
+                sceneStrategies = listOf(OverlayPanelSceneStrategy(), SinglePaneSceneStrategy()),
                 entryDecorators =
                     listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
@@ -133,17 +147,33 @@ fun ApplicationContent(
                 entryProvider = { key ->
                     key as Destination
                     val contentKey = "${key}_${server.id}_${user.id}"
-                    NavEntry(key, contentKey = contentKey) {
+                    val isSettings = key is Destination.Settings
+                    NavEntry(
+                        key,
+                        contentKey = contentKey,
+                        metadata = if (isSettings) overlayPanelMetadata else emptyMap(),
+                    ) {
                         // Pages show their own tab rows: the top menu has no submenus
                         CompositionLocalProvider(
                             LocalDestination provides key,
                         ) {
-                            DestinationContent(
-                                destination = key,
-                                preferences = preferences,
-                                onClearBackdrop = viewModel::clearBackdrop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            if (isSettings) {
+                                SettingsPanelScrim {
+                                    DestinationContent(
+                                        destination = key,
+                                        preferences = preferences,
+                                        onClearBackdrop = viewModel::clearBackdrop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            } else {
+                                DestinationContent(
+                                    destination = key,
+                                    preferences = preferences,
+                                    onClearBackdrop = viewModel::clearBackdrop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 },
@@ -151,6 +181,35 @@ fun ApplicationContent(
         }
     }
 }
+
+/**
+ * Behind a settings panel: dims the page below it, and keeps focus in the panel
+ */
+@Composable
+private fun SettingsPanelScrim(content: @Composable () -> Unit) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = SettingsPanelPageDim))
+                .focusProperties {
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Left ||
+                            requestedFocusDirection == FocusDirection.Right ||
+                            requestedFocusDirection == FocusDirection.Up ||
+                            requestedFocusDirection == FocusDirection.Down
+                        ) {
+                            cancelFocusChange()
+                        }
+                    }
+                }.focusGroup(),
+    ) {
+        content()
+    }
+}
+
+// How dark the page gets below a settings panel
+private const val SettingsPanelPageDim = .5f
 
 // How dark the backdrop gets while the top menu is shown
 private const val TopMenuBackdropDim = .75f
