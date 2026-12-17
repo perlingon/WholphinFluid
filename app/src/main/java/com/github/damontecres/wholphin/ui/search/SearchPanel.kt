@@ -125,18 +125,6 @@ fun SearchPanel(
     // The panel's own keyboard, at the bottom of the panel: shown and focused by OK on the search box
     var keyboardShown by rememberSaveable { mutableStateOf(false) }
     val keyboardFocusRequester = remember { FocusRequester() }
-    // After a word suggestion is picked, the keyboard hides and two buttons take its place: show
-    // the results (searches, saves the search and moves into the results) or keep typing
-    var pickChoiceShown by rememberSaveable { mutableStateOf(false) }
-    val pickChoiceFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(pickChoiceShown) {
-        if (pickChoiceShown) {
-            repeat(30) {
-                if (pickChoiceFocusRequester.tryRequestFocus()) return@LaunchedEffect
-                withFrameNanos { }
-            }
-        }
-    }
     LaunchedEffect(keyboardShown) {
         if (keyboardShown) {
             // It may not be laid out on the first frame
@@ -168,7 +156,6 @@ fun SearchPanel(
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
         keyboardShown = false
-        pickChoiceShown = false
         viewModel.addRecentSearch(searchQuery)
         searchNowSignal++
     }
@@ -185,9 +172,8 @@ fun SearchPanel(
 
     BackHandler {
         when {
-            keyboardShown || pickChoiceShown -> {
+            keyboardShown -> {
                 keyboardShown = false
-                pickChoiceShown = false
                 textFieldFocusRequester.tryRequestFocus()
             }
 
@@ -271,10 +257,7 @@ fun SearchPanel(
                                 .onPreviewKeyEvent { event ->
                                     val isActivationKey = event.key in listOf(Key.DirectionCenter, Key.Enter)
                                     if (isActivationKey) {
-                                        if (event.type == KeyEventType.KeyUp) {
-                                            pickChoiceShown = false
-                                            keyboardShown = true
-                                        }
+                                        if (event.type == KeyEventType.KeyUp) keyboardShown = true
                                         true
                                     } else if (event.key == Key.DirectionRight && query.isBlank()) {
                                         // With no results to the right, right closes the panel
@@ -298,24 +281,11 @@ fun SearchPanel(
                         onSuggestion = {
                             viewModel.suggestionPicked(it)
                             query = replaceCurrentWord(query, it)
-                            keyboardShown = false
-                            pickChoiceShown = true
                         },
                         modifier =
                             Modifier
                                 .padding(vertical = Spacing.sm)
                                 .focusRequester(keyboardFocusRequester),
-                    )
-                }
-                if (pickChoiceShown) {
-                    PickChoice(
-                        onShowResults = { searchNow(query) },
-                        onKeepTyping = {
-                            pickChoiceShown = false
-                            keyboardShown = true
-                        },
-                        showResultsFocusRequester = pickChoiceFocusRequester,
-                        modifier = Modifier.padding(vertical = Spacing.sm),
                     )
                 }
                 recentSearches.forEachIndexed { index, recent ->
@@ -376,41 +346,6 @@ fun SearchPanel(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Shown in the keyboard's place after a word suggestion is picked: show the results, or go back to
- * the keyboard and keep typing. Focus starts on show results
- */
-@Composable
-private fun PickChoice(
-    onShowResults: () -> Unit,
-    onKeepTyping: () -> Unit,
-    showResultsFocusRequester: FocusRequester,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-        modifier = modifier.fillMaxWidth().focusGroup(),
-    ) {
-        PanelButton(
-            onClick = onShowResults,
-            modifier = Modifier.fillMaxWidth().focusRequester(showResultsFocusRequester),
-        ) {
-            Text(
-                text = stringResource(R.string.search_show_results),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            )
-        }
-        PanelButton(onClick = onKeepTyping, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.search_keep_typing),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            )
         }
     }
 }
