@@ -45,6 +45,7 @@ fun CollectionFolderMovie(
         tabs = tabs,
         modifier = modifier,
         showTabs = showHeader,
+        buttonTabs = true,
     ) { tabIndex, tabDetails ->
         when (tabIndex) {
             // Recommended

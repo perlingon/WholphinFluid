@@ -28,6 +28,7 @@ import com.github.damontecres.wholphin.services.RememberedTabService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.rememberDrawerSubmenu
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.ui.util.StringProvider
@@ -126,6 +127,7 @@ fun TabbedPage(
     tabs: List<TabDetails>,
     modifier: Modifier = Modifier,
     showTabs: Boolean = true,
+    buttonTabs: Boolean = false,
     viewModel: TabViewModel =
         hiltViewModel<TabViewModel, TabViewModel.Factory>(
             key = "$itemId-${tabs.size}",
@@ -142,10 +144,14 @@ fun TabbedPage(
         isShowClock = isShowClock,
         modifier = modifier,
         showTabs = showTabs,
+        buttonTabs = buttonTabs,
         tabContent = tabContent,
     )
 }
 
+/**
+ * @param buttonTabs show the tabs as a row of buttons (see [NavButtonRow]) instead of a tab row
+ */
 @Composable
 fun TabbedPage(
     selectedTabIndex: Int,
@@ -154,6 +160,7 @@ fun TabbedPage(
     isShowClock: Boolean,
     modifier: Modifier = Modifier,
     showTabs: Boolean = true,
+    buttonTabs: Boolean = false,
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
     val endPadding =
@@ -179,14 +186,30 @@ fun TabbedPage(
             enter = expandVertically(),
             exit = shrinkVertically(),
         ) {
-            TabRow(
-                selectedTabIndex = selectedTabIndex,
-                modifier =
-                    Modifier
-                        .padding(top = Spacing.md, bottom = Spacing.md, end = endPadding),
-                tabs = tabs,
-                onClick = updateSelectedTabIndex,
-            )
+            if (buttonTabs) {
+                NavButtonRow(
+                    selectedTabIndex = selectedTabIndex,
+                    tabs = tabs,
+                    onClick = updateSelectedTabIndex,
+                    modifier =
+                        Modifier
+                            .padding(
+                                start = FluidLayout.headlineInset(),
+                                top = Spacing.md,
+                                bottom = Spacing.md,
+                                end = endPadding,
+                            ),
+                )
+            } else {
+                TabRow(
+                    selectedTabIndex = selectedTabIndex,
+                    modifier =
+                        Modifier
+                            .padding(top = Spacing.md, bottom = Spacing.md, end = endPadding),
+                    tabs = tabs,
+                    onClick = updateSelectedTabIndex,
+                )
+            }
         }
         selectedTabIndex.let { tabIndex ->
             if (tabIndex in tabs.indices) {
