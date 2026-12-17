@@ -291,7 +291,12 @@ class SearchViewModel
                                 if (type == BaseItemKind.MOVIE || type == BaseItemKind.SERIES) {
                                     moviesOrShows(query, type, wordRanks)
                                 } else {
-                                    api.libraryApi.getItems(request).toBaseItems(api, false)
+                                    val found = api.libraryApi.getItems(request).toBaseItems(api, false)
+                                    if (found.isEmpty() && type == BaseItemKind.EPISODE) {
+                                        episodesByWords(query, wordRanks)
+                                    } else {
+                                        found
+                                    }
                                 }
                             }
                         }
@@ -480,6 +485,37 @@ class SearchViewModel
                         titleWords = maxOf(titleWords, hits.second.size)
                     }
                 }
+                found.values.toList()
+            }
+
+        /**
+         * Episodes when a search of several words found none as a whole: each word looked up in the
+         * titles on its own (whole words), and [ranks] gets how many words each episode matches
+         */
+        private suspend fun episodesByWords(
+            query: String,
+            ranks: MutableMap<UUID, WordRank>,
+        ): List<BaseItem> =
+            coroutineScope {
+                val words = searchWords(query)
+                if (words.isEmpty()) return@coroutineScope emptyList()
+                val found = LinkedHashMap<UUID, BaseItem>()
+                words
+                    .map { word ->
+                        async {
+                            val whole = wholeWords(word)
+                            titleSearch(word, BaseItemKind.EPISODE).filter { whole.containsMatchIn(it.name.orEmpty()) }
+                        }
+                    }.awaitAll()
+                    .forEach { matches ->
+                        matches.forEach {
+                            found.putIfAbsent(it.id, it)
+                            ranks.getOrPut(it.id) { WordRank() }.apply {
+                                this.words++
+                                titleWords++
+                            }
+                        }
+                    }
                 found.values.toList()
             }
 
