@@ -10,7 +10,6 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.hilt.DefaultCoroutineScope
 import com.github.damontecres.wholphin.ui.components.ScreensaverItem
 import com.github.damontecres.wholphin.ui.formatDate
-import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
@@ -70,18 +69,29 @@ class ScreensaverService
         private var waitJob: Job? = null
         private var dimJob: Job? = null
 
+        /**
+         * Pages (view models) currently asking to keep the screen on, such as a playing video.
+         * The screensaver stays paused while any of them holds on. Tracking each owner means a
+         * page that closes late (e.g. the previous episode's player) can't unpause the screensaver
+         * for the page that is playing now.
+         */
+        private val keepOnOwners = mutableSetOf<Any>()
+
         init {
             userPreferencesService.flow
                 .onEach { prefs ->
                     _state.update {
                         val enabled =
                             prefs.appPreferences.interfacePreferences.screensaverPreference.enabled
-                        keepScreenOnInternal(enabled)
+                        val paused = synchronized(keepOnOwners) { keepOnOwners.isNotEmpty() }
+                        keepScreenOnInternal(enabled || paused)
+                        // Keep "paused" when preferences change (e.g. a subtitle style saved from
+                        // the player), otherwise the screensaver could start during playback
                         ScreensaverState(
                             enabled = enabled,
                             enabledTemp = false,
                             active = false,
-                            paused = false,
+                            paused = paused,
                             dimEnabled = prefs.appPreferences.interfacePreferences.screensaverPreference.dimEnabled,
                             dimActive = false,
                         )
@@ -116,10 +126,14 @@ class ScreensaverService
                                     .appPreferences.interfacePreferences.screensaverPreference.startDelay.milliseconds
                             delay(startDelay)
                             _state.update {
-                                it.copy(
-                                    active = true,
-                                    dimActive = it.dimEnabled,
-                                )
+                                if (it.paused) {
+                                    it
+                                } else {
+                                    it.copy(
+                                        active = true,
+                                        dimActive = it.dimEnabled,
+                                    )
+                                }
                             }
                         }
                 }
@@ -139,7 +153,7 @@ class ScreensaverService
                             delay(startDelay)
                             Timber.v("state dim=%s", _state.value)
                             _state.update {
-                                it.copy(dimActive = !_state.value.paused)
+                                it.copy(dimActive = !it.paused)
                             }
                         }
                 }
@@ -177,30 +191,49 @@ class ScreensaverService
         }
 
         /**
-         * Signal to the OS for keeping the screen on such as during playback or when the in-app screensaver is active
+         * Signal to keep the screen on such as during playback. While any [owner] keeps the
+         * screen on, the in-app screensaver is paused; otherwise the OS is told to keep the
+         * screen on.
+         *
+         * Runs synchronously so quick on/off calls (seeking, buffering, switching episodes)
+         * can't be applied out of order.
          */
-        fun keepScreenOn(keep: Boolean) {
-            scope.launchDefault {
-                val screensaverEnabled = state.value.enabled
-                val dimEnabled = state.value.dimEnabled
-                Timber.d("Keep screen on: %s, screensaverEnabled=%s", keep, screensaverEnabled)
-                if (screensaverEnabled || dimEnabled) {
-                    // Page is requesting to keep screen on, so we don't wait to show the screensaver
-                    _state.update {
-                        it.copy(
-                            active = false,
-                            dimActive = false,
-                            paused = keep,
-                        )
-                    }
-                    if (!keep) {
-                        pulse()
-                    }
+        fun keepScreenOn(
+            keep: Boolean,
+            owner: Any,
+        ) {
+            val anyKeep =
+                synchronized(keepOnOwners) {
+                    if (keep) keepOnOwners.add(owner) else keepOnOwners.remove(owner)
+                    keepOnOwners.isNotEmpty()
                 }
-                if (!screensaverEnabled) {
-                    // If in-app screensaver is not enabled, send keep screen on to the OS
-                    keepScreenOnInternal(keep)
+            val screensaverEnabled = state.value.enabled
+            val dimEnabled = state.value.dimEnabled
+            Timber.d(
+                "Keep screen on: %s (any=%s), screensaverEnabled=%s",
+                keep,
+                anyKeep,
+                screensaverEnabled,
+            )
+            if (screensaverEnabled || dimEnabled) {
+                if (anyKeep) {
+                    waitJob?.cancel()
+                    dimJob?.cancel()
                 }
+                _state.update {
+                    it.copy(
+                        active = false,
+                        dimActive = false,
+                        paused = anyKeep,
+                    )
+                }
+                if (!anyKeep) {
+                    pulse()
+                }
+            }
+            if (!screensaverEnabled) {
+                // If in-app screensaver is not enabled, send keep screen on to the OS
+                keepScreenOnInternal(anyKeep)
             }
         }
 

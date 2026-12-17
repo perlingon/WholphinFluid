@@ -212,7 +212,7 @@ class PlaybackViewModel
             initJob =
                 viewModelScope.launchIO {
                     addCloseable {
-                        screensaverService.keepScreenOn(false)
+                        screensaverService.keepScreenOn(false, this@PlaybackViewModel)
                         disconnectPlayer()
                     }
                     init()
@@ -1818,7 +1818,7 @@ class PlaybackViewModel
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            screensaverService.keepScreenOn(isPlaying)
+            screensaverService.keepScreenOn(isPlaying, this@PlaybackViewModel)
         }
 
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
