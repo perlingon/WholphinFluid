@@ -496,20 +496,24 @@ class SearchViewModel
          */
         private suspend fun peopleIn(query: String): Map<String, SearchPerson> {
             val runs = nameRuns(query)
-            if (runs.isEmpty()) {
+            // A single word may be a surname ("Tarantino"), unless it is a tag or genre of the library
+            val labelNames =
+                localLabels()?.let { (it.tags + it.genres).mapTo(HashSet()) { label -> label.lowercase() } }.orEmpty()
+            val surnames = surnameWords(query).filter { it !in labelNames }
+            if (runs.isEmpty() && surnames.isEmpty()) {
                 if (currentQuery == query) searchPeople.value = emptyMap()
                 return emptyMap()
             }
             val found =
                 personMutex.withLock {
                     coroutineScope {
-                        runs
-                            .filter { it !in personLookups }
-                            .map { run -> async { run to findPerson(run) } }
-                            .awaitAll()
+                        (
+                            runs.filter { it !in personLookups }.map { run -> async { run to findPerson(run) } } +
+                                surnames.filter { it !in personLookups }.map { word -> async { word to findBySurname(word) } }
+                        ).awaitAll()
                             .forEach { (run, person) -> personLookups[run] = person }
                     }
-                    runs.mapNotNull { run -> personLookups[run]?.let { run to it } }.toMap()
+                    (runs + surnames).mapNotNull { run -> personLookups[run]?.let { run to it } }.toMap()
                 }
             if (currentQuery == query) searchPeople.value = found
             return found
@@ -538,6 +542,44 @@ class SearchViewModel
                 throw ex
             } catch (ex: Exception) {
                 Timber.w(ex, "Could not look up a person for the search")
+                null
+            }
+
+        /**
+         * The person whose last name is [word], among people in at least two titles of the library;
+         * with several, the one in the most titles
+         */
+        private suspend fun findBySurname(word: String): SearchPerson? =
+            try {
+                api.personApi
+                    .getPersons(searchTerm = word, limit = SURNAME_LOOKUP_LIMIT, fields = listOf(ItemFields.ITEM_COUNTS))
+                    .content.items
+                    .filter {
+                        it.name
+                            ?.trim()
+                            ?.substringAfterLast(' ')
+                            ?.equals(word, ignoreCase = true) == true
+                    }.map { it to (it.movieCount ?: 0) + (it.seriesCount ?: 0) }
+                    .filter { (_, titles) -> titles >= 2 }
+                    .maxByOrNull { (_, titles) -> titles }
+                    ?.first
+                    ?.let {
+                        SearchPerson(
+                            id = it.id,
+                            name = it.name.orEmpty(),
+                            imageUrl =
+                                imageUrlService.getItemImageUrl(
+                                    itemId = it.id,
+                                    imageType = ImageType.PRIMARY,
+                                    fillHeight = PERSON_IMAGE_HEIGHT,
+                                    tag = it.imageTags?.get(ImageType.PRIMARY),
+                                ),
+                        )
+                    }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not look up a surname for the search")
                 null
             }
 
@@ -1409,13 +1451,26 @@ internal fun searchTokens(
             tokens.add(SearchToken(run, isPerson = run.lowercase() in people))
             i += n
         } else {
-            // "och" and "and" between words only join them, they're never a word of their own
-            if (words[i].lowercase() !in JoinWords) tokens.add(SearchToken(words[i], isPerson = false))
+            // "och" and "and" between words only join them, they're never a word of their own. A
+            // single word in [people] is a person known by their surname
+            val word = words[i].lowercase()
+            if (word !in JoinWords) tokens.add(SearchToken(words[i], isPerson = word in people))
             i++
         }
     }
     return tokens.distinctBy { it.key }
 }
+
+/**
+ * The single words of a search that could be someone's surname (lower case): words of letters,
+ * at least three, not a joining word
+ */
+internal fun surnameWords(query: String): List<String> =
+    queryWords(query)
+        .take(MAX_SEARCH_WORDS * 2)
+        .map { it.lowercase() }
+        .filter { it.length >= 3 && it.all { c -> c.isLetter() || c == '-' || c == '\'' } && it !in JoinWords }
+        .distinct()
 
 /** Every run of two or three words in a search (lower case): the places a person's name could be */
 internal fun nameRuns(query: String): List<String> {
@@ -1464,6 +1519,9 @@ internal fun wholeWords(text: String) =
 private const val FREQUENT_PERSON_MIN_MATCH = 310
 
 private const val MAX_RECENT_SEARCHES = 8
+
+// People asked for when looking up a surname: enough to find the one in the most titles
+private const val SURNAME_LOOKUP_LIMIT = 30
 
 // How many movies and shows a person is in, in the library (0 for anything that isn't a person)
 internal val BaseItem.libraryAppearances: Int

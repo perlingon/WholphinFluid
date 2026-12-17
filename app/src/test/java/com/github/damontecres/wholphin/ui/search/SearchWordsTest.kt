@@ -82,4 +82,13 @@ class SearchWordsTest {
             searchTokens("rock and roll", emptySet(), setOf("rock and roll")),
         )
     }
+
+    @Test
+    fun aSurnameIsAPersonOnItsOwn() {
+        assertEquals(listOf("examplesson", "crime"), surnameWords("70-talet Examplesson och crime"))
+        assertEquals(
+            listOf(SearchToken("1970s", false), SearchToken("Examplesson", true)),
+            searchTokens("1970s Examplesson", setOf("examplesson")),
+        )
+    }
 }
