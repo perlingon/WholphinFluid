@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -62,6 +64,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.GridCard
@@ -131,8 +134,8 @@ fun SearchPage(
         viewModel.userPreferencesService.flow
             .collectAsState(userPreferences)
             .value.appPreferences.interfacePreferences.searchPreferences
-    // The side panel always shows one combined list of results
-    val combinedMode = prefs.combinedSearchResults || inPanel
+    // The side panel always shows the results split by type, a row for each
+    val combinedMode = if (inPanel) false else prefs.combinedSearchResults
     val voiceSearchButtonVisible = prefs.showVoiceSearchButton
 
 //    val query = rememberTextFieldState()
@@ -510,6 +513,18 @@ fun SearchPage(
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.focusGroup(),
                     ) {
+                        if (inPanel) {
+                            // A big heading with the query and the number of results (the size of
+                            // a library's genre page title)
+                            item {
+                                val shown = if (searchDone) state.results else shownResults?.results
+                                val count =
+                                    state.includedSearchableTypes.sumOf {
+                                        (shown?.get(it) as? SearchResult.Success)?.items?.size ?: 0
+                                    }
+                                SearchResultsHeading(query.trim(), count)
+                            }
+                        }
                         itemsIndexed(state.includedSearchableTypes) { index, type ->
                             val rowIndex = RESULTS_START + index
                             val shown = if (searchDone) state.results else shownResults?.results
@@ -531,16 +546,31 @@ fun SearchPage(
                                 onClickPosition = { setPosition(it) },
                                 modifier = Modifier.fillMaxWidth(),
                                 cardContent = { index, item, mod, onClick, onLongClick ->
-                                    SearchPageCard(
-                                        item = item,
-                                        type = type,
-                                        onClick = {
-                                            setPosition(RowColumn(rowIndex, index))
-                                            onClick.invoke()
-                                        },
-                                        onLongClick = onLongClick,
-                                        modifier = mod,
-                                    )
+                                    if (type == BaseItemKind.BOX_SET && item != null) {
+                                        // Collections get the same 16:9 card as everywhere else
+                                        // collections are shown: their backdrop with the name on it
+                                        CollectionResultCard(
+                                            item = item,
+                                            imageUrl = viewModel::collectionImageUrl,
+                                            onClick = {
+                                                setPosition(RowColumn(rowIndex, index))
+                                                onClick.invoke()
+                                            },
+                                            onLongClick = onLongClick,
+                                            modifier = mod,
+                                        )
+                                    } else {
+                                        SearchPageCard(
+                                            item = item,
+                                            type = type,
+                                            onClick = {
+                                                setPosition(RowColumn(rowIndex, index))
+                                                onClick.invoke()
+                                            },
+                                            onLongClick = onLongClick,
+                                            modifier = mod,
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -764,14 +794,7 @@ private fun <T : CardGridItem> SearchGrid(
         modifier = modifier,
     ) {
         if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = Spacing.md, bottom = Spacing.md),
-            )
+            SearchResultsHeading(title)
         } else {
             ItemRowTitle(stringResource(R.string.results))
         }
@@ -923,3 +946,56 @@ private data class ShownSearchResults(
     val results: Map<BaseItemKind, SearchResult>,
     val seerr: SearchResult,
 )
+
+@Composable
+private fun SearchResultsHeading(
+    query: String,
+    count: Int,
+) = SearchResultsHeading(pluralStringResource(R.plurals.search_results_heading, count, query, count))
+
+/**
+ * The search panel's heading over the results, as big as a library's genre page title
+ */
+@Composable
+private fun SearchResultsHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.displaySmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = Spacing.md, bottom = Spacing.md),
+    )
+}
+
+/**
+ * A collection in a row of results: the 16:9 card used everywhere collections are shown, as high
+ * as the episode cards
+ */
+@Composable
+private fun CollectionResultCard(
+    item: BaseItem,
+    imageUrl: suspend (UUID, Int) -> String?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val height = Cards.heightEpisode
+    val width = height * AspectRatios.WIDE
+    val widthPx = with(LocalDensity.current) { width.roundToPx() }
+    val url by produceState<String?>(null, item.id, widthPx) {
+        value = imageUrl(item.id, widthPx)
+    }
+    GenreCard(
+        genreId = item.id,
+        name = item.name,
+        imageUrl = url,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        aspectRatio = AspectRatios.WIDE,
+        modifier =
+            modifier
+                .padding(horizontal = Spacing.sm)
+                .width(width),
+    )
+}
