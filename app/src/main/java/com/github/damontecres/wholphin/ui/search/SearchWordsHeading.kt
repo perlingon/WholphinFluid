@@ -1,93 +1,343 @@
 package com.github.damontecres.wholphin.ui.search
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
+import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.detail.PersonPhoto
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 /**
  * The search panel's heading over the results, as big as a library's genre page title: each word
- * of the search on its own, then the number of results. Words that found movies or shows by a tag
- * or genre ([labelWords], lower case) look like a tag. OK on a word removes it from the search;
- * focus then moves to the word beside it
+ * of the search on its own. A person named in the search ([people]) is one word, with the
+ * person's photo. Words that found movies or shows by a tag or genre ([labelWords], lower case)
+ * look like a tag; other words are in quotes. Required words ([required]) have an outline and bold
+ * text. OK on a word opens a menu: remove it, or make it required (or optional again)
  */
 @Composable
 fun SearchWordsHeading(
     query: String,
-    count: Int,
+    people: Map<String, SearchPerson>,
     labelWords: Set<String>,
-    onRemoveWord: (String) -> Unit,
+    required: Set<String>,
+    onQueryChange: (String) -> Unit,
+    onToggleRequired: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val words = remember(query) { query.trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() } }
-    val requesters = remember(words.size) { List(words.size) { FocusRequester() } }
+    val tokens = remember(query, people) { searchTokens(query, people.keys) }
+    val requesters = remember(tokens.size) { List(tokens.size) { FocusRequester() } }
     // After removing a word, the place to focus once the words have updated
     var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(words) {
+    LaunchedEffect(tokens) {
         val index = focusAfterRemove ?: return@LaunchedEffect
         focusAfterRemove = null
         withFrameNanos { }
         requesters.getOrNull(index.coerceAtMost(requesters.size - 1))?.tryRequestFocus()
+    }
+    // The word whose menu is open
+    var menuFor by remember { mutableStateOf<Int?>(null) }
+    // The word to focus again once its menu has closed
+    var refocus by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(refocus) {
+        val index = refocus ?: return@LaunchedEffect
+        refocus = null
+        withFrameNanos { }
+        requesters.getOrNull(index)?.tryRequestFocus()
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(start = Spacing.md, bottom = Spacing.md),
     ) {
-        words.forEachIndexed { index, word ->
-            val tag = word.lowercase() in labelWords
-            Surface(
-                onClick = {
-                    focusAfterRemove = index
-                    onRemoveWord(words.filterIndexed { i, _ -> i != index }.joinToString(" "))
-                },
-                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-                colors =
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = if (tag) Color.White.copy(alpha = .12f) else Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                        focusedContainerColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContentColor = MaterialTheme.colorScheme.surface,
-                    ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                modifier = Modifier.focusRequester(requesters[index]),
-            ) {
-                Text(
-                    text = word,
-                    style = MaterialTheme.typography.displaySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = if (tag) Spacing.md else Spacing.xs),
+        tokens.forEachIndexed { index, token ->
+            val person = if (token.isPerson) people[token.key] else null
+            val isRequired = token.key in required
+            var height by remember { mutableIntStateOf(0) }
+            Box {
+                SearchWord(
+                    text = token.text,
+                    person = person,
+                    tag = token.key in labelWords,
+                    required = isRequired,
+                    onClick = { menuFor = index },
+                    modifier =
+                        Modifier
+                            .focusRequester(requesters[index])
+                            .onSizeChanged { height = it.height },
+                )
+                if (menuFor == index) {
+                    SearchWordMenu(
+                        offsetY = height,
+                        person = person != null,
+                        required = isRequired,
+                        onRemove = {
+                            menuFor = null
+                            focusAfterRemove = index
+                            onQueryChange(tokens.filterIndexed { i, _ -> i != index }.joinToString(" ") { it.text })
+                        },
+                        onToggleRequired = {
+                            menuFor = null
+                            refocus = index
+                            onToggleRequired(token.key)
+                        },
+                        onDismiss = {
+                            menuFor = null
+                            refocus = index
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One word of the heading: a tag, a person with their photo, or a plain word in quotes */
+@Composable
+private fun SearchWord(
+    text: String,
+    person: SearchPerson?,
+    tag: Boolean,
+    required: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pill = tag || person != null || required
+    val outline = MaterialTheme.colorScheme.onBackground
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = if (tag || person != null) Color.White.copy(alpha = .12f) else Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        border =
+            ClickableSurfaceDefaults.border(
+                border = if (required) Border(BorderStroke(2.dp, outline), shape = RoundedCornerShape(50)) else Border.None,
+                focusedBorder =
+                    if (required) {
+                        Border(BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface), shape = RoundedCornerShape(50))
+                    } else {
+                        Border.None
+                    },
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier =
+                Modifier.padding(
+                    start =
+                        if (person != null) {
+                            Spacing.xs
+                        } else if (pill) {
+                            Spacing.md
+                        } else {
+                            Spacing.xs
+                        },
+                    end = if (pill) Spacing.md else Spacing.xs,
+                    top = if (person != null) Spacing.xs else 0.dp,
+                    bottom = if (person != null) Spacing.xs else 0.dp,
+                ),
+        ) {
+            if (person != null) {
+                PersonPhoto(
+                    imageUrl = person.imageUrl,
+                    name = person.name,
+                    shape = CircleShape,
+                    fontSize = 14.sp,
+                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                )
+            }
+            Text(
+                text = if (tag || person != null) text else "'$text'",
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = if (required) FontWeight.Bold else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The menu under a word: remove it, or make it required (or optional again) */
+@Composable
+private fun SearchWordMenu(
+    offsetY: Int,
+    person: Boolean,
+    required: Boolean,
+    onRemove: () -> Unit,
+    onToggleRequired: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Popup(
+        alignment = Alignment.TopStart,
+        offset = IntOffset(0, offsetY),
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            first.tryRequestFocus()
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            colors =
+                SurfaceDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
+                ),
+            modifier = Modifier.padding(top = Spacing.sm).width(280.dp),
+        ) {
+            Column(modifier = Modifier.padding(6.dp)) {
+                SearchWordMenuItem(
+                    title = stringResource(R.string.search_word_remove),
+                    hint = null,
+                    onClick = onRemove,
+                    modifier = Modifier.focusRequester(first),
+                )
+                SearchWordMenuItem(
+                    title = stringResource(if (required) R.string.search_word_make_optional else R.string.search_word_require),
+                    hint =
+                        if (required) {
+                            null
+                        } else {
+                            stringResource(if (person) R.string.search_person_require_hint else R.string.search_word_require_hint)
+                        },
+                    onClick = onToggleRequired,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SearchWordMenuItem(
+    title: String,
+    hint: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shown under the heading when no movie or show matches: with required words, a button to make
+ * them all optional ([onMakeAllOptional]) and one to clear the search; without, only the latter.
+ * The buttons don't take focus by themselves
+ */
+@Composable
+fun SearchNoMatches(
+    message: String,
+    onMakeAllOptional: (() -> Unit)?,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.padding(start = Spacing.md, bottom = Spacing.md)) {
         Text(
-            text = pluralStringResource(R.plurals.search_results_count, count, count),
-            style = MaterialTheme.typography.displaySmall,
+            text = message,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            modifier = Modifier.padding(start = Spacing.sm),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.padding(top = Spacing.md),
+        ) {
+            if (onMakeAllOptional != null) {
+                SearchNoMatchesButton(stringResource(R.string.search_make_all_optional), onMakeAllOptional)
+            }
+            SearchNoMatchesButton(stringResource(R.string.search_clear), onClear)
+        }
+    }
+}
+
+@Composable
+private fun SearchNoMatchesButton(
+    text: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.White.copy(alpha = .14f),
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         )
     }
 }

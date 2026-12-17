@@ -33,4 +33,21 @@ class SearchWordsTest {
         assertEquals("winter,snowfall ", replaceCurrentWord("winter,sno", "snowfall"))
         assertEquals("snowfall ", replaceCurrentWord("", "snowfall"))
     }
+
+    @Test
+    fun aPersonsNameIsOneWord() {
+        val people = setOf("jane example", "ann lee berg")
+        assertEquals(
+            listOf(SearchToken("western", false), SearchToken("Jane Example", true), SearchToken("horse", false)),
+            searchTokens("western Jane Example horse", people),
+        )
+        assertEquals(listOf(SearchToken("Ann Lee Berg", true)), searchTokens("Ann Lee Berg", people))
+        assertEquals(listOf(SearchToken("Jane", false), SearchToken("west", false)), searchTokens("Jane west", people))
+    }
+
+    @Test
+    fun namesAreLookedUpInRunsOfTwoOrThreeWords() {
+        assertEquals(listOf("a b", "b c", "a b c"), nameRuns("A b, c"))
+        assertEquals(emptyList<String>(), nameRuns("single"))
+    }
 }

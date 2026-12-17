@@ -516,21 +516,49 @@ fun SearchPage(
                         modifier = Modifier.focusGroup(),
                     ) {
                         if (inPanel) {
-                            // A big heading with the query and the number of results (the size of
-                            // a library's genre page title)
+                            // A big heading with the words of the search (the size of a library's
+                            // genre page title); each row says how many it found
                             item {
-                                val shown = if (searchDone) state.results else shownResults?.results
-                                val count =
-                                    state.includedSearchableTypes.sumOf {
-                                        (shown?.get(it) as? SearchResult.Success)?.items?.size ?: 0
-                                    }
                                 val labelWords by viewModel.labelWords.collectAsState()
+                                val people by viewModel.searchPeople.collectAsState()
+                                val required by viewModel.requiredWords.collectAsState()
                                 SearchWordsHeading(
                                     query = query,
-                                    count = count,
+                                    people = people,
                                     labelWords = labelWords,
-                                    onRemoveWord = onQueryChange,
+                                    required = required,
+                                    onQueryChange = onQueryChange,
+                                    onToggleRequired = viewModel::toggleRequired,
                                 )
+                            }
+                            item {
+                                val required by viewModel.requiredWords.collectAsState()
+                                val shown = if (searchDone) state.results else shownResults?.results
+                                val types = state.includedSearchableTypes
+                                val results = types.map { shown?.get(it) }
+                                val done = results.all { it is SearchResult.Success || it is SearchResult.SuccessSeerr }
+
+                                fun empty(type: BaseItemKind) = (shown?.get(type) as? SearchResult.Success)?.items.isNullOrEmpty()
+                                val noMoviesOrShows =
+                                    done && types.filter { it == BaseItemKind.MOVIE || it == BaseItemKind.SERIES }.all { empty(it) }
+                                val nothing = done && types.all { empty(it) }
+                                when {
+                                    required.isNotEmpty() && noMoviesOrShows -> {
+                                        SearchNoMatches(
+                                            message = stringResource(R.string.search_no_required_matches),
+                                            onMakeAllOptional = viewModel::makeAllOptional,
+                                            onClear = { onQueryChange("") },
+                                        )
+                                    }
+
+                                    required.isEmpty() && nothing -> {
+                                        SearchNoMatches(
+                                            message = stringResource(R.string.search_no_word_matches),
+                                            onMakeAllOptional = null,
+                                            onClear = { onQueryChange("") },
+                                        )
+                                    }
+                                }
                             }
                         }
                         itemsIndexed(state.includedSearchableTypes) { index, type ->
@@ -543,6 +571,11 @@ fun SearchPage(
                                 }
                             SearchRowResult(
                                 title = type.titleStringRes,
+                                // In the side panel each row says how many it found: "4 filmer"
+                                titleText =
+                                    (result as? SearchResult.Success)
+                                        ?.takeIf { inPanel }
+                                        ?.let { rowCountTitle(type, it.items.size) },
                                 result = result,
                                 rowIndex = rowIndex,
                                 position = position,
@@ -840,6 +873,7 @@ fun SearchRowResult(
     onLongClickItem: (Int, BaseItem) -> Unit,
     onClickPosition: (RowColumn) -> Unit,
     modifier: Modifier = Modifier,
+    titleText: String? = null,
     onClickDiscover: ((Int, DiscoverItem) -> Unit)? = null,
     cardContent: @Composable (
         index: Int,
@@ -874,7 +908,7 @@ fun SearchRowResult(
         is SearchResult.Success -> {
             if (r.items.isNotEmpty()) {
                 ItemRow(
-                    title = stringResource(title),
+                    title = titleText ?: stringResource(title),
                     items = r.items,
                     onClickItem = onClickItem,
                     onLongClickItem = onLongClickItem,
@@ -908,6 +942,27 @@ fun SearchRowResult(
             }
         }
     }
+}
+
+/**
+ * A results row's title with how many it found ("4 filmer"), for the types a library search
+ * shows; other types keep their plain title
+ */
+@Composable
+private fun rowCountTitle(
+    type: BaseItemKind,
+    count: Int,
+): String {
+    val plural =
+        when (type) {
+            BaseItemKind.MOVIE -> R.plurals.search_row_movies
+            BaseItemKind.SERIES -> R.plurals.search_row_shows
+            BaseItemKind.EPISODE -> R.plurals.search_row_episodes
+            BaseItemKind.BOX_SET -> R.plurals.search_row_collections
+            BaseItemKind.PERSON -> R.plurals.search_row_people
+            else -> null
+        }
+    return if (plural != null) pluralStringResource(plural, count, count) else stringResource(type.titleStringRes)
 }
 
 /**
