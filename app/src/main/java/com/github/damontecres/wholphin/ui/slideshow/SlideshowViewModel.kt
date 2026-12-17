@@ -104,7 +104,7 @@ class SlideshowViewModel
 
         init {
             addCloseable {
-                screensaverService.keepScreenOn(false)
+                screensaverService.keepScreenOn(false, this@SlideshowViewModel)
                 if (this@SlideshowViewModel::player.isInitialized) {
                     player.removeListener(this@SlideshowViewModel)
                     player.release()
@@ -343,7 +343,7 @@ class SlideshowViewModel
         private var slideshowJob: Job? = null
 
         fun startSlideshow() {
-            screensaverService.keepScreenOn(true)
+            screensaverService.keepScreenOn(true, this@SlideshowViewModel)
             _state.update {
                 it.copy(enabled = true, paused = false)
             }
@@ -357,7 +357,7 @@ class SlideshowViewModel
         }
 
         fun stopSlideshow() {
-            screensaverService.keepScreenOn(false)
+            screensaverService.keepScreenOn(false, this@SlideshowViewModel)
             slideshowJob?.cancel()
             _state.update {
                 it.copy(enabled = false, paused = false)
