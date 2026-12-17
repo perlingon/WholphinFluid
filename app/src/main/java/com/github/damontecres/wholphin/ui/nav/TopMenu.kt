@@ -71,6 +71,9 @@ fun TopMenu(
     onSettings: () -> Unit,
     selectedFocusRequester: FocusRequester,
     searchFocusRequester: FocusRequester,
+    // Whether focus may move into the menu now; it is refused otherwise, eg when a page has just
+    // opened and focus would otherwise land in the first focusable place it finds
+    canEnter: () -> Boolean,
     onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,8 +85,10 @@ fun TopMenu(
                 .onFocusChanged { onFocusChange(it.hasFocus) }
                 .focusProperties {
                     onEnter = {
-                        // Coming up from the page lands on the current page's item
-                        if (requestedFocusDirection == FocusDirection.Up) {
+                        if (!canEnter()) {
+                            cancelFocusChange()
+                        } else if (requestedFocusDirection == FocusDirection.Up) {
+                            // Coming up from the page lands on the current page's item
                             selectedFocusRequester.tryRequestFocus()
                         }
                     }

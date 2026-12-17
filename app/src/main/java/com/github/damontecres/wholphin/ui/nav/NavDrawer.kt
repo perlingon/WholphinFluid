@@ -317,6 +317,14 @@ fun NavDrawer(
     // The current page's item in the menu, and the search item
     val selectedFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
+    // Set just before focus is moved into the menu on purpose (when the app starts, back on the
+    // home page, closing the search panel); otherwise only moving up from the page reaches it
+    var menuFocusAllowed by remember { mutableStateOf(false) }
+
+    fun focusMenu(requester: FocusRequester) {
+        menuFocusAllowed = true
+        requester.tryRequestFocus()
+    }
 
     var menuHasFocus by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -368,6 +376,9 @@ fun NavDrawer(
             enterPage()
         }
     }
+    LaunchedEffect(menuHasFocus) {
+        if (menuHasFocus) menuFocusAllowed = false
+    }
     LaunchedEffect(menuHasFocus, panelOpen) {
         if (!menuHasFocus && !panelOpen) releaseToContent = false
     }
@@ -383,7 +394,7 @@ fun NavDrawer(
             onOpenedOnStart.invoke()
             repeat(30) {
                 if (menuHasFocus) return@LaunchedEffect
-                selectedFocusRequester.tryRequestFocus()
+                focusMenu(selectedFocusRequester)
                 withFrameNanos { }
             }
         }
@@ -469,7 +480,7 @@ fun NavDrawer(
         // After the pages, so these take priority over going back a page
         // Back on the home page shows the menu; another back press there quits the app
         BackHandler(enabled = !hidden && !menuHasFocus && !panelOpen && destination is Destination.Home) {
-            selectedFocusRequester.tryRequestFocus()
+            focusMenu(selectedFocusRequester)
         }
         // Back from the menu, on other pages, goes back down into the page
         BackHandler(enabled = !hidden && menuHasFocus && destination !is Destination.Home) {
@@ -484,13 +495,10 @@ fun NavDrawer(
                         .align(Alignment.CenterStart)
                         .width(1.dp)
                         .fillMaxHeight()
-                        // Only a press of left may reach it. Otherwise it would take focus when a
-                        // new page opens and nothing on it can be focused yet
-                        .focusProperties {
-                            onEnter = {
-                                if (requestedFocusDirection != FocusDirection.Left) cancelFocusChange()
-                            }
-                        }.onFocusChanged { if (it.isFocused) searchOpen = true }
+                        // Only reachable from the page (by pressing left at its start). Otherwise it
+                        // would take focus when a new page opens and nothing on it can be focused yet
+                        .focusProperties { canFocus = contentHasFocus }
+                        .onFocusChanged { if (it.isFocused) searchOpen = true }
                         .focusable(),
             )
         }
@@ -508,6 +516,7 @@ fun NavDrawer(
                 },
                 selectedFocusRequester = selectedFocusRequester,
                 searchFocusRequester = searchFocusRequester,
+                canEnter = { contentHasFocus || menuHasFocus || menuFocusAllowed },
                 onFocusChange = { menuHasFocus = it },
                 modifier =
                     Modifier
@@ -535,7 +544,7 @@ fun NavDrawer(
                     scope.launch {
                         repeat(30) {
                             if (menuHasFocus) return@launch
-                            searchFocusRequester.tryRequestFocus()
+                            focusMenu(searchFocusRequester)
                             withFrameNanos { }
                         }
                     }
