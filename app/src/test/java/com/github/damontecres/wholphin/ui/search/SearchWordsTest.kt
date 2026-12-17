@@ -58,4 +58,28 @@ class SearchWordsTest {
             searchTokens("based on true story crime", emptySet(), setOf("based on true story")),
         )
     }
+
+    @Test
+    fun shortDecadesAreReadInFull() {
+        assertEquals("1980-talet", decadeForm("80-talet"))
+        assertEquals("1980-talet", decadeForm("80-tal"))
+        assertEquals("1970s", decadeForm("70s"))
+        assertEquals("1970s", decadeForm("'70s"))
+        assertEquals("2000s", decadeForm("00s"))
+        assertEquals(null, decadeForm("1970s"))
+        assertEquals(null, decadeForm("80"))
+    }
+
+    @Test
+    fun joiningWordsAreNotWordsOfTheirOwn() {
+        assertEquals(
+            listOf(SearchToken("drama", false), SearchToken("komedi", false)),
+            searchTokens("drama och komedi", emptySet()),
+        )
+        assertEquals(listOf("drama", "comedy"), searchWords("drama and comedy"))
+        assertEquals(
+            listOf(SearchToken("rock and roll", false)),
+            searchTokens("rock and roll", emptySet(), setOf("rock and roll")),
+        )
+    }
 }

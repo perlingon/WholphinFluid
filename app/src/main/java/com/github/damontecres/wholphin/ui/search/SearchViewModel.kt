@@ -631,14 +631,16 @@ class SearchViewModel
                 val oneWord = tokens.size <= 1 && required.isEmpty() && tokens.none { it.isPerson }
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
-                val plugin = async { mediaInsightsService.searchLabels(query.trim()) }
+                // Decades written short are looked up in full: "80-talet" as "1980-talet", "70s" as "1970s"
+                val labelQuery = queryWords(query).joinToString(" ") { decadeForm(it) ?: it }
+                val plugin = async { mediaInsightsService.searchLabels(labelQuery) }
                 val byTitle = async { titleSearch(query.trim(), type) }
                 val local = async { localLabels() }
                 val translated = plugin.await()
                 val byLabel =
                     async {
                         byLabels(
-                            matching(query.trim(), local.await(), translated?.genres, translated?.tags),
+                            matching(labelQuery, local.await(), translated?.genres, translated?.tags),
                             type,
                         )
                     }
@@ -654,10 +656,11 @@ class SearchViewModel
                                 val whole = wholeWords(token.text)
                                 val titles =
                                     titleSearch(token.text, type, limit).filter { whole.containsMatchIn(it.name.orEmpty()) }
-                                val found = translated?.words?.firstOrNull { it.word.equals(token.text, ignoreCase = true) }
+                                val labelText = decadeForm(token.text) ?: token.text
+                                val found = translated?.words?.firstOrNull { it.word.equals(labelText, ignoreCase = true) }
                                 val labels =
                                     byLabels(
-                                        matching(token.text, local.await(), found?.genres, found?.tags),
+                                        matching(labelText, local.await(), found?.genres, found?.tags),
                                         type,
                                         maxOf(limit, LABEL_LIMIT),
                                     )
@@ -1406,7 +1409,8 @@ internal fun searchTokens(
             tokens.add(SearchToken(run, isPerson = run.lowercase() in people))
             i += n
         } else {
-            tokens.add(SearchToken(words[i], isPerson = false))
+            // "och" and "and" between words only join them, they're never a word of their own
+            if (words[i].lowercase() !in JoinWords) tokens.add(SearchToken(words[i], isPerson = false))
             i++
         }
     }
@@ -1427,9 +1431,27 @@ internal fun searchWords(query: String): List<String> {
         query
             .trim()
             .split(Regex("[\\s,]+"))
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && it.lowercase() !in JoinWords }
             .distinctBy { it.lowercase() }
     return if (words.size > 1) words.take(MAX_SEARCH_WORDS) else emptyList()
+}
+
+/** Words that only join others ("drama och komedi"), never searched or shown as a word of their own */
+private val JoinWords = setOf("och", "and", "&")
+
+private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNORE_CASE)
+
+/**
+ * A decade written with two digits, in full, the way decade tags are written: "80-talet" →
+ * "1980-talet", "70s" or "'70s" → "1970s". 00 and 10 are the 2000s and 2010s, 20 the 2020s, the
+ * rest the 1900s. Null for anything else, a full decade like "1970s" included
+ */
+internal fun decadeForm(word: String): String? {
+    val match = ShortDecade.matchEntire(word.trim()) ?: return null
+    val (digits, suffix) = match.destructured
+    val century = if (digits.toInt() <= 20) "20" else "19"
+    val ending = if (suffix.lowercase() == "s") "s" else "-talet"
+    return century + digits + ending
 }
 
 /** Finds [text] as whole words only, any case: "christmas" in "Christmas Eve", not "chri" */
