@@ -46,7 +46,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +58,6 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
-import com.github.damontecres.wholphin.ui.components.KeyboardAlignment
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.ifElse
@@ -90,7 +88,6 @@ fun SearchPanel(
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(key = "search_panel"),
 ) {
-    val keyboardController = LocalSoftwareKeyboardController.current
     val searchPrefs =
         viewModel.userPreferencesService.flow
             .collectAsState(preferences)
@@ -111,8 +108,19 @@ fun SearchPanel(
     }
 
     var query by rememberSaveable { mutableStateOf("") }
-    var isSearchActive by remember { mutableStateOf(false) }
     var isTextFieldFocused by remember { mutableStateOf(false) }
+    // The panel's own keyboard, at the bottom of the panel: shown and focused by OK on the search box
+    var keyboardShown by rememberSaveable { mutableStateOf(false) }
+    val keyboardFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(keyboardShown) {
+        if (keyboardShown) {
+            // It may not be laid out on the first frame
+            repeat(30) {
+                if (keyboardFocusRequester.tryRequestFocus()) return@LaunchedEffect
+                withFrameNanos { }
+            }
+        }
+    }
     // Each new value searches straight away and moves focus into the results
     var searchNowSignal by remember { mutableIntStateOf(0) }
     // The results are shown on the colour tint the screen had when the panel opened (the backdrop's
@@ -122,14 +130,13 @@ fun SearchPanel(
 
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
-        isSearchActive = false
-        keyboardController?.hide()
+        keyboardShown = false
         viewModel.addRecentSearch(searchQuery)
         searchNowSignal++
     }
 
-    // Opens with focus in the search box; OK opens the keyboard, as in the search bar before. The
-    // box may not be laid out on the first frame, so keep trying for a few frames
+    // Opens with focus in the search box; OK opens the keyboard. The box may not be laid out on
+    // the first frame, so keep trying for a few frames
     LaunchedEffect(Unit) {
         repeat(30) {
             if (isTextFieldFocused) return@LaunchedEffect
@@ -140,9 +147,9 @@ fun SearchPanel(
 
     BackHandler {
         when {
-            isTextFieldFocused && isSearchActive -> {
-                isSearchActive = false
-                keyboardController?.hide()
+            keyboardShown -> {
+                keyboardShown = false
+                textFieldFocusRequester.tryRequestFocus()
             }
 
             !isTextFieldFocused -> {
@@ -181,90 +188,96 @@ fun SearchPanel(
                     .fillMaxHeight()
                     .fillMaxWidth(SearchPanelWidthFraction)
                     .background(SearchPanelColor)
-                    .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
-                    .focusGroup()
-                    .verticalScroll(rememberScrollState()),
+                    .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl, bottom = Spacing.lg)
+                    .focusGroup(),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        // Moving up from the keyboard to the search box or the history hides it
+                        .onFocusChanged { if (it.hasFocus) keyboardShown = false }
+                        .focusGroup()
+                        .verticalScroll(rememberScrollState()),
             ) {
-                VoiceSearchButton(
-                    onSpeechResult = { spokenText ->
-                        query = spokenText
-                        searchNow(spokenText)
-                    },
-                    voiceInputManager = viewModel.voiceInputManager,
-                )
-                SearchEditTextBox(
-                    value = query,
-                    onValueChange = {
-                        isSearchActive = true
-                        query = it
-                    },
-                    onSearchClick = { searchNow(query) },
-                    readOnly = !isSearchActive,
-                    placeholder = stringResource(R.string.search_panel_placeholder),
-                    iconAtEnd = true,
-                    keyboardAlignment = KeyboardAlignment.LEFT,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .focusRequester(textFieldFocusRequester)
-                            .onFocusChanged {
-                                isTextFieldFocused = it.isFocused
-                                if (!it.isFocused) isSearchActive = false
-                            }.onPreviewKeyEvent { event ->
-                                // Until OK is pressed the text box is read only, so the d-pad
-                                // moves focus instead of the cursor
-                                val isActivationKey = event.key in listOf(Key.DirectionCenter, Key.Enter)
-                                if (event.type == KeyEventType.KeyUp && isActivationKey && !isSearchActive) {
-                                    isSearchActive = true
-                                    keyboardController?.show()
-                                    true
-                                } else if (event.key == Key.DirectionRight &&
-                                    !isSearchActive &&
-                                    query.isBlank()
-                                ) {
-                                    // With no results to the right, right closes the panel
-                                    if (event.type == KeyEventType.KeyDown) onClose()
-                                    true
-                                } else {
-                                    false
-                                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    VoiceSearchButton(
+                        onSpeechResult = { spokenText ->
+                            query = spokenText
+                            searchNow(spokenText)
+                        },
+                        voiceInputManager = viewModel.voiceInputManager,
+                    )
+                    SearchEditTextBox(
+                        value = query,
+                        onValueChange = { query = it },
+                        onSearchClick = { searchNow(query) },
+                        // Typed into with the panel's own keyboard, so the d-pad moves focus, never the
+                        // cursor, and the system keyboard doesn't open
+                        readOnly = true,
+                        placeholder = stringResource(R.string.search_panel_placeholder),
+                        iconAtEnd = true,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .focusRequester(textFieldFocusRequester)
+                                .onFocusChanged { isTextFieldFocused = it.isFocused }
+                                .onPreviewKeyEvent { event ->
+                                    val isActivationKey = event.key in listOf(Key.DirectionCenter, Key.Enter)
+                                    if (isActivationKey) {
+                                        if (event.type == KeyEventType.KeyUp) keyboardShown = true
+                                        true
+                                    } else if (event.key == Key.DirectionRight && query.isBlank()) {
+                                        // With no results to the right, right closes the panel
+                                        if (event.type == KeyEventType.KeyDown) onClose()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
+                    )
+                }
+                recentSearches.forEachIndexed { index, recent ->
+                    key(recent) {
+                        RecentSearchRow(
+                            text = recent,
+                            onClick = {
+                                query = recent
+                                searchNow(recent)
                             },
-                )
-            }
-            // The app's own keyboard, as the system keyboard can't be placed beside the results on
-            // every device. OK on the search box still opens the system keyboard
-            PanelKeyboard(
-                onType = { query += it },
-                onBackspace = { query = query.dropLast(1) },
-                onClear = { query = "" },
-                modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.md),
-            )
-            recentSearches.forEachIndexed { index, recent ->
-                key(recent) {
-                    RecentSearchRow(
-                        text = recent,
-                        onClick = {
-                            query = recent
-                            searchNow(recent)
-                        },
-                        onRemove = {
-                            // Focus moves on to the next one (or the one before, at the end)
-                            focusAfterRemove = index
-                            viewModel.removeRecentSearch(recent)
-                        },
-                        modifier = Modifier.focusRequester(recentFocusRequesters.getOrElse(index) { FocusRequester.Default }),
+                            onRemove = {
+                                // Focus moves on to the next one (or the one before, at the end)
+                                focusAfterRemove = index
+                                viewModel.removeRecentSearch(recent)
+                            },
+                            modifier = Modifier.focusRequester(recentFocusRequesters.getOrElse(index) { FocusRequester.Default }),
+                        )
+                    }
+                }
+                if (recentSearches.isNotEmpty()) {
+                    ClearHistoryButton(
+                        onClick = viewModel::clearRecentSearches,
+                        modifier = Modifier.padding(top = Spacing.md),
                     )
                 }
             }
-            if (recentSearches.isNotEmpty()) {
-                ClearHistoryButton(
-                    onClick = viewModel::clearRecentSearches,
-                    modifier = Modifier.padding(top = Spacing.md),
+            // The app's own keyboard, as the system keyboard can't be placed beside the results on
+            // every device. It stays open while browsing the results
+            if (keyboardShown) {
+                PanelKeyboard(
+                    onType = { query += it },
+                    onBackspace = { query = query.dropLast(1) },
+                    onClear = { query = "" },
+                    modifier =
+                        Modifier
+                            .padding(top = Spacing.md)
+                            .focusRequester(keyboardFocusRequester),
                 )
             }
         }
