@@ -334,7 +334,8 @@ fun NavDrawer(
     val panelOpen = searchOpen || settingsOpen
     val currentSettingsOpen by rememberUpdatedState(settingsOpen)
     LaunchedEffect(menuHasFocus, panelOpen) {
-        onTopMenuFocusChange(menuHasFocus || panelOpen)
+        // The settings panel keeps the backdrop as it is (only the page below it fades)
+        onTopMenuFocusChange((menuHasFocus || searchOpen) && !settingsOpen)
     }
 
     // While the menu has focus, the rest of the UI moves down out of its way and fades
@@ -779,7 +780,7 @@ fun navItemColor(
 internal const val NavItemUnselectedAlpha = .6f
 
 // How visible the rest of the UI stays while the top menu is shown
-private const val TopMenuFadedAlpha = .25f
+internal const val TopMenuFadedAlpha = .25f
 
 val DrawerState.isOpen: Boolean get() = this.currentValue.isOpen
 

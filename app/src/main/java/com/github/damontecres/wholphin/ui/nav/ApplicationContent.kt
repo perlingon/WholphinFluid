@@ -2,7 +2,6 @@ package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +17,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -98,6 +98,13 @@ fun ApplicationContent(
         // OverlayPanelSceneStrategy), so the page below them counts as the current one
         val backStack = navigationManager.backStack
         val settingsOpen = backStack.lastOrNull() is Destination.Settings
+        // Below the settings panel the page fades as it does while the top menu is shown; the
+        // backdrop stays as it is
+        val pageBelowSettingsAlpha by animateFloatAsState(
+            targetValue = if (settingsOpen) TopMenuFadedAlpha else 1f,
+            animationSpec = spring(stiffness = DrawerAnimationStiffness),
+            label = "pageBelowSettingsAlpha",
+        )
         val current =
             backStack.lastOrNull { it !is Destination.Settings }
                 ?: backStack.lastOrNull()
@@ -171,7 +178,10 @@ fun ApplicationContent(
                                     destination = key,
                                     preferences = preferences,
                                     onClearBackdrop = viewModel::clearBackdrop,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer { alpha = pageBelowSettingsAlpha },
                                 )
                             }
                         }
@@ -183,7 +193,7 @@ fun ApplicationContent(
 }
 
 /**
- * Behind a settings panel: dims the page below it, and keeps focus in the panel
+ * Around a settings panel: keeps focus in the panel (the page below fades, see pageBelowSettingsAlpha)
  */
 @Composable
 private fun SettingsPanelScrim(content: @Composable () -> Unit) {
@@ -191,7 +201,6 @@ private fun SettingsPanelScrim(content: @Composable () -> Unit) {
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = SettingsPanelPageDim))
                 .focusProperties {
                     onExit = {
                         if (requestedFocusDirection == FocusDirection.Left ||
@@ -207,9 +216,6 @@ private fun SettingsPanelScrim(content: @Composable () -> Unit) {
         content()
     }
 }
-
-// How dark the page gets below a settings panel
-private const val SettingsPanelPageDim = .5f
 
 // How dark the backdrop gets while the top menu is shown
 private const val TopMenuBackdropDim = .75f
