@@ -271,7 +271,7 @@ class SearchViewModel
                         if (type == BaseItemKind.MOVIE ||
                             type == BaseItemKind.SERIES ||
                             type == BaseItemKind.PERSON ||
-                            (type == BaseItemKind.EPISODE && required.isNotEmpty())
+                            type == BaseItemKind.EPISODE
                         ) {
                             peopleIn(query)
                         } else {
@@ -339,7 +339,8 @@ class SearchViewModel
                                 } else {
                                     val found = api.libraryApi.getItems(request).toBaseItems(api, false)
                                     if (type == BaseItemKind.EPISODE) {
-                                        val episodes = if (found.isEmpty()) episodesByWords(query, wordRanks) else found
+                                        val byTitle = if (found.isEmpty()) episodesByWords(query, wordRanks) else found
+                                        val episodes = (byTitle + episodesWithPeople(query, people, wordRanks)).distinctBy { it.id }
                                         if (required.isEmpty()) episodes else requiredEpisodes(episodes, query, people, required)
                                     } else {
                                         found
@@ -709,6 +710,31 @@ class SearchViewModel
                                 this.words++
                                 titleWords++
                             }
+                        }
+                    }
+                found.values.toList()
+            }
+
+        /**
+         * Episodes a person named in the search is in, e.g. as a guest star; [ranks] gets one
+         * word for each such person in an episode
+         */
+        private suspend fun episodesWithPeople(
+            query: String,
+            people: Map<String, SearchPerson>,
+            ranks: MutableMap<UUID, WordRank>,
+        ): List<BaseItem> =
+            coroutineScope {
+                val named = searchTokens(query, people.keys).filter { it.isPerson }.mapNotNull { people[it.key] }
+                if (named.isEmpty()) return@coroutineScope emptyList()
+                val found = LinkedHashMap<UUID, BaseItem>()
+                named
+                    .map { person -> async { withPerson(person.id, BaseItemKind.EPISODE, SEARCH_LIMIT) } }
+                    .awaitAll()
+                    .forEach { episodes ->
+                        episodes.forEach {
+                            found.putIfAbsent(it.id, it)
+                            ranks.getOrPut(it.id) { WordRank() }.words++
                         }
                     }
                 found.values.toList()
