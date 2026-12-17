@@ -45,6 +45,9 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -234,6 +237,8 @@ class SearchViewModel
                 try {
                     // People credited in two or more titles, who come first among the people
                     var frequentIds = emptySet<UUID>()
+                    // Movies and shows: how many of the search's words each one matches
+                    val wordRanks = HashMap<UUID, WordRank>()
                     val items: List<BaseItem> =
                         when (type) {
                             BaseItemKind.LIVE_TV_PROGRAM -> {
@@ -283,12 +288,10 @@ class SearchViewModel
                                         limit = SEARCH_LIMIT,
                                         enableTotalRecordCount = false,
                                     )
-                                val byTitle = api.libraryApi.getItems(request).toBaseItems(api, false)
                                 if (type == BaseItemKind.MOVIE || type == BaseItemKind.SERIES) {
-                                    val ids = byTitle.mapTo(HashSet()) { it.id }
-                                    byTitle + byTagOrGenre(query, type).filter { ids.add(it.id) }
+                                    moviesOrShows(query, type, wordRanks)
                                 } else {
-                                    byTitle
+                                    api.libraryApi.getItems(request).toBaseItems(api, false)
                                 }
                             }
                         }
@@ -298,11 +301,14 @@ class SearchViewModel
                     val sorted =
                         items.sortedWith(
                             compareBy<BaseItem> { if (it.id in frequentIds) 0 else 1 }
+                                .thenByDescending { wordRanks[it.id]?.words ?: 0 }
+                                .thenByDescending { wordRanks[it.id]?.titleWords ?: 0 }
                                 .thenBy { SearchRelevance.score(it, query) }
                                 .thenByDescending { it.libraryAppearances },
                         )
-                    Timber.v("Search finished for %s, %s results", type, sorted.size)
-                    _state.value.results[type] = SearchResult.Success(sorted)
+                    val shown = if (wordRanks.isEmpty()) sorted else sorted.take(SEARCH_LIMIT)
+                    Timber.v("Search finished for %s, %s results", type, shown.size)
+                    _state.value.results[type] = SearchResult.Success(shown)
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
@@ -360,28 +366,132 @@ class SearchViewModel
                 }
             }
 
+        /** How many of a search's words a movie or show matches, and how many of them by its title */
+        private class WordRank(
+            var words: Int = 0,
+            var titleWords: Int = 0,
+        )
+
         /**
-         * Movies or shows with a tag or genre that has the query as whole words, eg "christmas"
-         * finds the tag "Christmas Eve" but "chri" finds nothing; after the title matches
+         * Movies or shows for a search: by title (the server's own search), then by a tag or
+         * genre that has the search as whole words, in the library's words or translated by the
+         * Media Insights plugin. "chri" finds no tag. A search of several words (spaces or
+         * commas) also looks up each word, and [ranks] gets how many words each one matches,
+         * whether by its title (whole words), a tag or a genre, and how many by its title. A match
+         * of the whole search counts as every word
          */
-        private suspend fun byTagOrGenre(
+        private suspend fun moviesOrShows(
             query: String,
             type: BaseItemKind,
-        ): List<BaseItem> {
-            val words = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(query.trim()) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
-            if (query.isBlank()) return emptyList()
-            val all =
-                try {
-                    labels()
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w(ex, "Could not read the library's tags and genres")
-                    return emptyList()
-                }
-            val tags = all.tags.filter { words.containsMatchIn(it) }
-            val genres = all.genres.filter { words.containsMatchIn(it) }
+            ranks: MutableMap<UUID, WordRank>,
+        ): List<BaseItem> =
+            coroutineScope {
+                val words = searchWords(query)
+                val all = maxOf(1, words.size)
+                val plugin = async { mediaInsightsService.searchLabels(query.trim()) }
+                val byTitle = async { titleSearch(query.trim(), type) }
+                val local = async { localLabels() }
+                val translated = plugin.await()
+                val byLabel =
+                    async {
+                        byLabels(
+                            matching(query.trim(), local.await(), translated?.genres, translated?.tags),
+                            type,
+                        )
+                    }
+                val perWord =
+                    words.map { word ->
+                        async {
+                            val whole = wholeWords(word)
+                            val titles = titleSearch(word, type).filter { whole.containsMatchIn(it.name.orEmpty()) }
+                            val found = translated?.words?.firstOrNull { it.word.equals(word, ignoreCase = true) }
+                            val labels = byLabels(matching(word, local.await(), found?.genres, found?.tags), type)
+                            titles to labels
+                        }
+                    }
+                val found = LinkedHashMap<UUID, BaseItem>()
 
+                fun rank(id: UUID) = ranks.getOrPut(id) { WordRank() }
+                byTitle.await().forEach {
+                    found.putIfAbsent(it.id, it)
+                    rank(it.id).apply {
+                        this.words = all
+                        titleWords = all
+                    }
+                }
+                byLabel.await().forEach {
+                    found.putIfAbsent(it.id, it)
+                    rank(it.id).words = all
+                }
+                val wordHits = HashMap<UUID, Pair<MutableSet<Int>, MutableSet<Int>>>()
+                perWord.awaitAll().forEachIndexed { n, (titles, labels) ->
+                    titles.forEach {
+                        found.putIfAbsent(it.id, it)
+                        wordHits.getOrPut(it.id) { HashSet<Int>() to HashSet() }.apply {
+                            first.add(n)
+                            second.add(n)
+                        }
+                    }
+                    labels.forEach {
+                        found.putIfAbsent(it.id, it)
+                        wordHits.getOrPut(it.id) { HashSet<Int>() to HashSet() }.first.add(n)
+                    }
+                }
+                wordHits.forEach { (id, hits) ->
+                    rank(id).apply {
+                        this.words = maxOf(this.words, hits.first.size)
+                        titleWords = maxOf(titleWords, hits.second.size)
+                    }
+                }
+                found.values.toList()
+            }
+
+        private suspend fun titleSearch(
+            text: String,
+            type: BaseItemKind,
+        ): List<BaseItem> =
+            api.libraryApi
+                .getItems(
+                    GetItemsRequest(
+                        searchTerm = text,
+                        recursive = true,
+                        includeItemTypes = listOf(type),
+                        fields = SlimItemFields,
+                        limit = SEARCH_LIMIT,
+                        enableTotalRecordCount = false,
+                    ),
+                ).toBaseItems(api, false)
+
+        private suspend fun localLabels(): Labels? =
+            try {
+                labels()
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not read the library's tags and genres")
+                null
+            }
+
+        /** The library's tags and genres with [text] as whole words, plus the plugin's translated matches */
+        private fun matching(
+            text: String,
+            local: Labels?,
+            genres: List<String>?,
+            tags: List<String>?,
+        ): Labels {
+            if (text.isBlank()) return Labels(emptyList(), emptyList())
+            val whole = wholeWords(text)
+            return Labels(
+                tags = (local?.tags.orEmpty().filter { whole.containsMatchIn(it) } + tags.orEmpty()).distinct(),
+                genres = (local?.genres.orEmpty().filter { whole.containsMatchIn(it) } + genres.orEmpty()).distinct(),
+            )
+        }
+
+        /** Movies or shows with one of these tags or genres */
+        private suspend fun byLabels(
+            labels: Labels,
+            type: BaseItemKind,
+        ): List<BaseItem> {
             fun request() =
                 GetItemsRequest(
                     recursive = true,
@@ -392,16 +502,16 @@ class SearchViewModel
                     enableTotalRecordCount = false,
                 )
             val byTag =
-                if (tags.isEmpty()) {
+                if (labels.tags.isEmpty()) {
                     emptyList()
                 } else {
-                    api.libraryApi.getItems(request().copy(tags = tags)).toBaseItems(api, false)
+                    api.libraryApi.getItems(request().copy(tags = labels.tags)).toBaseItems(api, false)
                 }
             val byGenre =
-                if (genres.isEmpty()) {
+                if (labels.genres.isEmpty()) {
                     emptyList()
                 } else {
-                    api.libraryApi.getItems(request().copy(genres = genres)).toBaseItems(api, false)
+                    api.libraryApi.getItems(request().copy(genres = labels.genres)).toBaseItems(api, false)
                 }
             return (byTag + byGenre).distinctBy { it.id }
         }
@@ -807,6 +917,24 @@ private val allSearchableTypes =
     )
 
 private const val SEARCH_LIMIT = 50
+
+/** Most words of one search looked up one by one */
+private const val MAX_SEARCH_WORDS = 5
+
+/** The separate words of a search, split at spaces and commas; empty for a single word */
+internal fun searchWords(query: String): List<String> {
+    val words =
+        query
+            .trim()
+            .split(Regex("[\\s,]+"))
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+    return if (words.size > 1) words.take(MAX_SEARCH_WORDS) else emptyList()
+}
+
+/** Finds [text] as whole words only, any case: "christmas" in "Christmas Eve", not "chri" */
+internal fun wholeWords(text: String) =
+    Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(text.trim()) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
 
 // A saved frequent person is added to the results when the name matches at least this well: the
 // query is in the name (300, plus a small bonus for the type; see SearchRelevance), not a merely

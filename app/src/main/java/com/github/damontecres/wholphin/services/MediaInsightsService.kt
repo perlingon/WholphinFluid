@@ -388,6 +388,39 @@ class MediaInsightsService
             }
         }
 
+        /**
+         * The library genres and tags whose name or translation into the app's language holds
+         * [query] as whole words, plus each word's matches for a search of several words. Null
+         * when the plugin isn't there, has this turned off or fails
+         */
+        suspend fun searchLabels(query: String): LabelSearch? {
+            if (settings().disabled) return null
+            val base = api.baseUrl ?: return null
+            val url =
+                (base.trimEnd('/') + "/MediaInsights/Labels/Search")
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("query", query)
+                    .addQueryParameter("language", Locale.getDefault().language)
+                    .build()
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            json.decodeFromString<LabelSearch>(res.body.string())
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: genre and tag search failed")
+                    null
+                }
+            }
+        }
+
         /** The type, "" when the plugin doesn't know it, or null when the request failed */
         private fun fetchSeriesType(itemId: UUID): String? {
             val base = api.baseUrl ?: return null
@@ -549,6 +582,22 @@ class MediaInsightsService
 @kotlinx.serialization.Serializable
 private data class PersonSearchAnswer(
     val people: List<FoundPersonAnswer> = emptyList(),
+)
+
+/** Genres and tags a search found, see [MediaInsightsService.searchLabels] */
+@kotlinx.serialization.Serializable
+data class LabelSearch(
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val words: List<LabelWord> = emptyList(),
+)
+
+/** One word's genres and tags in a search of several words */
+@kotlinx.serialization.Serializable
+data class LabelWord(
+    val word: String = "",
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
