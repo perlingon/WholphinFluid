@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.updateSearchPreferences
 import com.github.damontecres.wholphin.services.CollectionTreeService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
+import com.github.damontecres.wholphin.services.FrequentPeopleService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.KeyValueService
 import com.github.damontecres.wholphin.services.LiveTvService
@@ -82,6 +83,7 @@ class SearchViewModel
         private val keyValueService: KeyValueService,
         private val navDrawerService: NavDrawerService,
         private val collectionTreeService: CollectionTreeService,
+        private val frequentPeopleService: FrequentPeopleService,
         private val imageUrlService: ImageUrlService,
     ) : ViewModel(),
         ContextMenuProvider {
@@ -257,6 +259,7 @@ class SearchViewModel
                                         fields = SlimItemFields + ItemFields.ITEM_COUNTS,
                                         limit = SEARCH_LIMIT,
                                     ).toBaseItems(api, false)
+                                    .withFrequentPeople(query)
                             }
 
                             else -> {
@@ -288,6 +291,21 @@ class SearchViewModel
                     _state.value.results[type] = SearchResult.Error(ex)
                 }
             }
+        }
+
+        /**
+         * Adds the people credited in two or more titles whose names match, from the saved list,
+         * as the server only returns its first matches
+         */
+        private fun List<BaseItem>.withFrequentPeople(query: String): List<BaseItem> {
+            val ids = mapTo(HashSet()) { it.id }
+            val extra =
+                frequentPeopleService
+                    .current()
+                    .filter { SearchRelevance.score(it.name, BaseItemKind.PERSON, query) <= FREQUENT_PERSON_MIN_MATCH }
+                    .map { BaseItem.from(it.toDto(), api) }
+                    .filter { it.id !in ids }
+            return this + extra
         }
 
         private fun searchCombined(query: String) {
@@ -691,6 +709,11 @@ private val allSearchableTypes =
     )
 
 private const val SEARCH_LIMIT = 50
+
+// A saved frequent person is added to the results when the name matches at least this well: the
+// query is in the name (300, plus a small bonus for the type; see SearchRelevance), not a merely
+// similar name
+private const val FREQUENT_PERSON_MIN_MATCH = 310
 
 private const val MAX_RECENT_SEARCHES = 8
 
