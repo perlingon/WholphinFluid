@@ -102,6 +102,8 @@ fun SearchPageCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 modifier = modifier.width(personRowCardWidth),
+                // The black badge with how many titles in the library they are in, from 2 up
+                appearances = item?.libraryAppearances ?: 0,
             )
         }
 

@@ -1444,7 +1444,7 @@ private const val FREQUENT_PERSON_MIN_MATCH = 310
 private const val MAX_RECENT_SEARCHES = 8
 
 // How many movies and shows a person is in, in the library (0 for anything that isn't a person)
-private val BaseItem.libraryAppearances: Int
+internal val BaseItem.libraryAppearances: Int
     get() =
         if (type == BaseItemKind.PERSON) {
             (data.movieCount ?: 0) + (data.seriesCount ?: 0)
