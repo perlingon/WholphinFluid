@@ -11,7 +11,9 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.updateSearchPreferences
+import com.github.damontecres.wholphin.services.CollectionTreeService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
+import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.KeyValueService
 import com.github.damontecres.wholphin.services.LiveTvService
 import com.github.damontecres.wholphin.services.MediaManagementService
@@ -54,6 +56,7 @@ import org.jellyfin.sdk.api.client.extensions.artistApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.personApi
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -77,6 +80,8 @@ class SearchViewModel
         private val liveTvService: LiveTvService,
         private val keyValueService: KeyValueService,
         private val navDrawerService: NavDrawerService,
+        private val collectionTreeService: CollectionTreeService,
+        private val imageUrlService: ImageUrlService,
     ) : ViewModel(),
         ContextMenuProvider {
         val seerrActive =
@@ -349,6 +354,32 @@ class SearchViewModel
                 }
             }
         }
+
+        /**
+         * The image of a collection's card, as on the Collections page: the backdrop picked for it in
+         * the saved collection tree
+         */
+        suspend fun collectionImageUrl(
+            collectionId: UUID,
+            widthPx: Int,
+        ): String? =
+            try {
+                collectionTreeService.entry(collectionId)?.backdropItem?.let { backdrop ->
+                    imageUrlService.getItemImageUrl(
+                        itemId = backdrop.id,
+                        itemType = backdrop.type,
+                        seriesId = null,
+                        useSeriesForPrimary = true,
+                        imageType = ImageType.BACKDROP,
+                        imageTags = backdrop.imageTags.orEmpty(),
+                        fillWidth = widthPx,
+                        backdropTags = backdrop.backdropImageTags.orEmpty(),
+                    )
+                }
+            } catch (ex: Exception) {
+                Timber.e(ex, "Error finding the image for collection %s", collectionId)
+                null
+            }
 
         fun clearRecentSearches() {
             viewModelScope.launchIO {

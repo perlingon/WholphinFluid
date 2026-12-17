@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,7 +59,9 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
@@ -85,6 +88,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 internal const val SEARCH_ROW = 0
@@ -458,6 +462,7 @@ fun SearchPage(
                 isLibraryTab && combinedMode -> {
                     SearchCombinedResults(
                         result = shownCombinedResults,
+                        collectionImageUrl = viewModel::collectionImageUrl,
                         focusRequester = focusRequesters[COMBINED_ROW],
                         onClickItem = onClickItem,
                         onLongClickItem = { index, item ->
@@ -634,6 +639,7 @@ fun SearchCombinedResults(
     onClickDiscover: (Int, DiscoverItem) -> Unit,
     positionCallback: (columns: Int, position: Int) -> Unit,
     modifier: Modifier = Modifier,
+    collectionImageUrl: (suspend (UUID, Int) -> String?)? = null,
 ) {
     when (result) {
         SearchResult.NoQuery -> {}
@@ -668,13 +674,31 @@ fun SearchCombinedResults(
                     onClickPosition = onClickPosition,
                     positionCallback = positionCallback,
                     cardContent = { details ->
-                        GridCard(
-                            item = details.item,
-                            onClick = details.onClick,
-                            onLongClick = details.onLongClick,
-                            modifier = details.mod,
-                            fillWidth = details.widthPx,
-                        )
+                        val item = details.item
+                        if (item?.type == BaseItemKind.BOX_SET && collectionImageUrl != null) {
+                            // Collections get the same card as everywhere else collections are
+                            // shown: their backdrop with the name on it
+                            val imageUrl by produceState<String?>(null, item.id, details.widthPx) {
+                                value = collectionImageUrl(item.id, details.widthPx)
+                            }
+                            GenreCard(
+                                genreId = item.id,
+                                name = item.name,
+                                imageUrl = imageUrl,
+                                onClick = details.onClick,
+                                onLongClick = details.onLongClick,
+                                aspectRatio = AspectRatios.TALL,
+                                modifier = details.mod,
+                            )
+                        } else {
+                            GridCard(
+                                item = item,
+                                onClick = details.onClick,
+                                onLongClick = details.onLongClick,
+                                modifier = details.mod,
+                                fillWidth = details.widthPx,
+                            )
+                        }
                     },
                     modifier = modifier,
                 )
