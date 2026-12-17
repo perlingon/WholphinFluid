@@ -358,8 +358,10 @@ class SearchViewModel
                             }.thenByDescending { wordRanks[it.id]?.words ?: 0 }
                                 .thenByDescending { wordRanks[it.id]?.titleWords ?: 0 }
                                 // Found by title: closest title first. Found only by tags, genres or
-                                // people: newest first (how alike the title is says nothing there)
+                                // people: best rated first (Jellyfin's community rating), then newest
+                                // (how alike the title is says nothing there)
                                 .thenBy { if (wordRanks[it.id]?.titleWords == 0) 0 else SearchRelevance.score(it, query) }
+                                .thenByDescending { if (wordRanks[it.id]?.titleWords == 0) it.data.communityRating else null }
                                 .thenByDescending {
                                     if (wordRanks[it.id]?.titleWords == 0) it.data.productionYear ?: it.data.premiereDate?.year else null
                                 }.thenByDescending { it.libraryAppearances },
