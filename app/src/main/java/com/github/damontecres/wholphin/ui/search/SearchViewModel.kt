@@ -692,8 +692,12 @@ class SearchViewModel
                             // A required word is looked up more widely, as only its matches are kept
                             val limit = if (token.key in required) REQUIRED_LIMIT else SEARCH_LIMIT
                             val person = if (token.isPerson) people[token.key] else null
-                            if (person != null) {
-                                emptyList<BaseItem>() to withPerson(person.id, type, limit)
+                            val byPerson = person?.let { async { withPerson(it.id, type, limit) } }
+                            // A full name is only the person. A single word read as a surname is
+                            // still searched as a word too, so a common word that is also someone's
+                            // surname loses nothing
+                            if (person != null && ' ' in token.text.trim()) {
+                                Triple(emptyList<BaseItem>(), emptyList<BaseItem>(), byPerson!!.await())
                             } else {
                                 val whole = wholeWords(token.text)
                                 val titles =
@@ -706,7 +710,7 @@ class SearchViewModel
                                         type,
                                         maxOf(limit, LABEL_LIMIT),
                                     )
-                                titles to labels
+                                Triple(titles, labels, byPerson?.await().orEmpty())
                             }
                         }
                     }
@@ -715,6 +719,9 @@ class SearchViewModel
                 val wordHits = HashMap<UUID, Pair<MutableSet<Int>, MutableSet<Int>>>()
 
                 fun hits(id: UUID) = wordHits.getOrPut(id) { HashSet<Int>() to HashSet() }
+
+                // Which named people each one has
+                val personHits = HashMap<UUID, MutableSet<Int>>()
                 val everyWord = words.indices.toSet()
 
                 fun rank(id: UUID) = ranks.getOrPut(id) { WordRank() }
@@ -736,18 +743,24 @@ class SearchViewModel
                 if (phraseByLabel.isNotEmpty()) {
                     tagged.addAll(words.filter { !it.isPerson }.map { it.text }.ifEmpty { listOf(query.trim()) })
                 }
-                perWord.awaitAll().forEachIndexed { n, (titles, labels) ->
+                perWord.awaitAll().forEachIndexed { n, (titles, labels, credited) ->
                     if (labels.isNotEmpty() && !words[n].isPerson) tagged.add(words[n].text)
                     titles.forEach {
                         found.putIfAbsent(it.id, it)
                         hits(it.id).apply {
                             first.add(n)
-                            second.add(n)
+                            // A surname word in a title doesn't rank above the person's own titles
+                            if (!words[n].isPerson) second.add(n)
                         }
                     }
                     labels.forEach {
                         found.putIfAbsent(it.id, it)
                         hits(it.id).first.add(n)
+                    }
+                    credited.forEach {
+                        found.putIfAbsent(it.id, it)
+                        hits(it.id).first.add(n)
+                        personHits.getOrPut(it.id) { HashSet() }.add(n)
                     }
                 }
                 wordHits.forEach { (id, hits) ->
@@ -763,8 +776,8 @@ class SearchViewModel
                 val personWords = words.indices.filter { words[it].isPerson }
                 if (personWords.isNotEmpty() && currentQuery == query) {
                     val withPeople =
-                        wordHits
-                            .mapValues { (_, hits) -> personWords.filter { it in hits.first }.mapNotNull { people[words[it].key] } }
+                        personHits
+                            .mapValues { (_, hits) -> personWords.filter { it in hits }.mapNotNull { people[words[it].key] } }
                             .filterValues { it.isNotEmpty() }
                     itemPeople.update { it + withPeople }
                 }
