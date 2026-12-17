@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -131,9 +130,6 @@ fun PanelKeyboard(
                     KeySpec(columns - WideKeyWidth, { onType(" ") }) { TextLabel(spaceLabel) },
                 ),
             )
-    // The first and last key of each row, for moving round from one end to the other
-    val firstKeys = remember(allRows.size) { List(allRows.size) { FocusRequester() } }
-    val lastKeys = remember(allRows.size) { List(allRows.size) { FocusRequester() } }
     // Every key of the top row, and the one last focused there: down from the suggestions, and
     // after picking one, focus goes back to it
     val topKeys = remember(allRows.first().size) { List(allRows.first().size) { FocusRequester() } }
@@ -147,29 +143,9 @@ fun PanelKeyboard(
                 .fillMaxWidth()
                 .background(KeyboardPlateColor, RoundedCornerShape(10.dp))
                 .padding(Spacing.sm)
-                .focusProperties {
-                    // Focus stays on the keyboard: past the top or bottom row, it comes back in at
-                    // the other
-                    onExit = {
-                        when (requestedFocusDirection) {
-                            FocusDirection.Up -> {
-                                cancelFocusChange()
-                                firstKeys.last().tryRequestFocus()
-                            }
-
-                            FocusDirection.Down -> {
-                                cancelFocusChange()
-                                firstKeys.first().tryRequestFocus()
-                            }
-
-                            FocusDirection.Left, FocusDirection.Right -> {
-                                cancelFocusChange()
-                            }
-
-                            else -> {}
-                        }
-                    }
-                }.focusGroup(),
+                // Focus moves out of the keyboard like anywhere else: right from the last key goes
+                // to the results, up to the search box
+                .focusGroup(),
     ) {
         // The row keeps its place while empty, so the keys don't move as suggestions come and go
         if (suggestions.isEmpty()) {
@@ -193,16 +169,12 @@ fun PanelKeyboard(
                 // A row with fewer keys than the widest is centred
                 if (missing > 0) Spacer(Modifier.weight(missing / 2f))
                 keys.forEachIndexed { keyIndex, key ->
-                    val first = keyIndex == 0
-                    val last = keyIndex == keys.lastIndex
                     KeySurface(
                         onClick = key.onClick,
                         onLongClick = key.onLongClick,
                         modifier =
                             Modifier
                                 .weight(key.width.toFloat())
-                                .then(if (first) Modifier.focusRequester(firstKeys[rowIndex]) else Modifier)
-                                .then(if (last) Modifier.focusRequester(lastKeys[rowIndex]) else Modifier)
                                 .then(
                                     if (rowIndex == 0) {
                                         Modifier
@@ -211,11 +183,7 @@ fun PanelKeyboard(
                                     } else {
                                         Modifier
                                     },
-                                ).focusProperties {
-                                    // Past the end of a row, round to its other end
-                                    if (first) left = lastKeys[rowIndex]
-                                    if (last) right = firstKeys[rowIndex]
-                                },
+                                ),
                     ) {
                         key.content()
                     }
