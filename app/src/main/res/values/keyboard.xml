@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The letters of the search panel's keyboard, in the language's alphabetical order. Languages
+         without their own list get these (Latin) letters -->
+    <string name="panel_keyboard_letters">abcdefghijklmnopqrstuvwxyz</string>
+</resources>

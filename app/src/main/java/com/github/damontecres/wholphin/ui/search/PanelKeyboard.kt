@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,15 +27,14 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.Spacing
 
-// The keys, a row at a time. The last row also has the space bar and backspace
-private val KeyRows =
-    listOf(
-        "abcdefgh",
-        "ijklmnop",
-        "qrstuvwx",
-        "yzåäö-'&",
-        "12345678",
-    )
+// Keys in each row
+private const val KeysPerRow = 8
+
+// After the language's letters
+private const val Punctuation = "-'&"
+private const val Digits = "12345678"
+
+// The last row also has the space bar and backspace
 private const val LastRowKeys = "90"
 private val KeyHeight = 36.dp
 
@@ -56,13 +57,23 @@ fun PanelKeyboard(
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         modifier = modifier.focusGroup(),
     ) {
-        KeyRows.forEach { keys ->
+        // The letters of the app's language (see keyboard.xml), so the rows follow its alphabet
+        val letters = stringResource(R.string.panel_keyboard_letters)
+        val rows =
+            remember(letters) {
+                (letters + Punctuation).chunked(KeysPerRow) + Digits
+            }
+        rows.forEach { keys ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 keys.forEach { key ->
                     CharacterKey(key, onType, Modifier.weight(1f))
+                }
+                // A short last row of letters keeps its keys the same width as the others
+                repeat(KeysPerRow - keys.length) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }
