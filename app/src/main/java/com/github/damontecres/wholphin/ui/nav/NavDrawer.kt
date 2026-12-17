@@ -10,18 +10,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
@@ -479,7 +477,29 @@ fun NavDrawer(
                             }
                         }
                     }.onFocusChanged { contentHasFocus = it.hasFocus }
-                    .focusRequester(contentFocusRequester)
+                    .onKeyEvent { event ->
+                        // Keys the page didn't use. Left at the start of a page (a row at its first
+                        // card, and so on) opens the search panel, as it used to open the nav
+                        // drawer; up at its top goes into the top menu
+                        if (hidden || panelOpen || event.type != KeyEventType.KeyDown) {
+                            return@onKeyEvent false
+                        }
+                        when (event.key) {
+                            Key.DirectionLeft -> {
+                                if (!focusManager.moveFocus(FocusDirection.Left)) searchOpen = true
+                                true
+                            }
+
+                            Key.DirectionUp -> {
+                                if (!focusManager.moveFocus(FocusDirection.Up)) focusMenu(selectedFocusRequester)
+                                true
+                            }
+
+                            else -> {
+                                false
+                            }
+                        }
+                    }.focusRequester(contentFocusRequester)
                     .focusGroup(),
             )
         }
@@ -507,22 +527,6 @@ fun NavDrawer(
         // Back from the menu, on other pages, goes back down into the page
         BackHandler(enabled = !hidden && menuHasFocus && destination !is Destination.Home) {
             scope.launch { enterPage() }
-        }
-        // Pressing left at the start of a page (a row at its first card, and so on) opens the search
-        // panel, as it used to open the nav drawer. Focus moves to this thin edge, which opens it
-        if (!hidden && !panelOpen) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        // Only reachable from the page (by pressing left at its start). Otherwise it
-                        // would take focus when a new page opens and nothing on it can be focused yet
-                        .focusProperties { canFocus = contentHasFocus }
-                        .onFocusChanged { if (it.isFocused) searchOpen = true }
-                        .focusable(),
-            )
         }
         if (!hidden) {
             TopMenu(

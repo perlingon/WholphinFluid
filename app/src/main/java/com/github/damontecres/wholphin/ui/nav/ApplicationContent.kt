@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -73,11 +74,17 @@ fun ApplicationContent(
         modifier = modifier,
     ) {
         val backdropStyle = preferences.appPreferences.interfacePreferences.backdropStyle
+        val settingsOpen = navigationManager.backStack.lastOrNull() is Destination.Settings
+        // While the settings panel is open, the backdrop stays as it was when it opened, whatever
+        // the page below does with it meanwhile
+        val liveBackdrop by viewModel.backdropService.backdropFlow.collectAsStateWithLifecycle()
+        val backdropBelowSettings = remember(settingsOpen) { liveBackdrop.takeIf { settingsOpen } }
         Backdrop(
+            backdrop = backdropBelowSettings ?: liveBackdrop,
             drawerIsOpen = false,
             backdropStyle = backdropStyle,
             enableTopScrim = enableTopScrim,
-            viewModel = viewModel,
+            prebakeColors = viewModel.backdropService::extractColorsFromBackdrop,
         )
         // While the top menu (search bar) is shown, the backdrop is dimmed along with the rest of the UI
         var topMenuHasFocus by remember { mutableStateOf(false) }
@@ -97,7 +104,6 @@ fun ApplicationContent(
         // The settings pages are a panel over the page they were opened from (see
         // OverlayPanelSceneStrategy), so the page below them counts as the current one
         val backStack = navigationManager.backStack
-        val settingsOpen = backStack.lastOrNull() is Destination.Settings
         // Below the settings panel the page fades as it does while the top menu is shown; the
         // backdrop stays as it is
         val pageBelowSettingsAlpha by animateFloatAsState(
