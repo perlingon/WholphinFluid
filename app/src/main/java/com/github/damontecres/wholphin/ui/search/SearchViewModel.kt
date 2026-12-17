@@ -347,8 +347,12 @@ class SearchViewModel
                                 namedOrder[it.id] ?: if (it.id in frequentIds) namedOrder.size else namedOrder.size + 1
                             }.thenByDescending { wordRanks[it.id]?.words ?: 0 }
                                 .thenByDescending { wordRanks[it.id]?.titleWords ?: 0 }
-                                .thenBy { SearchRelevance.score(it, query) }
-                                .thenByDescending { it.libraryAppearances },
+                                // Found by title: closest title first. Found only by tags, genres or
+                                // people: newest first (how alike the title is says nothing there)
+                                .thenBy { if (wordRanks[it.id]?.titleWords == 0) 0 else SearchRelevance.score(it, query) }
+                                .thenByDescending {
+                                    if (wordRanks[it.id]?.titleWords == 0) it.data.productionYear ?: it.data.premiereDate?.year else null
+                                }.thenByDescending { it.libraryAppearances },
                         )
                     val shown = if (wordRanks.isEmpty()) sorted else sorted.take(SEARCH_LIMIT)
                     Timber.v("Search finished for %s, %s results", type, shown.size)
