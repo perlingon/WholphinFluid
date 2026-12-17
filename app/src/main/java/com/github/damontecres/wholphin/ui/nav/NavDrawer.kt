@@ -340,7 +340,9 @@ fun NavDrawer(
     // While the menu has focus, the rest of the UI moves down out of its way and fades
     var menuHeight by remember { mutableIntStateOf(0) }
     val menuReveal by animateFloatAsState(
-        targetValue = if (menuHasFocus) 1f else 0f,
+        // Not while the search panel is open: the panel and the menu are shown apart, even while
+        // focus passes through the menu on its way into the panel
+        targetValue = if (menuHasFocus && !searchOpen) 1f else 0f,
         animationSpec = spring(stiffness = DrawerAnimationStiffness),
         label = "topMenuReveal",
     )
@@ -536,7 +538,7 @@ fun NavDrawer(
                 selectedFocusRequester = selectedFocusRequester,
                 searchFocusRequester = searchFocusRequester,
                 settingsFocusRequester = settingsFocusRequester,
-                canEnter = { contentHasFocus || menuHasFocus || menuFocusAllowed },
+                canEnter = { menuFocusAllowed || ((contentHasFocus || menuHasFocus) && !searchOpen) },
                 onFocusChange = { menuHasFocus = it },
                 modifier =
                     Modifier
