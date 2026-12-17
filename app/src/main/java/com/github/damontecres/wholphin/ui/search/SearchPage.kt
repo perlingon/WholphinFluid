@@ -687,7 +687,7 @@ fun SearchCombinedResults(
                                 imageUrl = imageUrl,
                                 onClick = details.onClick,
                                 onLongClick = details.onLongClick,
-                                aspectRatio = AspectRatios.TALL,
+                                aspectRatio = AspectRatios.WIDE,
                                 modifier = details.mod,
                             )
                         } else {
