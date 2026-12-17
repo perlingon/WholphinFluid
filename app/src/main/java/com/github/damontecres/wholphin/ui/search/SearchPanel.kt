@@ -274,6 +274,7 @@ fun SearchPanel(
                     onType = { query += it },
                     onBackspace = { query = query.dropLast(1) },
                     onClear = { query = "" },
+                    onSearch = { searchNow(query) },
                     modifier =
                         Modifier
                             .padding(top = Spacing.md)
@@ -396,10 +397,9 @@ private fun PanelButton(
     }
 }
 
-// How much of the screen's width the panel takes; the results get the rest. The on-screen
-// keyboard (Gboard, aligned left) has its own width, about 37% of the screen as far as we know, so
-// the panel is a little wider to leave some room around it
-private const val SearchPanelWidthFraction = .42f
+// How much of the screen's width the panel takes; the results get the rest. The panel's own
+// keyboard fits this width
+private const val SearchPanelWidthFraction = .3f
 
 /**
  * The backdrop's background tint, as the backdrop draws it (see Backdrop): the theme background with

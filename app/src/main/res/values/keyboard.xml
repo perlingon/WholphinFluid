@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The letters of the search panel's keyboard, in the language's alphabetical order. Languages
-         without their own list get these (Latin) letters -->
-    <string name="panel_keyboard_letters">abcdefghijklmnopqrstuvwxyz</string>
+    <!-- The letter rows of the search panel's keyboard, top to bottom, separated by |: the
+         language's own keyboard layout. Comma, full stop and backspace follow the last row.
+         Languages without their own layout get this one -->
+    <string name="panel_keyboard_rows">qwertyuiop|asdfghjkl|zxcvbnm</string>
+    <!-- The keyboard key that switches from digits and symbols back to letters -->
+    <string name="keyboard_letters_mode">ABC</string>
 </resources>

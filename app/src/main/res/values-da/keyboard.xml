@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="panel_keyboard_letters">abcdefghijklmnopqrstuvwxyzæøå</string>
+    <string name="panel_keyboard_rows">qwertyuiopå|asdfghjklæø|zxcvbnm</string>
 </resources>

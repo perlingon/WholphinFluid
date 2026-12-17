@@ -1254,6 +1254,7 @@
     <string name="clear_search_history">Clear search history</string>
     <string name="keyboard_space">Space</string>
     <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_symbols_mode">\?123</string>
     <plurals name="search_results_heading">
         <item quantity="one">\'%1$s\' %2$d result</item>
         <item quantity="other">\'%1$s\' %2$d results</item>
