@@ -53,13 +53,17 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.artistApi
+import org.jellyfin.sdk.api.client.extensions.filterApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.personApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -279,7 +283,13 @@ class SearchViewModel
                                         limit = SEARCH_LIMIT,
                                         enableTotalRecordCount = false,
                                     )
-                                api.libraryApi.getItems(request).toBaseItems(api, false)
+                                val byTitle = api.libraryApi.getItems(request).toBaseItems(api, false)
+                                if (type == BaseItemKind.MOVIE || type == BaseItemKind.SERIES) {
+                                    val ids = byTitle.mapTo(HashSet()) { it.id }
+                                    byTitle + byTagOrGenre(query, type).filter { ids.add(it.id) }
+                                } else {
+                                    byTitle
+                                }
                             }
                         }
                     // Closest matches first. People credited in two or more titles come before
@@ -326,6 +336,74 @@ class SearchViewModel
                     ).toBaseItems(api, false)
                     .associateBy { it.id }
             return ids.mapNotNull { byId[it] }
+        }
+
+        // The library's tags and genres, read once for the person on this page
+        private var labels: Labels? = null
+        private val labelsMutex = Mutex()
+
+        private class Labels(
+            val tags: List<String>,
+            val genres: List<String>,
+        )
+
+        private suspend fun labels(): Labels =
+            labelsMutex.withLock {
+                labels ?: run {
+                    val filters =
+                        api.filterApi
+                            .getQueryFiltersLegacy(
+                                userId = serverRepository.currentUser?.id,
+                                includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
+                            ).content
+                    Labels(filters.tags.orEmpty(), filters.genres.orEmpty()).also { labels = it }
+                }
+            }
+
+        /**
+         * Movies or shows with a tag or genre that has the query as whole words, eg "christmas"
+         * finds the tag "Christmas Eve" but "chri" finds nothing; after the title matches
+         */
+        private suspend fun byTagOrGenre(
+            query: String,
+            type: BaseItemKind,
+        ): List<BaseItem> {
+            val words = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(query.trim()) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+            if (query.isBlank()) return emptyList()
+            val all =
+                try {
+                    labels()
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not read the library's tags and genres")
+                    return emptyList()
+                }
+            val tags = all.tags.filter { words.containsMatchIn(it) }
+            val genres = all.genres.filter { words.containsMatchIn(it) }
+
+            fun request() =
+                GetItemsRequest(
+                    recursive = true,
+                    includeItemTypes = listOf(type),
+                    fields = SlimItemFields,
+                    sortBy = listOf(ItemSortBy.SORT_NAME),
+                    limit = SEARCH_LIMIT,
+                    enableTotalRecordCount = false,
+                )
+            val byTag =
+                if (tags.isEmpty()) {
+                    emptyList()
+                } else {
+                    api.libraryApi.getItems(request().copy(tags = tags)).toBaseItems(api, false)
+                }
+            val byGenre =
+                if (genres.isEmpty()) {
+                    emptyList()
+                } else {
+                    api.libraryApi.getItems(request().copy(genres = genres)).toBaseItems(api, false)
+                }
+            return (byTag + byGenre).distinctBy { it.id }
         }
 
         private fun searchCombined(query: String) {
