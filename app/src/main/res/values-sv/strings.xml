@@ -843,4 +843,8 @@
     <string name="person_guest_roles">Gästroller</string>
     <string name="person_directed_episodes">Regisserade avsnitt</string>
     <string name="person_often_directs">%1$s regisserar ofta</string>
+    <!-- WholphinFluid top menu and search side panel -->
+    <string name="menu_start">Start</string>
+    <string name="search_panel_placeholder">Sök film, serie, person</string>
+    <string name="clear_search_history">Rensa sökhistorik</string>
 </resources>

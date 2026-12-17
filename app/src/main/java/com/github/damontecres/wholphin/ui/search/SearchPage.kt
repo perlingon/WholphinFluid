@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -92,13 +93,28 @@ internal const val SEERR_ROW = TAB_ROW + 1
 internal const val COMBINED_ROW = SEERR_ROW
 internal const val RESULTS_START = SEERR_ROW + 1
 
+/**
+ * The search page: a search box with the results below it
+ *
+ * In the search side panel (see [com.github.damontecres.wholphin.ui.nav.SearchPanel]) the panel
+ * has the search box, so this shows only the results for [externalQuery]
+ *
+ * @param externalQuery the query typed in the side panel, or null for the page's own search box
+ * @param searchNowSignal for the side panel: each new value searches straight away, without waiting
+ * for typing to stop, and then moves focus into the results
+ * @param onOpenResult called before a result is opened
+ */
 @Composable
 fun SearchPage(
     initialQuery: String,
     userPreferences: UserPreferences,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
+    externalQuery: String? = null,
+    searchNowSignal: Int = 0,
+    onOpenResult: () -> Unit = {},
 ) {
+    val inPanel = externalQuery != null
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val state by viewModel.state.collectAsState()
@@ -113,7 +129,10 @@ fun SearchPage(
     val voiceSearchButtonVisible = prefs.showVoiceSearchButton
 
 //    val query = rememberTextFieldState()
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var query by rememberSaveable { mutableStateOf(externalQuery ?: initialQuery) }
+    LaunchedEffect(externalQuery) {
+        if (externalQuery != null) query = externalQuery
+    }
     val focusRequesters =
         remember(state.includedSearchableTypes.size) { List(RESULTS_START + state.includedSearchableTypes.size) { FocusRequester() } }
 
@@ -159,7 +178,19 @@ fun SearchPage(
         }
     }
     LaunchedEffect(Unit) {
-        focusRequesters.getOrNull(position.row)?.tryRequestFocus()
+        // In the side panel, focus stays in the panel until the user moves into the results
+        if (!inPanel) focusRequesters.getOrNull(position.row)?.tryRequestFocus()
+    }
+    LaunchedEffect(searchNowSignal) {
+        if (searchNowSignal > 0) {
+            // The panel may have changed the query at the same time (a recent search was chosen):
+            // wait for the page to catch up with it, as searchClicked is reset by a new query
+            repeat(2) { withFrameNanos { } }
+            if (query.isNotBlank()) {
+                setPosition(RowColumn(SEARCH_ROW, 0))
+                triggerImmediateSearch(query)
+            }
+        }
     }
     val onClickItem = { _: Int, item: BaseItem ->
         Timber.v("Clicked %s, type=%s", item.id, item.type)
@@ -167,6 +198,7 @@ fun SearchPage(
             viewModel.fetchProgramForDialog(item.id)
             showProgramDialog = true
         } else {
+            onOpenResult()
             viewModel.navigationManager.navigateTo(item.destination())
         }
     }
@@ -175,6 +207,7 @@ fun SearchPage(
         contextMenu.showContextMenu(index, item)
     }
     val onPlayItem = { _: Int, item: BaseItem ->
+        onOpenResult()
         viewModel.navigationManager.navigateTo(Destination.Playback(item))
     }
 
@@ -188,6 +221,7 @@ fun SearchPage(
             } else {
                 Destination.DiscoveredItem(item)
             }
+        onOpenResult()
         viewModel.navigationManager.navigateTo(dest)
     }
 
@@ -304,85 +338,87 @@ fun SearchPage(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            var isSearchActive by remember { mutableStateOf(false) }
-            var isTextFieldFocused by remember { mutableStateOf(false) }
-            val textFieldFocusRequester = remember { FocusRequester() }
-
-            BackHandler(isTextFieldFocused) {
-                when {
-                    isSearchActive -> {
-                        isSearchActive = false
-                        keyboardController?.hide()
-                    }
-
-                    else -> {
-                        focusManager.moveFocus(FocusDirection.Next)
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md)
-                        .focusGroup()
-                        .focusRestorer(textFieldFocusRequester)
-                        .focusRequester(focusRequesters[SEARCH_ROW]),
+        if (!inPanel) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                AnimatedVisibility(
-                    visible = voiceSearchButtonVisible,
-                    enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                    exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
-                ) {
-                    VoiceSearchButton(
-                        onSpeechResult = { spokenText ->
-                            query = spokenText
-                            triggerImmediateSearch(spokenText)
-                        },
-                        voiceInputManager = viewModel.voiceInputManager,
-                        modifier = Modifier.padding(end = Spacing.md),
-                    )
+                var isSearchActive by remember { mutableStateOf(false) }
+                var isTextFieldFocused by remember { mutableStateOf(false) }
+                val textFieldFocusRequester = remember { FocusRequester() }
+
+                BackHandler(isTextFieldFocused) {
+                    when {
+                        isSearchActive -> {
+                            isSearchActive = false
+                            keyboardController?.hide()
+                        }
+
+                        else -> {
+                            focusManager.moveFocus(FocusDirection.Next)
+                        }
+                    }
                 }
 
-                SearchEditTextBox(
-                    value = query,
-                    onValueChange = {
-                        isSearchActive = true
-                        query = it
-                    },
-                    onSearchClick = { triggerImmediateSearch(query) },
-                    readOnly = !isSearchActive,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier =
                         Modifier
-                            .focusRequester(textFieldFocusRequester)
-                            .onFocusChanged { state ->
-                                isTextFieldFocused = state.isFocused
-                                if (!state.isFocused) isSearchActive = false
-                            }.onPreviewKeyEvent { event ->
-                                val isActivationKey =
-                                    event.key in listOf(Key.DirectionCenter, Key.Enter)
-                                if (event.type == KeyEventType.KeyUp && isActivationKey && !isSearchActive) {
-                                    isSearchActive = true
-                                    keyboardController?.show()
-                                    true
-                                } else {
-                                    false
-                                }
+                            .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md)
+                            .focusGroup()
+                            .focusRestorer(textFieldFocusRequester)
+                            .focusRequester(focusRequesters[SEARCH_ROW]),
+                ) {
+                    AnimatedVisibility(
+                        visible = voiceSearchButtonVisible,
+                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+                    ) {
+                        VoiceSearchButton(
+                            onSpeechResult = { spokenText ->
+                                query = spokenText
+                                triggerImmediateSearch(spokenText)
                             },
-                )
+                            voiceInputManager = viewModel.voiceInputManager,
+                            modifier = Modifier.padding(end = Spacing.md),
+                        )
+                    }
 
-                ExpandableFaButton(
-                    title = R.string.view_options,
-                    iconStringRes = R.string.fa_sliders,
-                    onClick = { showViewOptions = true },
-                    modifier = Modifier.padding(start = Spacing.md),
-                )
+                    SearchEditTextBox(
+                        value = query,
+                        onValueChange = {
+                            isSearchActive = true
+                            query = it
+                        },
+                        onSearchClick = { triggerImmediateSearch(query) },
+                        readOnly = !isSearchActive,
+                        modifier =
+                            Modifier
+                                .focusRequester(textFieldFocusRequester)
+                                .onFocusChanged { state ->
+                                    isTextFieldFocused = state.isFocused
+                                    if (!state.isFocused) isSearchActive = false
+                                }.onPreviewKeyEvent { event ->
+                                    val isActivationKey =
+                                        event.key in listOf(Key.DirectionCenter, Key.Enter)
+                                    if (event.type == KeyEventType.KeyUp && isActivationKey && !isSearchActive) {
+                                        isSearchActive = true
+                                        keyboardController?.show()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
+                    )
+
+                    ExpandableFaButton(
+                        title = R.string.view_options,
+                        iconStringRes = R.string.fa_sliders,
+                        onClick = { showViewOptions = true },
+                        modifier = Modifier.padding(start = Spacing.md),
+                    )
+                }
             }
         }
         AnimatedVisibility(

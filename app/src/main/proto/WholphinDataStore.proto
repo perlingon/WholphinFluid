@@ -208,6 +208,9 @@ message ScreensaverPreferences{
 message SearchPreferences {
   bool combined_search_results = 1;
   bool show_voice_search_button = 2;
+  // Recent searches from the search side panel, newest first (WholphinFluid; a high number so
+  // fields added upstream don't collide)
+  repeated string recent_searches = 100;
 }
 
 enum DisplayToggle{

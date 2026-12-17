@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +21,6 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import androidx.tv.material3.DrawerValue
-import androidx.tv.material3.rememberDrawerState
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.preferences.UserPreferences
@@ -53,7 +50,7 @@ class ApplicationContentViewModel
 /**
  * This is generally the root composable of the of the app
  *
- * Here the navigation backstack is used and pages are rendered in the nav drawer or full screen
+ * Here the navigation backstack is used and pages are rendered below the top menu or full screen
  */
 @Composable
 fun ApplicationContent(
@@ -65,15 +62,14 @@ fun ApplicationContent(
     enableTopScrim: Boolean = true,
     viewModel: ApplicationContentViewModel = hiltViewModel(),
 ) {
-    // The nav drawer is open when the app starts, with focus in it
-    val drawerState = rememberDrawerState(DrawerValue.Open)
+    // The top menu is shown when the app starts, with focus in it
     var drawerOpenOnStart by remember { mutableStateOf(true) }
     Box(
         modifier = modifier,
     ) {
         val backdropStyle = preferences.appPreferences.interfacePreferences.backdropStyle
         Backdrop(
-            drawerIsOpen = drawerState.isOpen,
+            drawerIsOpen = false,
             backdropStyle = backdropStyle,
             enableTopScrim = enableTopScrim,
             viewModel = viewModel,
@@ -91,8 +87,7 @@ fun ApplicationContent(
                     .fillMaxSize()
                     .drawBehind { drawRect(Color.Black.copy(alpha = topMenuDim)) },
         )
-        val navDrawerListState = rememberLazyListState()
-        // The nav drawer stays in place around the pages, so changing pages only animates the page.
+        // The top menu stays in place around the pages, so changing pages only animates the page.
         // Full screen pages hide it
         val current = navigationManager.backStack.lastOrNull() ?: Destination.Home()
         // The movie page has a wider backdrop image than the carousels. Set from the destination,
@@ -119,8 +114,6 @@ fun ApplicationContent(
             preferences = preferences,
             user = user,
             server = server,
-            drawerState = drawerState,
-            navDrawerListState = navDrawerListState,
             onClearBackdrop = viewModel::clearBackdrop,
             modifier = Modifier.fillMaxSize(),
             openOnStart = drawerOpenOnStart,
@@ -128,7 +121,6 @@ fun ApplicationContent(
             hidden = current.fullScreen,
             onTopMenuFocusChange = { topMenuHasFocus = it },
         ) { contentModifier ->
-            val submenuHost = LocalDrawerSubmenuHost.current
             NavDisplay(
                 backStack = navigationManager.backStack,
                 onBack = { navigationManager.goBack() },
@@ -142,10 +134,9 @@ fun ApplicationContent(
                     key as Destination
                     val contentKey = "${key}_${server.id}_${user.id}"
                     NavEntry(key, contentKey = contentKey) {
+                        // Pages show their own tab rows: the top menu has no submenus
                         CompositionLocalProvider(
                             LocalDestination provides key,
-                            // Full screen pages keep their own tab rows
-                            LocalDrawerSubmenuHost provides if (key.fullScreen) null else submenuHost,
                         ) {
                             DestinationContent(
                                 destination = key,

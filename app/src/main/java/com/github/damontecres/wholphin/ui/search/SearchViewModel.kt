@@ -342,6 +342,33 @@ class SearchViewModel
             }
         }
 
+        /**
+         * Remember [query] as the newest recent search, keeping at most [MAX_RECENT_SEARCHES]
+         */
+        fun addRecentSearch(query: String) {
+            val trimmed = query.trim()
+            if (trimmed.isBlank()) return
+            viewModelScope.launchIO {
+                appPreferences.updateData {
+                    it.updateSearchPreferences {
+                        val recent =
+                            (listOf(trimmed) + recentSearchesList.filterNot { it.equals(trimmed, ignoreCase = true) })
+                                .take(MAX_RECENT_SEARCHES)
+                        clearRecentSearches()
+                        addAllRecentSearches(recent)
+                    }
+                }
+            }
+        }
+
+        fun clearRecentSearches() {
+            viewModelScope.launchIO {
+                appPreferences.updateData {
+                    it.updateSearchPreferences { clearRecentSearches() }
+                }
+            }
+        }
+
         private fun searchSeerr(query: String) {
             viewModelScope.launchIO {
                 if (seerrActive.first() && state.value.discoverEnabled) {
@@ -623,3 +650,5 @@ private val allSearchableTypes =
     )
 
 private const val SEARCH_LIMIT = 50
+
+private const val MAX_RECENT_SEARCHES = 6

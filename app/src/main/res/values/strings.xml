@@ -1248,4 +1248,8 @@
     <string name="person_guest_roles">Guest roles</string>
     <string name="person_directed_episodes">Directed episodes</string>
     <string name="person_often_directs">%1$s often directs</string>
+    <!-- WholphinFluid top menu and search side panel -->
+    <string name="menu_start">Start</string>
+    <string name="search_panel_placeholder">Search movies, shows, people</string>
+    <string name="clear_search_history">Clear search history</string>
 </resources>
