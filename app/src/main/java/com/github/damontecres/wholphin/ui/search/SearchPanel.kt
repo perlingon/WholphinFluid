@@ -3,8 +3,6 @@ package com.github.damontecres.wholphin.ui.search
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +31,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -46,8 +46,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -62,7 +62,6 @@ import com.github.damontecres.wholphin.ui.components.KeyboardAlignment
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.ifElse
-import com.github.damontecres.wholphin.ui.nav.navItemColor
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
@@ -95,13 +94,25 @@ fun SearchPanel(
             .collectAsState(preferences)
             .value.appPreferences.interfacePreferences.searchPreferences
     val recentSearches = searchPrefs.recentSearchesList
+    val textFieldFocusRequester = remember { FocusRequester() }
+    val recentFocusRequesters = remember(recentSearches.size) { List(recentSearches.size) { FocusRequester() } }
+    // After removing a recent search, which one to focus once the list has updated
+    var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(recentSearches) {
+        val index = focusAfterRemove ?: return@LaunchedEffect
+        focusAfterRemove = null
+        withFrameNanos { }
+        recentFocusRequesters
+            .getOrNull(index.coerceAtMost(recentFocusRequesters.size - 1))
+            ?.tryRequestFocus()
+            ?: textFieldFocusRequester.tryRequestFocus()
+    }
 
     var query by rememberSaveable { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
     var isTextFieldFocused by remember { mutableStateOf(false) }
     // Each new value searches straight away and moves focus into the results
     var searchNowSignal by remember { mutableIntStateOf(0) }
-    val textFieldFocusRequester = remember { FocusRequester() }
     // The results are shown on the colour tint the screen had when the panel opened (the backdrop's
     // background glows), not on whatever the backdrop changes to while browsing the results
     val baseColor = MaterialTheme.colorScheme.background
@@ -216,14 +227,22 @@ fun SearchPanel(
                             },
                 )
             }
-            recentSearches.forEach { recent ->
-                PanelTextButton(
-                    text = recent,
-                    onClick = {
-                        query = recent
-                        searchNow(recent)
-                    },
-                )
+            recentSearches.forEachIndexed { index, recent ->
+                key(recent) {
+                    RecentSearchRow(
+                        text = recent,
+                        onClick = {
+                            query = recent
+                            searchNow(recent)
+                        },
+                        onRemove = {
+                            // Focus moves on to the next one (or the one before, at the end)
+                            focusAfterRemove = index
+                            viewModel.removeRecentSearch(recent)
+                        },
+                        modifier = Modifier.focusRequester(recentFocusRequesters.getOrElse(index) { FocusRequester.Default }),
+                    )
+                }
             }
             if (recentSearches.isNotEmpty()) {
                 ClearHistoryButton(
@@ -260,61 +279,71 @@ fun SearchPanel(
     }
 }
 
-/**
- * Text only, like the top menu: focus shows as the theme's focus colour
- */
-@Composable
-private fun PanelTextButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    showBackChevron: Boolean = false,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val color = navItemColor(selected = true, focused = focused, drawerOpen = true)
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent,
-                pressedContainerColor = Color.Transparent,
-            ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        modifier = modifier,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            modifier = Modifier.padding(vertical = Spacing.sm),
-        ) {
-            if (showBackChevron) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = color,
-                    modifier =
-                        Modifier
-                            .size(16.dp)
-                            .rotate(180f),
-                )
-            }
-            Text(
-                text = text,
-                color = color,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 @Composable
 private fun ClearHistoryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+) {
+    PanelButton(onClick = onClick, modifier = modifier) {
+        Text(
+            text = stringResource(R.string.clear_search_history),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        )
+    }
+}
+
+/**
+ * A recent search as a button. While it has focus, a button to remove it shows beside it (right)
+ */
+@Composable
+private fun RecentSearchRow(
+    text: String,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var rowHasFocus by remember { mutableStateOf(false) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .onFocusChanged { rowHasFocus = it.hasFocus }
+                .focusGroup(),
+    ) {
+        PanelButton(onClick = onClick, modifier = modifier) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            )
+        }
+        if (rowHasFocus) {
+            PanelButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.remove_recent_search),
+                    modifier =
+                        Modifier
+                            .padding(Spacing.sm)
+                            .size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The panel's buttons: a dim rounded box, filled with the text colour while focused
+ */
+@Composable
+private fun PanelButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
@@ -329,11 +358,7 @@ private fun ClearHistoryButton(
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         modifier = modifier,
     ) {
-        Text(
-            text = stringResource(R.string.clear_search_history),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        )
+        content()
     }
 }
 

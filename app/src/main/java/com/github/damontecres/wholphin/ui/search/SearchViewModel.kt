@@ -390,6 +390,18 @@ class SearchViewModel
                 null
             }
 
+        fun removeRecentSearch(query: String) {
+            viewModelScope.launchIO {
+                appPreferences.updateData {
+                    it.updateSearchPreferences {
+                        val recent = recentSearchesList.filterNot { it == query }
+                        clearRecentSearches()
+                        addAllRecentSearches(recent)
+                    }
+                }
+            }
+        }
+
         fun clearRecentSearches() {
             viewModelScope.launchIO {
                 appPreferences.updateData {

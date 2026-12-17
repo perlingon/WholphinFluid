@@ -851,4 +851,5 @@
         <item quantity="one">\'%1$s\' %2$d sökträff</item>
         <item quantity="other">\'%1$s\' %2$d sökträffar</item>
     </plurals>
+    <string name="remove_recent_search">Ta bort från sökhistoriken</string>
 </resources>
