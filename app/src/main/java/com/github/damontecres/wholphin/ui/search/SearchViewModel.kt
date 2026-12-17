@@ -275,11 +275,13 @@ class SearchViewModel
                                 api.libraryApi.getItems(request).toBaseItems(api, false)
                             }
                         }
-                    // Closest matches first. Among people who match equally closely, the ones with
-                    // the most movies and shows in the library come first
+                    // Closest matches first. People credited in two or more titles come before
+                    // everyone else; among people who match equally closely, the ones with the most
+                    // movies and shows in the library come first
                     val sorted =
                         items.sortedWith(
-                            compareBy<BaseItem> { SearchRelevance.score(it, query) }
+                            compareBy<BaseItem> { if (it.libraryAppearances >= 2) 0 else 1 }
+                                .thenBy { SearchRelevance.score(it, query) }
                                 .thenByDescending { it.libraryAppearances },
                         )
                     Timber.v("Search finished for %s, %s results", type, sorted.size)
