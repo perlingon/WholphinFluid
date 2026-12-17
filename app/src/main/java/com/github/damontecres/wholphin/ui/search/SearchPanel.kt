@@ -202,12 +202,6 @@ fun SearchPanel(
                                 }
                             },
                 )
-                // "< Search" closes the panel, back to the top menu
-                PanelTextButton(
-                    text = stringResource(R.string.search),
-                    showBackChevron = true,
-                    onClick = onClose,
-                )
             }
             recentSearches.forEach { recent ->
                 PanelTextButton(
