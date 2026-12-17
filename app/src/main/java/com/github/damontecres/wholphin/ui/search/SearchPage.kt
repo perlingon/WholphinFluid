@@ -49,7 +49,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -463,6 +465,7 @@ fun SearchPage(
                     SearchCombinedResults(
                         result = shownCombinedResults,
                         collectionImageUrl = viewModel::collectionImageUrl,
+                        query = query.takeIf { inPanel }?.trim(),
                         focusRequester = focusRequesters[COMBINED_ROW],
                         onClickItem = onClickItem,
                         onLongClickItem = { index, item ->
@@ -640,6 +643,7 @@ fun SearchCombinedResults(
     positionCallback: (columns: Int, position: Int) -> Unit,
     modifier: Modifier = Modifier,
     collectionImageUrl: (suspend (UUID, Int) -> String?)? = null,
+    query: String? = null,
 ) {
     when (result) {
         SearchResult.NoQuery -> {}
@@ -667,6 +671,12 @@ fun SearchCombinedResults(
             } else {
                 SearchGrid(
                     items = result.items,
+                    // In the search panel: a big heading with the query and the number of results
+                    // (the size of a library's genre page title) instead of "Results"
+                    title =
+                        query?.let {
+                            pluralStringResource(R.plurals.search_results_heading, result.items.size, it, result.items.size)
+                        },
                     focusRequester = focusRequester,
                     onClickItem = onClickItem,
                     onLongClickItem = onLongClickItem,
@@ -739,6 +749,7 @@ fun SearchCombinedResults(
 @Composable
 private fun <T : CardGridItem> SearchGrid(
     items: List<T?>,
+    title: String? = null,
     focusRequester: FocusRequester,
     onClickItem: (Int, T) -> Unit,
     onLongClickItem: (Int, T) -> Unit,
@@ -752,7 +763,18 @@ private fun <T : CardGridItem> SearchGrid(
         verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = modifier,
     ) {
-        ItemRowTitle(stringResource(R.string.results))
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = Spacing.md, bottom = Spacing.md),
+            )
+        } else {
+            ItemRowTitle(stringResource(R.string.results))
+        }
 
         CardGrid(
             pager = items,
