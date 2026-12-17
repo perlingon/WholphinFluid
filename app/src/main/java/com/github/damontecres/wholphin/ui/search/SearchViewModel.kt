@@ -595,7 +595,12 @@ class SearchViewModel
                                 val titles =
                                     titleSearch(token.text, type, limit).filter { whole.containsMatchIn(it.name.orEmpty()) }
                                 val found = translated?.words?.firstOrNull { it.word.equals(token.text, ignoreCase = true) }
-                                val labels = byLabels(matching(token.text, local.await(), found?.genres, found?.tags), type, limit)
+                                val labels =
+                                    byLabels(
+                                        matching(token.text, local.await(), found?.genres, found?.tags),
+                                        type,
+                                        maxOf(limit, LABEL_LIMIT),
+                                    )
                                 titles to labels
                             }
                         }
@@ -825,7 +830,7 @@ class SearchViewModel
         private suspend fun byLabels(
             labels: Labels,
             type: BaseItemKind,
-            limit: Int = SEARCH_LIMIT,
+            limit: Int = LABEL_LIMIT,
         ): List<BaseItem> {
             fun request() =
                 GetItemsRequest(
@@ -1280,6 +1285,13 @@ private const val MAX_SEARCH_WORDS = 5
  * An educated guess: enough for a big genre, without fetching the whole library
  */
 private const val REQUIRED_LIMIT = 500
+
+/**
+ * How many movies or shows a word's tags and genres are looked up in. A word can be in many tags
+ * ("death" in dozens), and the server returns them in name order, so a small limit would drop
+ * titles late in the alphabet and rank them lower. An educated guess
+ */
+private const val LABEL_LIMIT = 300
 
 /** Most words in a person's name found in a search */
 private const val MAX_NAME_WORDS = 3
