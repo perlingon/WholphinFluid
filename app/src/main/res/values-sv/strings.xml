@@ -848,7 +848,7 @@
     <string name="search_panel_placeholder">Sök film, serie, person</string>
     <string name="clear_search_history">Rensa sökhistorik</string>
     <plurals name="search_results_heading">
-        <item quantity="one">\'%1$s\' %2$d resultat</item>
-        <item quantity="other">\'%1$s\' %2$d resultat</item>
+        <item quantity="one">\'%1$s\' %2$d sökträff</item>
+        <item quantity="other">\'%1$s\' %2$d sökträffar</item>
     </plurals>
 </resources>
