@@ -330,8 +330,10 @@ private fun ClearHistoryButton(
     }
 }
 
-// How much of the screen's width the panel takes; the results get the rest
-private const val SearchPanelWidthFraction = .3f
+// How much of the screen's width the panel takes; the results get the rest. The on-screen
+// keyboard (Gboard, aligned left) has its own width, about 37% of the screen as far as we know, so
+// the panel is a little wider to leave some room around it
+private const val SearchPanelWidthFraction = .42f
 
 // The panel's background, near black (from the mockup)
 private val SearchPanelColor = Color(0xFF12110F)
