@@ -403,6 +403,17 @@ class SearchViewModel
                                                     )
                                             ).distinctBy { it.id }
                                         requiredEpisodes(episodes, query, people, phrases, required)
+                                    } else if (type == BaseItemKind.BOX_SET) {
+                                        // Also the collections named by a word of the search, whose
+                                        // movies and shows count as matches of that word
+                                        val byWord =
+                                            searchTokens(query, people.keys, phrases)
+                                                .filter { !it.isPerson }
+                                                .take(MAX_SEARCH_WORDS)
+                                                .map { async { collectionsNamed(it.text) } }
+                                                .awaitAll()
+                                                .flatten()
+                                        (found + byWord).distinctBy { it.id }
                                     } else {
                                         found
                                     }
@@ -722,13 +733,15 @@ class SearchViewModel
                                     titleSearch(token.text, type, limit).filter { whole.containsMatchIn(it.name.orEmpty()) }
                                 val labelText = decadeForm(token.text) ?: token.text
                                 val found = translated?.words?.firstOrNull { it.word.equals(labelText, ignoreCase = true) }
+                                val collected = async { inCollections(collectionsNamed(token.text), type) }
                                 val labels =
                                     byLabels(
                                         matching(labelText, local.await(), found?.genres, found?.tags),
                                         type,
                                         maxOf(limit, LABEL_LIMIT),
                                     )
-                                Triple(titles, labels, byPerson?.await().orEmpty())
+                                // A collection named by the word counts like a tag
+                                Triple(titles, labels + collected.await(), byPerson?.await().orEmpty())
                             }
                         }
                     }
@@ -945,6 +958,59 @@ class SearchViewModel
             }
             return kept
         }
+
+        // Collections by the word that names them, and the movies and shows in each collection
+        private val collectionLookups = HashMap<String, List<BaseItem>>()
+        private val collectionContents = HashMap<Pair<UUID, BaseItemKind>, List<BaseItem>>()
+        private val collectionMutex = Mutex()
+
+        /** The library's collections with [word] as whole words in their name */
+        private suspend fun collectionsNamed(word: String): List<BaseItem> {
+            val key = word.lowercase()
+            collectionMutex.withLock { collectionLookups[key] }?.let { return it }
+            val found =
+                try {
+                    val whole = wholeWords(word)
+                    titleSearch(word, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
+                        .filter { whole.containsMatchIn(it.name.orEmpty()) }
+                        .take(MAX_COLLECTIONS_PER_WORD)
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not look up collections for the search")
+                    emptyList()
+                }
+            collectionMutex.withLock { collectionLookups[key] = found }
+            return found
+        }
+
+        /** The movies or shows (by [type]) in these collections */
+        private suspend fun inCollections(
+            collections: List<BaseItem>,
+            type: BaseItemKind,
+        ): List<BaseItem> =
+            coroutineScope {
+                collections
+                    .map { collection ->
+                        async {
+                            val key = collection.id to type
+                            collectionMutex.withLock { collectionContents[key] }
+                                ?: api.libraryApi
+                                    .getItems(
+                                        GetItemsRequest(
+                                            parentId = collection.id,
+                                            includeItemTypes = listOf(type),
+                                            fields = SlimItemFields,
+                                            limit = REQUIRED_LIMIT,
+                                            enableTotalRecordCount = false,
+                                        ),
+                                    ).toBaseItems(api, false)
+                                    .also { contents -> collectionMutex.withLock { collectionContents[key] = contents } }
+                        }
+                    }.awaitAll()
+                    .flatten()
+                    .distinctBy { it.id }
+            }
 
         private suspend fun titleSearch(
             text: String,
@@ -1672,6 +1738,10 @@ internal fun wholeWords(text: String) =
 private const val FREQUENT_PERSON_MIN_MATCH = 310
 
 private const val MAX_RECENT_SEARCHES = 8
+
+// Collections asked for by a word, and the most of them a word stands for
+private const val COLLECTION_LOOKUP_LIMIT = 20
+private const val MAX_COLLECTIONS_PER_WORD = 5
 
 // People asked for when looking up a surname: enough to find the one in the most titles
 private const val SURNAME_LOOKUP_LIMIT = 30
