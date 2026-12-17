@@ -5,16 +5,21 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +30,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,6 +81,8 @@ private class KeySpec(
  * @param onBackspace removes the last character
  * @param onClear empties the search
  * @param onSearch the search key
+ * @param suggestions words offered for the word being typed, in a row above the keys
+ * @param onSuggestion puts a suggestion in place of the word being typed
  */
 @Composable
 fun PanelKeyboard(
@@ -83,6 +91,8 @@ fun PanelKeyboard(
     onClear: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    suggestions: List<String> = emptyList(),
+    onSuggestion: (String) -> Unit = {},
 ) {
     var symbols by rememberSaveable { mutableStateOf(false) }
     val layout = stringResource(R.string.panel_keyboard_rows)
@@ -124,6 +134,11 @@ fun PanelKeyboard(
     // The first and last key of each row, for moving round from one end to the other
     val firstKeys = remember(allRows.size) { List(allRows.size) { FocusRequester() } }
     val lastKeys = remember(allRows.size) { List(allRows.size) { FocusRequester() } }
+    // Every key of the top row, and the one last focused there: down from the suggestions, and
+    // after picking one, focus goes back to it
+    val topKeys = remember(allRows.first().size) { List(allRows.first().size) { FocusRequester() } }
+    var lastTopKey by remember { mutableIntStateOf(0) }
+    val backToTopRow = { (topKeys.getOrNull(lastTopKey) ?: topKeys.first()).tryRequestFocus() }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(KeyGap),
@@ -156,6 +171,19 @@ fun PanelKeyboard(
                     }
                 }.focusGroup(),
     ) {
+        // The row keeps its place while empty, so the keys don't move as suggestions come and go
+        if (suggestions.isEmpty()) {
+            Spacer(Modifier.height(KeyHeight + Spacing.xs - KeyGap))
+        } else {
+            SuggestionRow(
+                suggestions = suggestions,
+                onClick = {
+                    onSuggestion(it)
+                    backToTopRow()
+                },
+                down = topKeys.getOrNull(lastTopKey) ?: topKeys.first(),
+            )
+        }
         allRows.forEachIndexed { rowIndex, keys ->
             val missing = columns - keys.sumOf { it.width }
             Row(
@@ -175,7 +203,15 @@ fun PanelKeyboard(
                                 .weight(key.width.toFloat())
                                 .then(if (first) Modifier.focusRequester(firstKeys[rowIndex]) else Modifier)
                                 .then(if (last) Modifier.focusRequester(lastKeys[rowIndex]) else Modifier)
-                                .focusProperties {
+                                .then(
+                                    if (rowIndex == 0) {
+                                        Modifier
+                                            .focusRequester(topKeys[keyIndex])
+                                            .onFocusChanged { if (it.isFocused) lastTopKey = keyIndex }
+                                    } else {
+                                        Modifier
+                                    },
+                                ).focusProperties {
                                     // Past the end of a row, round to its other end
                                     if (first) left = lastKeys[rowIndex]
                                     if (last) right = firstKeys[rowIndex]
@@ -185,6 +221,49 @@ fun PanelKeyboard(
                     }
                 }
                 if (missing > 0) Spacer(Modifier.weight(missing / 2f))
+            }
+        }
+    }
+}
+
+/** The suggestions above the keys, as small pills; down goes back to [down] */
+@Composable
+private fun SuggestionRow(
+    suggestions: List<String>,
+    onClick: (String) -> Unit,
+    down: FocusRequester,
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(KeyGap),
+        contentPadding = PaddingValues(horizontal = Spacing.xs),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = Spacing.xs),
+    ) {
+        items(suggestions, key = { it }) { word ->
+            Surface(
+                onClick = { onClick(word) },
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+                colors =
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = Color.White.copy(alpha = .12f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContentColor = MaterialTheme.colorScheme.surface,
+                    ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = FocusedKeyScale),
+                modifier =
+                    Modifier
+                        .height(KeyHeight)
+                        .focusProperties { this.down = down },
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxHeight().padding(horizontal = Spacing.sm),
+                ) {
+                    TextLabel(word)
+                }
             }
         }
     }

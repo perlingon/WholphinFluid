@@ -366,6 +366,31 @@ class SearchViewModel
                 }
             }
 
+        /**
+         * Words to offer for the word being typed: genres, tags and people credited in two or more
+         * titles with a word starting with [prefix]. From the Media Insights plugin, else from the
+         * library's own tags and genres and the app's saved list of people
+         */
+        suspend fun suggestions(prefix: String): List<String> {
+            val p = prefix.trim()
+            if (p.isEmpty()) return emptyList()
+            mediaInsightsService.suggest(p, MAX_SUGGESTIONS)?.let { return it }
+            val start = wordStart(p)
+            val local = localLabels()
+            val labels =
+                (local?.genres.orEmpty() + local?.tags.orEmpty())
+                    .mapNotNull { text -> start.find(text)?.let { text to if (it.range.first == 0) 0 else 1 } }
+            val people =
+                frequentPeopleService
+                    .current()
+                    .mapNotNull { person -> start.find(person.name)?.let { person.name to if (it.range.first == 0) 0 else 1 } }
+            return (labels + people)
+                .sortedBy { it.second }
+                .map { it.first }
+                .distinctBy { it.lowercase() }
+                .take(MAX_SUGGESTIONS)
+        }
+
         /** How many of a search's words a movie or show matches, and how many of them by its title */
         private class WordRank(
             var words: Int = 0,
@@ -917,6 +942,21 @@ private val allSearchableTypes =
     )
 
 private const val SEARCH_LIMIT = 50
+
+/** Most words offered above the keyboard */
+private const val MAX_SUGGESTIONS = 5
+
+/** The word being typed: the text after the last space or comma; empty right after one */
+internal fun currentWord(query: String): String = query.substringAfterLast(' ').substringAfterLast(',')
+
+/** The search with its last word replaced by [word], and a space after it for the next word */
+internal fun replaceCurrentWord(
+    query: String,
+    word: String,
+): String = query.dropLast(currentWord(query).length) + word + " "
+
+/** Finds [prefix] at the start of a word, any case */
+internal fun wordStart(prefix: String) = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(prefix), RegexOption.IGNORE_CASE)
 
 /** Most words of one search looked up one by one */
 private const val MAX_SEARCH_WORDS = 5

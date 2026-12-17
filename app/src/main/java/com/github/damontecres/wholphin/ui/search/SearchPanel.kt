@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,6 +65,10 @@ import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
+import kotlinx.coroutines.delay
+
+// Suggestions are asked for once the keys pause this long
+private const val SuggestionDelayMs = 150L
 
 /**
  * Search as a side panel over the current page, opened from Search in the top menu
@@ -120,6 +125,18 @@ fun SearchPanel(
                 withFrameNanos { }
             }
         }
+    }
+    // Words offered above the keyboard for the word being typed
+    val typing = currentWord(query)
+    val suggestions by produceState(emptyList<String>(), typing, keyboardShown) {
+        value =
+            if (!keyboardShown || typing.isBlank()) {
+                emptyList()
+            } else {
+                // Typing on: only ask once the keys pause a moment
+                delay(SuggestionDelayMs)
+                viewModel.suggestions(typing)
+            }
     }
     // Each new value searches straight away and moves focus into the results
     var searchNowSignal by remember { mutableIntStateOf(0) }
@@ -249,6 +266,8 @@ fun SearchPanel(
                         onBackspace = { query = query.dropLast(1) },
                         onClear = { query = "" },
                         onSearch = { searchNow(query) },
+                        suggestions = suggestions,
+                        onSuggestion = { query = replaceCurrentWord(query, it) },
                         modifier =
                             Modifier
                                 .padding(vertical = Spacing.sm)

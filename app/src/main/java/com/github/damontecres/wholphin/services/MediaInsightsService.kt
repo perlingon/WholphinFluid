@@ -421,6 +421,46 @@ class MediaInsightsService
             }
         }
 
+        /**
+         * Genres, tags (in the app's language) and people credited in two or more titles with a
+         * word starting with [prefix], best first. Null when the plugin isn't there or fails
+         */
+        suspend fun suggest(
+            prefix: String,
+            limit: Int = 5,
+        ): List<String>? {
+            if (settings().disabled) return null
+            val base = api.baseUrl ?: return null
+            val url =
+                (base.trimEnd('/') + "/MediaInsights/Suggest")
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("prefix", prefix)
+                    .addQueryParameter("language", Locale.getDefault().language)
+                    .addQueryParameter("limit", limit.toString())
+                    .build()
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            json
+                                .decodeFromString<SuggestAnswer>(res.body.string())
+                                .suggestions
+                                .map { it.text }
+                                .filter { it.isNotBlank() }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: suggestions failed")
+                    null
+                }
+            }
+        }
+
         /** The type, "" when the plugin doesn't know it, or null when the request failed */
         private fun fetchSeriesType(itemId: UUID): String? {
             val base = api.baseUrl ?: return null
@@ -598,6 +638,16 @@ data class LabelWord(
     val word: String = "",
     val genres: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+private data class SuggestAnswer(
+    val suggestions: List<SuggestionAnswer> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+private data class SuggestionAnswer(
+    val text: String = "",
 )
 
 @kotlinx.serialization.Serializable

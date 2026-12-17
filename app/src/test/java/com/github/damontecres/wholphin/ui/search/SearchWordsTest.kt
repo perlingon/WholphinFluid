@@ -24,4 +24,13 @@ class SearchWordsTest {
         assertFalse(wholeWords("sno").containsMatchIn("Snow Day"))
         assertFalse(wholeWords("snow").containsMatchIn("Snowfall"))
     }
+
+    @Test
+    fun replacesOnlyTheWordBeingTyped() {
+        assertEquals("snow", currentWord("winter, snow"))
+        assertEquals("", currentWord("snow "))
+        assertEquals("winter snowfall ", replaceCurrentWord("winter sno", "snowfall"))
+        assertEquals("winter,snowfall ", replaceCurrentWord("winter,sno", "snowfall"))
+        assertEquals("snowfall ", replaceCurrentWord("", "snowfall"))
+    }
 }
