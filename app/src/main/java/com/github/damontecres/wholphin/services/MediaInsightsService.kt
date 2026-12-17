@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.MediaInsightsPreferences
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
+import com.github.damontecres.wholphin.ui.components.startsWithEmoji
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -697,8 +698,37 @@ object CollectionNames {
         names = map.mapKeys { it.key.lowercase() }
     }
 
-    /** The name to show for a collection named [name] in the library */
-    fun shown(name: String?): String? = name?.let { names[it.lowercase()] ?: it }
+    /**
+     * The name to show for a collection named [name] in the library. A leading emoji of the
+     * library's name stays in front ("⏳ Eras"), as the Collections pages order and size by it
+     */
+    fun shown(name: String?): String? {
+        if (name == null) return null
+        val translated = names[name.lowercase()]?.trim()?.takeIf { it.isNotEmpty() } ?: return name
+        val prefix = emojiPrefix(name)
+        return if (prefix.isEmpty() ||
+            translated.startsWith(prefix.trim())
+        ) {
+            translated
+        } else {
+            prefix + translated.removePrefix(emojiPrefix(translated))
+        }
+    }
+
+    /** The leading emoji of a name with the space after it, or "" */
+    private fun emojiPrefix(name: String): String {
+        var end = 0
+        while (end < name.length) {
+            val rest = name.substring(end)
+            end +=
+                when {
+                    rest.startsWithEmoji() -> Character.charCount(rest.codePointAt(0))
+                    rest[0] == '\uFE0F' || rest[0] == '\u200D' || rest[0] == ' ' -> 1
+                    else -> break
+                }
+        }
+        return name.substring(0, end)
+    }
 }
 
 @kotlinx.serialization.Serializable
