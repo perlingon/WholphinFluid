@@ -46,12 +46,13 @@ fun NavButtonRow(
                 .focusGroup()
                 .focusProperties {
                     onEnter = {
-                        // From left or right, the first or last button; otherwise the selected one
+                        // From left or right, the first or last button; otherwise the selected one,
+                        // or the first when none is selected (home page)
                         val tab =
                             when (requestedFocusDirection) {
                                 FocusDirection.Left -> tabs.lastOrNull()
                                 FocusDirection.Right -> tabs.firstOrNull()
-                                else -> tabs.getOrNull(currentSelectedTabIndex)
+                                else -> tabs.getOrNull(currentSelectedTabIndex) ?: tabs.firstOrNull()
                             }
                         tab?.tabFocusRequester?.tryRequestFocus()
                     }
