@@ -17,10 +17,12 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.ui.components.TabDetails
+import com.github.damontecres.wholphin.ui.main.LibraryOwnWords
 import com.github.damontecres.wholphin.ui.nav.LocalNavDrawerOpen
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -123,12 +125,16 @@ class LibraryNameViewModel
     constructor(
         private val navDrawerService: NavDrawerService,
     ) : ViewModel() {
-        fun name(libraryId: UUID): Flow<String?> =
+        /**
+         * The library's name: the app's own (translated) word when it is the only library of its
+         * kind (as on the home page navigation), else its name from the server
+         */
+        fun name(libraryId: UUID): Flow<Pair<Int?, String>?> =
             navDrawerService.state.map { state ->
-                state.allLibraries
-                    .firstOrNull { it.itemId == libraryId }
-                    ?.name
-                    ?.replaceFirstChar { it.uppercase() }
+                val library = state.allLibraries.firstOrNull { it.itemId == libraryId } ?: return@map null
+                val onlyOfItsKind = state.allLibraries.count { it.collectionType == library.collectionType } == 1
+                val word = LibraryOwnWords[library.collectionType]?.takeIf { onlyOfItsKind }
+                word to library.name.replaceFirstChar { it.uppercase() }
             }
     }
 
@@ -138,5 +144,6 @@ fun rememberLibraryName(
     viewModel: LibraryNameViewModel = hiltViewModel(),
 ): String? {
     val flow = remember(libraryId) { viewModel.name(libraryId) }
-    return flow.collectAsState(null).value
+    val name = flow.collectAsState(null).value ?: return null
+    return name.first?.let { stringResource(it) } ?: name.second
 }

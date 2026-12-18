@@ -33,7 +33,7 @@ fun HomePageNavigation(
             val items =
                 libraries.map { library ->
                     val word =
-                        OwnWords[library.collectionType]?.takeIf { counts[library.collectionType] == 1 }
+                        LibraryOwnWords[library.collectionType]?.takeIf { counts[library.collectionType] == 1 }
                     val title = word?.let { ResStringProvider(it) } ?: StringStringProvider(library.name)
                     val destination =
                         if (library.isRecordingFolder) {
@@ -67,7 +67,8 @@ fun HomePageNavigation(
     )
 }
 
-private val OwnWords =
+/** The app's own words for libraries that are the only one of their kind */
+val LibraryOwnWords =
     mapOf(
         CollectionType.MOVIES to R.string.movies_title,
         CollectionType.TVSHOWS to R.string.library_shows,

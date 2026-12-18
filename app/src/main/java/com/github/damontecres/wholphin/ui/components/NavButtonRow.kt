@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -58,14 +59,21 @@ fun NavButtonRow(
                     }
                 },
     ) {
-        // The page's name before the buttons: thin, the buttons' size and padding, not focusable
+        // The page's name before the buttons: bold, the buttons' size and padding (none on the
+        // left), not focusable
         if (label != null) {
+            val padding = navButtonPadding(large)
             Text(
                 text = label,
                 style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Light,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                modifier = Modifier.padding(navButtonPadding(large)),
+                modifier =
+                    Modifier.padding(
+                        end = padding.calculateEndPadding(LayoutDirection.Ltr),
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding(),
+                    ),
             )
         }
         tabs.forEachIndexed { index, tab ->
