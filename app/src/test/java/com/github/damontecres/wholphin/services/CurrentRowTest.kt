@@ -307,4 +307,13 @@ class CurrentRowTest {
         Assert.assertTrue(fresh.item.id in ids)
         Assert.assertEquals(4, ids.size)
     }
+
+    @Test
+    fun `an old episode just added is not a new episode`() {
+        val old = episode(UUID.randomUUID(), 5, 3).copy(premiereDate = now.minusDays(400))
+        val recent = episode(UUID.randomUUID(), 2, 8).copy(premiereDate = now.minusDays(3))
+        Assert.assertFalse(CurrentRow.airedLately(old, now))
+        Assert.assertTrue(CurrentRow.airedLately(recent, now))
+        Assert.assertTrue(CurrentRow.airedLately(episode(UUID.randomUUID(), 1, 1), now))
+    }
 }

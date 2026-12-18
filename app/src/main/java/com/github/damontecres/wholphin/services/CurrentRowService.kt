@@ -143,7 +143,10 @@ class CurrentRowService
                     val watched = lastWatched[episode.seriesId]
                     val added = episode.dateCreated
                     when {
-                        added != null && added.isAfter(newSince) && episode.seriesId in airingIds -> {
+                        added != null &&
+                            added.isAfter(newSince) &&
+                            episode.seriesId in airingIds &&
+                            CurrentRow.airedLately(episode, now) -> {
                             CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEW_EPISODE, added, seriesWatched = watched)
                         }
 
@@ -684,6 +687,15 @@ object CurrentRow {
             R.string.current_note_new_season,
             R.string.current_note_new_series,
         )
+
+    // A new episode must also have aired within this many days (unknown air date counts as
+    // lately); an old episode only just added to the library is a next episode instead
+    const val NEW_EPISODE_AIRED_DAYS = 30L
+
+    fun airedLately(
+        episode: BaseItemDto,
+        now: LocalDateTime,
+    ): Boolean = episode.premiereDate?.isAfter(now.minusDays(NEW_EPISODE_AIRED_DAYS)) ?: true
 
     /** Why a candidate is in the row, shown on its card */
     @StringRes
