@@ -110,22 +110,37 @@ fun BannerCard(
             showsEpisodeImage &&
             LocalEpisodeCardsShowSeason.current &&
             !(item.playbackPosition > Duration.ZERO && !item.played)
+    // A wide movie card prefers the movie's thumb; without one it shows the backdrop (see
+    // ImageUrlService.getItemImageUrl), which gets the logo
+    val movieImageType =
+        if (item?.type == BaseItemKind.MOVIE && aspectRatio >= WIDE_CARD_RATIO && imageType == ImageType.PRIMARY) {
+            ImageType.THUMB
+        } else {
+            imageType
+        }
+    val movieBackdrop =
+        item != null &&
+            item.type == BaseItemKind.MOVIE &&
+            item.imageUrlOverride == null &&
+            movieImageType == ImageType.THUMB &&
+            item.data.imageTags?.get(ImageType.THUMB) == null &&
+            !item.data.backdropImageTags.isNullOrEmpty()
     // A partly watched movie shows the image of the chapter it stopped in
     val cardImage =
         imageUrlService.rememberCardImageUrl(
             item = item,
-            imageType = if (seasonPicture) ImageType.BACKDROP else imageType,
+            imageType = if (seasonPicture) ImageType.BACKDROP else movieImageType,
             fillWidth = null,
             fillHeight = fillHeight,
             useSeriesForPrimary = useSeriesForPrimary,
         )
     val imageUrl = cardImage.url
     var imageError by remember(imageUrl) { mutableStateOf(false) }
-    // A season or series backdrop with text in it (usually the title) needs no logo on top. Not
-    // known yet = null, and the logo waits
-    val backdropHasText by produceState<Boolean?>(null, item?.id, seasonPicture) {
+    // A backdrop with text in it (usually the title) needs no logo on top. Not known yet = null,
+    // and the logo waits
+    val backdropHasText by produceState<Boolean?>(null, item?.id, seasonPicture, movieBackdrop) {
         value =
-            if (seasonPicture && item != null) {
+            if ((seasonPicture || movieBackdrop) && item != null) {
                 imageUrlService.cachedBackdropHasText(item) ?: imageUrlService.backdropHasText(item)
             } else {
                 false
@@ -167,9 +182,13 @@ fun BannerCard(
                     modifier = Modifier.fillMaxSize(),
                 )
                 // A chapter image or an episode's own picture doesn't say which title it is; nor
-                // does a season backdrop, unless it has the title in it
+                // does a season or movie backdrop, unless it has the title in it
                 if (item != null &&
-                    (cardImage.isChapter || (showsEpisodeImage && (!seasonPicture || backdropHasText == false)))
+                    (
+                        cardImage.isChapter ||
+                            (showsEpisodeImage && (!seasonPicture || backdropHasText == false)) ||
+                            (movieBackdrop && backdropHasText == false)
+                    )
                 ) {
                     ChapterCardLogo(item)
                 }
@@ -373,3 +392,6 @@ fun BannerCardWithTitle(
  * page shows the episode's own picture (see ImageUrlService.getPageBackdropUrl)
  */
 val LocalEpisodeCardsShowSeason = compositionLocalOf { false }
+
+// Cards at least this wide for their height count as wide (16:9 is about 1.78)
+private const val WIDE_CARD_RATIO = 1.5f
