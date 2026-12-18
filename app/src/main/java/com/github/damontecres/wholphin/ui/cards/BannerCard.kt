@@ -206,7 +206,8 @@ fun BannerCard(
                             .align(Alignment.Center),
                 )
             }
-            val note = item?.cardNote?.let { res -> item.cardNoteArg?.let { stringResource(res, it) } ?: stringResource(res) }
+            val noteArg = item?.cardNoteArg
+            val note = item?.cardNote?.let { res -> noteArg?.let { stringResource(res, it) } ?: stringResource(res) }
             if (played || cornerText != null || cornerTextAlt != null || note != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
