@@ -561,7 +561,7 @@ fun NavDrawer(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(vertical = Spacing.md, horizontal = Spacing.lg)
+                        .padding(vertical = Spacing.xl, horizontal = Spacing.xxl)
                         .graphicsLayer { alpha = 1f - menuReveal },
             )
         } else if (!hidden && preferences.appPreferences.interfacePreferences.showClock) {

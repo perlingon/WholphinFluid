@@ -69,15 +69,20 @@ fun ScreenCornerNoteBadge(
         }
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Medium,
         color = textColor,
         modifier =
             modifier
                 .then(if (isNew) Modifier.shadow(2.dp, RoundedCornerShape(25)) else Modifier)
-                .background(if (isNew) accent else Color.Black, shape = RoundedCornerShape(25))
-                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                .background(
+                    (if (isNew) accent else Color.Black).copy(alpha = BACKGROUND_ALPHA),
+                    shape = RoundedCornerShape(25),
+                ).padding(horizontal = Spacing.md, vertical = Spacing.sm),
     )
 }
 
 private const val MIN_WHITE_CONTRAST = 3.0
+
+// A little see-through (tuning value)
+private const val BACKGROUND_ALPHA = 0.8f
