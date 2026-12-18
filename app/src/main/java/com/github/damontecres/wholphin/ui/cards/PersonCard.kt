@@ -126,7 +126,7 @@ fun PersonCard(
                                 border =
                                     BorderStroke(
                                         width = 3.dp,
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.border,
                                     ),
                                 shape = CircleShape,
                             ),
