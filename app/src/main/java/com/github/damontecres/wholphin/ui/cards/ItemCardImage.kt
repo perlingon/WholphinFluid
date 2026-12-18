@@ -304,22 +304,7 @@ fun ItemCardImageOverlay(
                 WatchedIcon(Modifier.size(24.dp))
             }
             if (unwatchedCount > 0 && ic.unwatchedCount) {
-                Box(
-                    modifier =
-                        Modifier
-                            .background(
-                                AppColors.TransparentBlack50,
-                                shape = RoundedCornerShape(25),
-                            ),
-                ) {
-                    Text(
-                        text = unwatchedCount.toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
-//                            fontSize = 16.sp,
-                        modifier = Modifier.padding(Spacing.xs),
-                    )
-                }
+                CardBadge(unwatchedCount.toString())
             }
         }
         val showWatchProgress = ic.watchProgress.contains(type)

@@ -248,24 +248,7 @@ fun BannerCard(
                             null
                         }
                     if (text != null) {
-                        // A note (why the card is in the row): white on black, a little heavier
-                        val isNote = note != null
-                        Box(
-                            modifier =
-                                Modifier
-                                    .background(
-                                        if (isNote) Color.Black.copy(alpha = NOTE_BACKGROUND_ALPHA) else AppColors.TransparentBlack50,
-                                        shape = RoundedCornerShape(25),
-                                    ),
-                        ) {
-                            Text(
-                                text = text,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (note != null) FontWeight.Medium else null,
-                                color = if (isNote) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(Spacing.xs),
-                            )
-                        }
+                        CardBadge(text)
                     }
                 }
             }
@@ -424,8 +407,5 @@ object OpenedFromHeaderRow {
 
 // Cards at least this wide for their height count as wide (16:9 is about 1.78)
 private const val WIDE_CARD_RATIO = 1.5f
-
-// The note's black background, a little see-through
-private const val NOTE_BACKGROUND_ALPHA = 0.88f
 
 // White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
