@@ -481,9 +481,16 @@ object CurrentRow {
                 .mapValues { (_, list) -> list.shuffled(random) }
                 .values
                 .flatten()
+        // The freshest new series comes before next episodes; only one of them does
+        val topNewSeries =
+            candidates
+                .filter { it.kind == Kind.NEW_SEASON && it.item.type == BaseItemKind.SERIES }
+                .maxByOrNull { score(it, now) }
+
+        fun scoreOf(candidate: Candidate) = score(candidate, now) + if (candidate === topNewSeries) NEW_SERIES_BONUS else 0.0
         val ordered =
             (candidates.filter { it.kind != Kind.WATCHLIST && it.kind != Kind.DISCOVER } + daily)
-                .sortedByDescending { score(it, now) }
+                .sortedByDescending { scoreOf(it) }
         val chosen = mutableListOf<Candidate>()
         val ids = mutableSetOf<UUID>()
         val series = mutableSetOf<UUID>()
@@ -549,7 +556,7 @@ object CurrentRow {
             }
         }
         // Shown in score order (the second round can add lower ones after higher ones)
-        chosen.sortByDescending { score(it, now) }
+        chosen.sortByDescending { scoreOf(it) }
         val log =
             StringBuilder("Current row, ${candidates.size} candidates (score, kind, title, added/played: result)")
                 .append(
@@ -570,7 +577,7 @@ object CurrentRow {
             }
             log
                 .append("\n  ")
-                .append("%.1f".format(java.util.Locale.ROOT, score(candidate, now)))
+                .append("%.1f".format(java.util.Locale.ROOT, scoreOf(candidate)))
                 .append(", ${candidate.kind}, ${describe(candidate.item)}, ${candidate.date?.toLocalDate() ?: "-"}")
                 .append(candidate.seriesWatched?.let { " (series watched ${it.toLocalDate()})" } ?: "")
                 .append(": ")
@@ -692,6 +699,9 @@ object CurrentRow {
         candidate.item.type == BaseItemKind.EPISODE || candidate.item.type == BaseItemKind.SERIES
 
     private val DAILY_KINDS = setOf(Kind.WATCHLIST, Kind.DISCOVER)
+
+    // Lifts the freshest new series above next episodes (tuning value)
+    private const val NEW_SERIES_BONUS = 40.0
 
     // At least this many new movies added within FRESH_DAYS give movies 5 of the 8 places (tuning values)
     private const val MANY_NEW_MOVIES = 6

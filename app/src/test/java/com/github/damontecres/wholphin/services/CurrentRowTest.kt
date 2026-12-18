@@ -283,4 +283,15 @@ class CurrentRowTest {
         Assert.assertEquals(8, result.items.size)
         Assert.assertEquals(3, result.items.count { it.type == BaseItemKind.EPISODE })
     }
+
+    @Test
+    fun `one new series comes before next episodes, not two`() {
+        val series1 = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.SERIES)
+        val series2 = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.SERIES)
+        val first = candidate(CurrentRow.Kind.NEW_SEASON, series1, daysAgo = 1)
+        val second = candidate(CurrentRow.Kind.NEW_SEASON, series2, daysAgo = 2)
+        val nextUp = candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2), daysAgo = 1)
+        val ids = CurrentRow.choose(listOf(second, nextUp, first), now).items.map { it.id }
+        Assert.assertEquals(listOf(first.item.id, nextUp.item.id, second.item.id), ids)
+    }
 }
