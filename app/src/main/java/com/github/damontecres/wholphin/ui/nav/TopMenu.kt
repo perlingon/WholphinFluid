@@ -5,7 +5,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
@@ -33,9 +33,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -43,6 +41,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.components.NavButton
+import com.github.damontecres.wholphin.ui.components.NavButtonAlpha
+import com.github.damontecres.wholphin.ui.components.NavButtonSelectedAlpha
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -63,9 +64,10 @@ class TopMenuPage(
  * down out of its way (see [reveal]).
  *
  * Search sits at the start (it opens the search side panel, see
- * [com.github.damontecres.wholphin.ui.search.SearchPanel]), Start, Movies and Shows in the middle,
- * Settings at the end. The pages have no submenus. Left and right stay within the menu; down goes
- * back into the page
+ * [com.github.damontecres.wholphin.ui.search.SearchPanel]) with a round Start (home) button after
+ * it, the navigation menu's items from the settings in the middle, styled like the home page's page
+ * navigation, and Settings at the end. The pages have no submenus. Left and right stay within the
+ * menu; down goes back into the page
  *
  * @param reveal how far the menu is shown, from 0 (hidden) to 1
  * @param selectedFocusRequester the current page's item, which takes focus on entering the menu
@@ -76,6 +78,8 @@ class TopMenuPage(
 fun TopMenu(
     reveal: Float,
     pages: List<TopMenuPage>,
+    homeSelected: Boolean,
+    onHome: () -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     selectedFocusRequester: FocusRequester,
@@ -119,26 +123,41 @@ fun TopMenu(
                     translationY = (reveal - 1f) * size.height
                 }.padding(start = margin, end = margin, top = Spacing.lg, bottom = Spacing.sm),
     ) {
-        TopMenuIconButton(
-            icon = Icons.Default.Search,
-            text = stringResource(R.string.search),
-            onClick = onSearch,
-            modifier =
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .focusRequester(searchFocusRequester),
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
+            TopMenuIconButton(
+                icon = Icons.Default.Search,
+                text = stringResource(R.string.search),
+                onClick = onSearch,
+                modifier = Modifier.focusRequester(searchFocusRequester),
+            )
+            // Takes focus on entering the menu when Start is open, or no item's page is
+            TopMenuIconButton(
+                icon = Icons.Default.Home,
+                text = stringResource(R.string.menu_start),
+                onClick = onHome,
+                selected = homeSelected,
+                modifier =
+                    Modifier.ifElse(
+                        homeSelected || pages.none { it.selected },
+                        Modifier.focusRequester(selectedFocusRequester),
+                    ),
+            )
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.Center),
         ) {
             pages.forEach { page ->
-                TopMenuItem(
+                NavButton(
                     text = page.label,
                     selected = page.selected,
-                    showUnderline = true,
                     onClick = page.onClick,
+                    large = true,
                     modifier = Modifier.ifElse(page.selected, Modifier.focusRequester(selectedFocusRequester)),
                 )
             }
@@ -156,76 +175,8 @@ fun TopMenu(
 }
 
 /**
- * An item in the top menu: text only. The current page's item is bold and underlined; focus
- * shows as the theme's focus colour (see [navItemColor])
- */
-@Composable
-private fun TopMenuItem(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    showUnderline: Boolean = false,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val color = navItemColor(selected = selected, focused = focused, drawerOpen = true)
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent,
-                pressedContainerColor = Color.Transparent,
-            ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        modifier = modifier,
-    ) {
-        // The underline is as wide as the item, text and padding
-        Layout(
-            content = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                ) {
-                    Text(
-                        text = text,
-                        color = color,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .height(TopMenuUnderlineHeight)
-                            .ifElse(
-                                showUnderline && selected,
-                                Modifier.background(color),
-                            ),
-                )
-            },
-        ) { measurables, constraints ->
-            val label = measurables[0].measure(constraints)
-            val line =
-                measurables[1].measure(
-                    constraints.copy(minWidth = label.width, maxWidth = label.width),
-                )
-            val gap = TopMenuUnderlineGap.roundToPx()
-            layout(label.width, label.height + gap + line.height) {
-                label.place(0, 0)
-                line.place(0, label.height + gap)
-            }
-        }
-    }
-}
-
-/**
- * A round button with an icon, at either end of the menu (search and settings). On focus it
- * widens to show its label next to the icon
+ * A round button with an icon (search, Start, settings). On focus it widens to show its label next
+ * to the icon. A selected one (Start, while it's open) is filled like a selected page button
  */
 @Composable
 private fun TopMenuIconButton(
@@ -233,6 +184,7 @@ private fun TopMenuIconButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -242,7 +194,7 @@ private fun TopMenuIconButton(
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = .08f),
+                containerColor = Color.White.copy(alpha = if (selected) NavButtonSelectedAlpha else NavButtonAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.surface,
@@ -277,5 +229,3 @@ private fun TopMenuIconButton(
 
 private val TopMenuIconSize = 20.dp
 private val TopMenuIconPadding = 10.dp
-private val TopMenuUnderlineHeight = 2.dp
-private val TopMenuUnderlineGap = Spacing.xs

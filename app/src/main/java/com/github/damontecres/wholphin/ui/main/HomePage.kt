@@ -129,7 +129,7 @@ fun HomePage(
     val loading = state.loadingState
     val refreshing = state.refreshState
     val homeRows = state.homeRows
-    val libraries by viewModel.libraries.collectAsState(emptyList())
+    val navigation by viewModel.navigation.collectAsState()
 
     when (val state = loading) {
         is LoadingState.Error -> {
@@ -280,7 +280,8 @@ fun HomePage(
                 },
                 belowFirstRow = {
                     HomePageNavigation(
-                        libraries = libraries,
+                        items = navigation.items,
+                        allLibraries = navigation.allLibraries,
                         navigateTo = viewModel.navigationManager::navigateTo,
                     )
                 },

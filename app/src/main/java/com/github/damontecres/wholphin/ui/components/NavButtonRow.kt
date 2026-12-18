@@ -90,10 +90,11 @@ fun NavButtonRow(
 }
 
 /**
- * A pill shaped button. The selected one is filled, the focused one takes the text colour as its fill
+ * A pill shaped button. The selected one is filled, the focused one takes the text colour as its
+ * fill. Also the top menu's items
  */
 @Composable
-private fun NavButton(
+fun NavButton(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -130,5 +131,5 @@ private fun navButtonPadding(large: Boolean) =
         PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm)
     }
 
-private const val NavButtonAlpha = .08f
-private const val NavButtonSelectedAlpha = .24f
+const val NavButtonAlpha = .08f
+const val NavButtonSelectedAlpha = .24f

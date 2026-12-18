@@ -55,7 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +84,7 @@ import com.github.damontecres.wholphin.services.SetupNavigationManager
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.launchDefault
+import com.github.damontecres.wholphin.ui.main.menuLabel
 import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
 import com.github.damontecres.wholphin.ui.search.SearchPanel
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -417,40 +417,27 @@ fun NavDrawer(
         }
     }
 
+    fun openHome() {
+        viewModel.setIndex(HOME_INDEX)
+        if (destination is Destination.Home) {
+            viewModel.navigationManager.reloadHome()
+            onClearBackdrop.invoke()
+            scope.launch { enterPage() }
+        } else {
+            enterPageOnArrival = true
+            viewModel.navigationManager.goToHome()
+        }
+    }
+
+    // The navigation menu's items as arranged in the settings, like the home page's page navigation
     val pages =
-        buildList {
-            add(
-                TopMenuPage(
-                    label = stringResource(R.string.menu_start),
-                    selected = selectedIndex == HOME_INDEX,
-                    onClick = {
-                        viewModel.setIndex(HOME_INDEX)
-                        if (destination is Destination.Home) {
-                            viewModel.navigationManager.reloadHome()
-                            onClearBackdrop.invoke()
-                            scope.launch { enterPage() }
-                        } else {
-                            enterPageOnArrival = true
-                            viewModel.navigationManager.goToHome()
-                        }
-                    },
-                ),
+        serviceState.items.mapIndexedNotNull { index, item ->
+            if (item.itemDestination == null) return@mapIndexedNotNull null
+            TopMenuPage(
+                label = item.menuLabel(context, serviceState.allLibraries),
+                selected = selectedIndex == index,
+                onClick = { openPage(index, item) },
             )
-            // Only the movie and TV show libraries: the menu is Start, Movies and Shows
-            serviceState.items.forEachIndexed { index, item ->
-                if (item !is ServerNavDrawerItem ||
-                    (item.type != CollectionType.MOVIES && item.type != CollectionType.TVSHOWS)
-                ) {
-                    return@forEachIndexed
-                }
-                add(
-                    TopMenuPage(
-                        label = item.name(context),
-                        selected = selectedIndex == index,
-                        onClick = { openPage(index, item) },
-                    ),
-                )
-            }
         }
 
     Box(
@@ -532,6 +519,8 @@ fun NavDrawer(
             TopMenu(
                 reveal = menuReveal,
                 pages = pages,
+                homeSelected = selectedIndex == HOME_INDEX,
+                onHome = ::openHome,
                 onSearch = { searchOpen = true },
                 onSettings = {
                     // The settings panel takes focus from the menu once it opens
