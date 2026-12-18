@@ -48,7 +48,7 @@ fun KeepScreenCornerNote(itemId: UUID) {
     }
 }
 
-/** The note of [item] as a larger badge on the accent colour */
+/** The note of [item] as a larger badge: on the accent colour if it says something is new, else white on black */
 @Composable
 fun ScreenCornerNoteBadge(
     item: BaseItem,
@@ -58,9 +58,14 @@ fun ScreenCornerNoteBadge(
     val arg = item.cardNoteArg
     val text = arg?.let { stringResource(res, it) } ?: stringResource(res)
     val accent = MaterialTheme.colorScheme.primary
+    val isNew = item.cardNoteAccent
     val textColor =
-        remember(accent) {
-            if (ColorUtils.calculateContrast(Color.White.toArgb(), accent.toArgb()) >= MIN_WHITE_CONTRAST) Color.White else Color.Black
+        remember(accent, isNew) {
+            if (!isNew || ColorUtils.calculateContrast(Color.White.toArgb(), accent.toArgb()) >= MIN_WHITE_CONTRAST) {
+                Color.White
+            } else {
+                Color.Black
+            }
         }
     Text(
         text = text,
@@ -69,8 +74,8 @@ fun ScreenCornerNoteBadge(
         color = textColor,
         modifier =
             modifier
-                .shadow(2.dp, RoundedCornerShape(25))
-                .background(accent, shape = RoundedCornerShape(25))
+                .then(if (isNew) Modifier.shadow(2.dp, RoundedCornerShape(25)) else Modifier)
+                .background(if (isNew) accent else Color.Black, shape = RoundedCornerShape(25))
                 .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
     )
 }

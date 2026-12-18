@@ -736,7 +736,7 @@ object CurrentRow {
                     cardNote = note,
                     cardNoteArg = years,
                     cardNoteAccent = note in NEW_NOTES,
-                    cardNoteInCorner = note in CORNER_NOTES,
+                    cardNoteInCorner = note !in CARD_NOTES,
                 )
             },
             heading,
@@ -769,10 +769,15 @@ object CurrentRow {
     }
 
     // Notes that say something is new, which stand out on the accent colour
-    // New movies and series, and the next film of a series, show their note in the screen's corner
-    // instead of on the card
-    private val CORNER_NOTES =
-        setOf(R.string.current_note_new_movie, R.string.current_note_new_series, R.string.current_note_sequel)
+    // Only episodes' notes are shown on the card; the rest go to the screen's corner
+    private val CARD_NOTES =
+        setOf(
+            R.string.current_note_new_episode,
+            R.string.current_note_premiere,
+            R.string.current_note_season_premiere,
+            R.string.current_note_season_finale,
+            R.string.current_note_next_episode,
+        )
 
     private val NEW_NOTES =
         setOf(
