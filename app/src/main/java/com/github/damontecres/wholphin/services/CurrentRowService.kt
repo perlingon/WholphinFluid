@@ -1,9 +1,11 @@
 package com.github.damontecres.wholphin.services
 
+import android.content.Context
 import androidx.annotation.StringRes
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.SlimItemFields
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.jellyfin.sdk.api.client.ApiClient
@@ -22,6 +24,7 @@ import org.jellyfin.sdk.model.api.request.GetNextUpRequest
 import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import org.jellyfin.sdk.model.api.request.GetResumeItemsRequest
 import timber.log.Timber
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -49,6 +52,7 @@ class CurrentRowService
         private val franchiseService: FranchiseService,
         private val playlistCreator: PlaylistCreator,
         private val imageUrlService: ImageUrlService,
+        @ApplicationContext private val context: Context,
     ) {
         suspend fun build(
             userId: UUID,
@@ -66,8 +70,35 @@ class CurrentRowService
                 val candidates =
                     resume.await() + nextUp.await() + seasons.await() + movies.await() +
                         filmSeries.await() + watchlist.await() + discover.await()
-                CurrentRow.choose(candidates, now)
+                CurrentRow.choose(candidates, now).also { saveSummary(it.summary, now) }
             }
+
+        /**
+         * Keeps one line per different row in a file, to look back over weeks at how the rules
+         * work out (logcat doesn't keep that long). A row like the last one saved isn't saved
+         * again. Get it with: adb pull /sdcard/Android/data/<package>/files/current_row_history.csv
+         */
+        private fun saveSummary(
+            summary: String,
+            now: LocalDateTime,
+        ) {
+            try {
+                val file = File(context.getExternalFilesDir(null) ?: context.filesDir, HISTORY_FILE)
+                val lines = if (file.exists()) file.readLines() else listOf(CurrentRow.SUMMARY_HEADER)
+                if (lines.lastOrNull()?.substringAfter(';') == summary) return
+                val line = "${now.withNano(0)};$summary"
+                // The header and the newest lines
+                val kept = (listOf(lines.first()) + lines.drop(1).takeLast(HISTORY_LINES - 1) + line)
+                file.writeText(kept.joinToString("\n", postfix = "\n"))
+            } catch (ex: Exception) {
+                Timber.w(ex, "Current row: could not save the summary")
+            }
+        }
+
+        private companion object {
+            const val HISTORY_FILE = "current_row_history.csv"
+            const val HISTORY_LINES = 5000
+        }
 
         private suspend fun safely(block: suspend () -> List<CurrentRow.Candidate>): List<CurrentRow.Candidate> =
             try {
@@ -411,7 +442,13 @@ object CurrentRow {
     data class Result(
         val items: List<BaseItem>,
         val heading: Heading,
+        /** One line about how the row came out, see SUMMARY_HEADER */
+        val summary: String = "",
     )
+
+    /** Columns of the saved summaries (time first) */
+    const val SUMMARY_HEADER =
+        "time;shown;heading;series;movies;series places;dropped by 70 %;left out by gap;kinds shown"
 
     /** The score of a candidate: its kind, less a little for each day since it was played or added */
     fun score(
@@ -614,12 +651,24 @@ object CurrentRow {
         // One line each, as logcat cuts long messages
         log.lines().forEach { Timber.tag(LOG_TAG).i(it) }
         // Each card says why it is in the row, where its episode number would be
+        val summary =
+            listOf(
+                shown.size,
+                heading,
+                shown.count { isTv(it) },
+                shown.count { !isTv(it) },
+                seriesPlaces,
+                chosen.size - shown.size,
+                skipReasons.values.count { it.startsWith("more than") },
+                shown.joinToString(",") { it.kind.name },
+            ).joinToString(";")
         return Result(
             shown.map {
                 val note = noteFor(it)
                 it.item.copy(cardNote = note, cardNoteAccent = note in NEW_NOTES)
             },
             heading,
+            summary,
         )
     }
 
