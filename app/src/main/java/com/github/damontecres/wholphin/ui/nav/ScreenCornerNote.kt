@@ -3,7 +3,7 @@ package com.github.damontecres.wholphin.ui.nav
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +47,7 @@ fun KeepScreenCornerNote(itemId: UUID) {
 
 /**
  * The editorial badge: the note of [item] in the style of the Media Insights cards on detail pages,
- * pill shaped like the page navigation buttons, its text the size of the home page's navigation
+ * with their corners, its text the size of the home page's navigation
  */
 @Composable
 fun ScreenCornerNoteBadge(
@@ -63,14 +63,20 @@ fun ScreenCornerNoteBadge(
         color = Color.White,
         modifier =
             modifier
-                .background(BadgeBackground, CircleShape)
-                .border(1.dp, Color.White.copy(alpha = OUTLINE_ALPHA), CircleShape)
-                .padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs),
+                .background(BadgeBackground, RoundedCornerShape(CORNER))
+                // The white outline sits a little inside the edge, the background showing around it
+                .padding(OUTLINE_INSET)
+                .border(1.dp, Color.White.copy(alpha = OUTLINE_ALPHA), RoundedCornerShape(CORNER - OUTLINE_INSET))
+                .padding(horizontal = Spacing.lg - OUTLINE_INSET, vertical = Spacing.sm + Spacing.xs - OUTLINE_INSET),
     )
 }
 
 // As the Media Insights cards on detail pages
 private val BadgeBackground = Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .48f), Color.Black.copy(alpha = .36f)))
 
-// White outline, 20 % see-through
-private const val OUTLINE_ALPHA = 0.8f
+// Corners as the Media Insights cards
+private val CORNER = 8.dp
+
+// White outline, half see-through, this far inside the edge (tuning values)
+private const val OUTLINE_ALPHA = 0.5f
+private val OUTLINE_INSET = 3.dp
