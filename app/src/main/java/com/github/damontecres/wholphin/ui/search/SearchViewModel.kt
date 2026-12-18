@@ -1778,7 +1778,7 @@ private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNOR
 
 /**
  * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and
- * common short forms of a genre as the genre ("scifi" as "Science Fiction")
+ * common short forms of a genre or tag as it is written ("scifi" as "Science Fiction")
  */
 internal fun labelForm(word: String): String = decadeForm(word) ?: GenreShortForms[word.trim().lowercase()] ?: word
 
@@ -1787,6 +1787,7 @@ private val GenreShortForms =
         "scifi" to "Science Fiction",
         "sci-fi" to "Science Fiction",
         "syfy" to "Science Fiction",
+        "romkom" to "romcom",
         // Two words: read as one by searchQuery
         "sci fi" to "Science Fiction",
     )

@@ -131,6 +131,7 @@ class SearchWordsTest {
         assertEquals("Science Fiction", labelForm("Scifi"))
         assertEquals("Science Fiction", labelForm("sci-fi"))
         assertEquals("Science Fiction", labelForm("Syfy"))
+        assertEquals("romcom", labelForm("Romkom"))
         val q = searchQuery("sci fi 80-talet", emptySet())
         assertEquals(listOf("sci fi", "80-talet"), q.tokens.map { it.key })
         assertEquals("Science Fiction", labelForm(q.tokens.first().text))
