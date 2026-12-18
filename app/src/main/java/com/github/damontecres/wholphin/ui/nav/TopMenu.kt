@@ -121,7 +121,7 @@ fun TopMenu(
                     // Slides down from above the screen as it's revealed
                     alpha = reveal
                     translationY = (reveal - 1f) * size.height
-                }.padding(start = margin, end = margin, top = Spacing.lg, bottom = Spacing.sm),
+                }.padding(start = margin, end = margin, top = Spacing.xl, bottom = Spacing.md),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),

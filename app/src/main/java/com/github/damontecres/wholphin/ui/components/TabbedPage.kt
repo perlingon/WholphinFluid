@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -35,6 +36,7 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.RememberedTabService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.nav.LocalTopMenuReveal
 import com.github.damontecres.wholphin.ui.nav.rememberDrawerSubmenu
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -218,6 +220,7 @@ fun TabbedPage(
             exit = shrinkVertically(),
         ) {
             if (buttonTabs) {
+                val topMenuReveal = LocalTopMenuReveal.current
                 NavButtonRow(
                     selectedTabIndex = selectedTabIndex,
                     tabs = tabs,
@@ -226,6 +229,8 @@ fun TabbedPage(
                     onHome = onHome,
                     modifier =
                         Modifier
+                            // Hidden while the top menu is shown
+                            .graphicsLayer { alpha = 1f - topMenuReveal() }
                             .onPreviewKeyEvent { event ->
                                 event.type == KeyEventType.KeyDown &&
                                     event.key == Key.DirectionDown &&

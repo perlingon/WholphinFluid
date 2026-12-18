@@ -36,12 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -332,11 +334,13 @@ fun NavDrawer(
     val panelOpen = searchOpen || settingsOpen
     val currentSettingsOpen by rememberUpdatedState(settingsOpen)
     LaunchedEffect(menuHasFocus, panelOpen) {
-        // The settings panel keeps the backdrop as it is (only the page below it fades)
-        onTopMenuFocusChange((menuHasFocus || searchOpen) && !settingsOpen)
+        // The search panel dims the backdrop; the top menu has its own fade over the page (see
+        // TopMenuFade), and the settings panel keeps the backdrop as it is (only the page below it fades)
+        onTopMenuFocusChange(searchOpen && !settingsOpen)
     }
 
-    // While the menu has focus, the rest of the UI moves down out of its way and fades
+    // While the menu has focus, the rest of the UI moves down out of its way and a dark fade comes
+    // in over it
     var menuHeight by remember { mutableIntStateOf(0) }
     val menuReveal by animateFloatAsState(
         // Not while the search panel is open: the panel and the menu are shown apart, even while
@@ -348,7 +352,6 @@ fun NavDrawer(
     val belowTopMenu =
         Modifier.graphicsLayer {
             translationY = menuReveal * menuHeight
-            alpha = 1f - menuReveal * (1f - TopMenuFadedAlpha)
         }
 
     // The page area, to move focus into it
@@ -445,6 +448,7 @@ fun NavDrawer(
     ) {
         CompositionLocalProvider(
             LocalNavDrawerOpen provides (menuHasFocus || panelOpen),
+            LocalTopMenuReveal provides { menuReveal },
         ) {
             content(
                 Modifier
@@ -516,6 +520,14 @@ fun NavDrawer(
             scope.launch { enterPage() }
         }
         if (!hidden) {
+            // Over the page, under the menu: darker towards the bottom
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = menuReveal }
+                        .drawBehind { drawRect(TopMenuFade) },
+            )
             TopMenu(
                 reveal = menuReveal,
                 pages = pages,
@@ -745,6 +757,16 @@ val NavDrawerItem.hasSubmenu: Boolean
  * Whether the nav drawer is open, for pages that should hold back from taking focus while it is
  */
 val LocalNavDrawerOpen = compositionLocalOf { false }
+
+/** How far the top menu is shown, from 0 (hidden) to 1, for parts of a page that hide meanwhile */
+val LocalTopMenuReveal = compositionLocalOf<() -> Float> { { 0f } }
+
+/** The dark fade over the page while the top menu is shown */
+private val TopMenuFade =
+    Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = .1f),
+        1f to Color.Black.copy(alpha = .6f),
+    )
 
 /**
  * The text colour of a nav drawer item. Items have no background, so this is all that shows focus:
