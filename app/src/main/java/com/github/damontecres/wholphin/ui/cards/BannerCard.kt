@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -254,19 +253,9 @@ fun BannerCard(
                         Box(
                             modifier =
                                 Modifier
-                                    // A note lifts a little off the picture
-                                    .then(if (isNote) Modifier.shadow(2.dp, RoundedCornerShape(25)) else Modifier)
                                     .background(
                                         if (isNote) Color.Black.copy(alpha = NOTE_BACKGROUND_ALPHA) else AppColors.TransparentBlack50,
                                         shape = RoundedCornerShape(25),
-                                    )
-                                    // A white outline around a note
-                                    .then(
-                                        if (isNote) {
-                                            Modifier.border(1.dp, Color.White.copy(alpha = NOTE_OUTLINE_ALPHA), RoundedCornerShape(25))
-                                        } else {
-                                            Modifier
-                                        },
                                     ),
                         ) {
                             Text(
@@ -436,8 +425,7 @@ object OpenedFromHeaderRow {
 // Cards at least this wide for their height count as wide (16:9 is about 1.78)
 private const val WIDE_CARD_RATIO = 1.5f
 
-// The note's white outline and black background, a little see-through
-private const val NOTE_OUTLINE_ALPHA = 0.9f
-private const val NOTE_BACKGROUND_ALPHA = 0.92f
+// The note's black background, a little see-through
+private const val NOTE_BACKGROUND_ALPHA = 0.88f
 
 // White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
