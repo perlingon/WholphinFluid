@@ -448,7 +448,10 @@ object CurrentRow {
 
     // The tuning values in short, saved with each summary, so rows made under different rules
     // (after an app update) can be told apart
-    private val RULES get() = "max$MAX_ITEMS gap${MAX_GAP.toInt()} many$MANY_NEW_MOVIES maj${(MAJORITY * 100).toInt()} bonus${NEW_SERIES_BONUS.toInt()}"
+    private val RULES
+        get() =
+            "max$MAX_ITEMS gap${MAX_GAP.toInt()} many$MANY_NEW_MOVIES " +
+                "maj${(MAJORITY * 100).toInt()} bonus${NEW_SERIES_BONUS.toInt()}"
 
     /** Columns of the saved summaries (time first) */
     const val SUMMARY_HEADER =
