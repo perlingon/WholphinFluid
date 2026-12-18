@@ -490,23 +490,34 @@ object CurrentRow {
         val perKind = mutableMapOf<Kind, Int>()
         val perSide = mutableMapOf<Boolean, Int>()
         val skipReasons = mutableMapOf<Candidate, String>()
+        // Half the row each for series and movies; with many new movies, movies get one more
+        val freshMovies =
+            candidates.count { it.kind == Kind.NEW_MOVIE && it.date?.isAfter(now.minusDays(FRESH_DAYS)) == true }
+        val seriesPlaces = if (freshMovies >= MANY_NEW_MOVIES) MAX_ITEMS / 2 - 1 else MAX_ITEMS / 2
 
         fun pick(
             candidate: Candidate,
-            sideCap: Int,
+            firstRound: Boolean,
         ): String? {
             val id = candidate.item.id
             val seriesId = seriesIdOf(candidate)
             val tv = isTv(candidate)
-            val skipped =
-                when {
-                    chosen.size >= MAX_ITEMS -> "row full"
-                    id in ids -> "already in the row"
-                    seriesId != null && seriesId in series -> "series already in the row"
-                    (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
-                    (perSide[tv] ?: 0) >= sideCap -> if (tv) "half the row is series" else "half the row is movies"
-                    else -> null
+            val sideCap =
+                if (!firstRound) {
+                    MAX_ITEMS
+                } else if (tv) {
+                    seriesPlaces
+                } else {
+                    MAX_ITEMS - seriesPlaces
                 }
+            when {
+                chosen.size >= MAX_ITEMS -> "row full"
+                id in ids -> "already in the row"
+                seriesId != null && seriesId in series -> "series already in the row"
+                (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
+                (perSide[tv] ?: 0) >= sideCap -> if (tv) "series' share of the row full" else "movies' share of the row full"
+                else -> null
+            }
             if (skipped == null) {
                 chosen.add(candidate)
                 ids.add(id)
@@ -516,19 +527,19 @@ object CurrentRow {
             }
             return skipped
         }
-        // First at most half the row each for series and movies; then, if one side ran short, the
+        // First at most each side's share of the row; then, if one side ran short, the
         // other fills the rest
         // Today's pick always has a place, on the movie side
         val dailyPick = ordered.firstOrNull { it.kind == Kind.DISCOVER }
-        dailyPick?.let { pick(it, MAX_ITEMS / 2) }
+        dailyPick?.let { pick(it, firstRound = true) }
         for (candidate in ordered) {
             if (candidate === dailyPick) continue
-            pick(candidate, MAX_ITEMS / 2)?.let { skipReasons[candidate] = it }
+            pick(candidate, firstRound = true)?.let { skipReasons[candidate] = it }
         }
         for (candidate in ordered) {
-            if (skipReasons[candidate]?.startsWith("half the row") == true) {
+            if (skipReasons[candidate]?.contains("share of the row") == true) {
                 // A full row keeps the first reason: it was the half-row limit that left it out
-                val reason = pick(candidate, MAX_ITEMS)
+                val reason = pick(candidate, firstRound = false)
                 if (reason == null) {
                     skipReasons.remove(candidate)
                 } else if (reason != "row full") {
@@ -538,7 +549,11 @@ object CurrentRow {
         }
         // Shown in score order (the second round can add lower ones after higher ones)
         chosen.sortByDescending { score(it, now) }
-        val log = StringBuilder("Current row, ${candidates.size} candidates (score, kind, title, added/played: result)")
+        val log =
+            StringBuilder("Current row, ${candidates.size} candidates (score, kind, title, added/played: result)")
+                .append(
+                    "\n  $freshMovies new movies in $FRESH_DAYS days: $seriesPlaces places for series, ${MAX_ITEMS - seriesPlaces} for movies",
+                )
         // The long tail of daily picks (watchlist, discover) that didn't make it is only counted
         val dailyLogged = mutableMapOf<Kind, Int>()
         var notLogged = 0
@@ -661,6 +676,10 @@ object CurrentRow {
         candidate.item.type == BaseItemKind.EPISODE || candidate.item.type == BaseItemKind.SERIES
 
     private val DAILY_KINDS = setOf(Kind.WATCHLIST, Kind.DISCOVER)
+
+    // At least this many new movies added within FRESH_DAYS give movies 5 of the 8 places (tuning values)
+    private const val MANY_NEW_MOVIES = 6
+    private const val FRESH_DAYS = 7L
 
     // Watchlist and discover picks listed in the log, each, when they didn't make the row
     private const val LOGGED_DAILY_PICKS = 10

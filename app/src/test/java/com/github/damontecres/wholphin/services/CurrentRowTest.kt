@@ -270,4 +270,15 @@ class CurrentRowTest {
         Assert.assertEquals(1, result.items.count { it.id in discover })
         Assert.assertEquals(4, result.items.count { it.type == BaseItemKind.EPISODE })
     }
+
+    @Test
+    fun `many new movies give movies five places`() {
+        val candidates =
+            List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
+                List(6) { candidate(CurrentRow.Kind.NEW_MOVIE, movie(daysAgo = 2)) }
+        val result = CurrentRow.choose(candidates, now)
+        Assert.assertEquals(8, result.items.size)
+        Assert.assertEquals(3, result.items.count { it.type == BaseItemKind.EPISODE })
+    }
 }
