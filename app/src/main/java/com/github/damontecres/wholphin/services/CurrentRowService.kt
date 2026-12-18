@@ -586,6 +586,12 @@ object CurrentRow {
                 .groupBy { isTv(it) }
                 .mapValues { (_, side) -> side.maxOf { scoreOf(it) } }
 
+        // One reserved place, on the movie side, for either the watchlist pick or today's pick, never
+        // both: they take turns day by day, and the other fills in when one has nothing
+        val watchlistDay = now.toLocalDate().toEpochDay() % 2 == 0L
+        val dailyKinds = if (watchlistDay) listOf(Kind.WATCHLIST, Kind.DISCOVER) else listOf(Kind.DISCOVER, Kind.WATCHLIST)
+        val dailyPick = dailyKinds.firstNotNullOfOrNull { kind -> ordered.firstOrNull { it.kind == kind } }
+
         fun pick(
             candidate: Candidate,
             firstRound: Boolean,
@@ -605,6 +611,10 @@ object CurrentRow {
                 when {
                     chosen.size >= MAX_ITEMS -> {
                         "row full"
+                    }
+
+                    candidate.kind in DAILY_KINDS && candidate !== dailyPick -> {
+                        "not today's watchlist/discover pick"
                     }
 
                     id in ids -> {
@@ -642,8 +652,6 @@ object CurrentRow {
         }
         // First at most each side's share of the row; then, if one side ran short, the
         // other fills the rest
-        // Today's pick always has a place, on the movie side
-        val dailyPick = ordered.firstOrNull { it.kind == Kind.DISCOVER }
         dailyPick?.let { pick(it, firstRound = true) }
         for (candidate in ordered) {
             if (candidate === dailyPick) continue
