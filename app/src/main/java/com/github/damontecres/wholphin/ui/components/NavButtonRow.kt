@@ -33,6 +33,7 @@ fun NavButtonRow(
     tabs: List<TabDetails>,
     onClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    large: Boolean = false,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
     Row(
@@ -59,6 +60,7 @@ fun NavButtonRow(
                 text = tab.title.getString(),
                 selected = index == selectedTabIndex,
                 onClick = { onClick(index) },
+                large = large,
                 modifier = Modifier.focusRequester(tab.tabFocusRequester),
             )
         }
@@ -74,6 +76,7 @@ private fun NavButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    large: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -90,10 +93,15 @@ private fun NavButton(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.titleSmall,
+            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            modifier =
+                if (large) {
+                    Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs)
+                } else {
+                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                },
         )
     }
 }

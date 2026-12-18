@@ -57,11 +57,12 @@ fun HomePageNavigation(
         selectedTabIndex = -1,
         tabs = tabs,
         onClick = { index -> buttons.getOrNull(index)?.let { navigateTo(it.second) } },
+        large = true,
         modifier =
             modifier.padding(
                 start = FluidLayout.rowStart(Spacing.card),
-                top = Spacing.sm,
-                bottom = Spacing.item,
+                top = Spacing.lg,
+                bottom = Spacing.item + Spacing.md,
             ),
     )
 }
