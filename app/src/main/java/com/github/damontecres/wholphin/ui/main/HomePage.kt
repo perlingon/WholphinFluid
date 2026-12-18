@@ -539,7 +539,8 @@ fun HomePageContent(
                                                         }
                                                     }
                                                 ItemRow(
-                                                    title = row.title.getString(),
+                                                    // The current row's heading is worked out but not shown
+                                                    title = if (row.rowType is HomeRowConfig.Current) "" else row.title.getString(),
                                                     items = row.items,
                                                     onClickItem =
                                                         remember(rowIndex, onClickItem) {
