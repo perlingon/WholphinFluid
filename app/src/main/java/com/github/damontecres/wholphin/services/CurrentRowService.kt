@@ -212,14 +212,29 @@ class CurrentRowService
                     ).content.items
                     // Newest first; the request can't ask for a date
                     .filter { it.dateCreated?.isAfter(now.minusDays(CurrentRow.NEW_SEASON_DAYS)) == true }
-            return CurrentRow
-                .seasonStarts(episodes)
-                .map { dto ->
+            val starts = CurrentRow.seasonStarts(episodes)
+            // A new series (its first season) is shown as the series itself
+            val newSeriesIds = starts.filter { (it.parentIndexNumber ?: 1) <= 1 }.mapNotNull { it.seriesId }
+            val newSeries =
+                if (newSeriesIds.isEmpty()) {
+                    emptyMap()
+                } else {
+                    api.libraryApi
+                        .getItems(GetItemsRequest(userId = userId, ids = newSeriesIds, fields = Fields))
+                        .content.items
+                        .associateBy { it.id }
+                }
+            return starts.map { dto ->
+                val series = dto.seriesId?.takeIf { (dto.parentIndexNumber ?: 1) <= 1 }?.let { newSeries[it] }
+                if (series != null) {
+                    CurrentRow.Candidate(BaseItem(series), CurrentRow.Kind.NEW_SEASON, dto.dateCreated)
+                } else {
                     val item = BaseItem(dto)
                     // The season's backdrop (or the series' backdrop for that season)
                     val backdrop = imageUrlService.getItemImageUrl(item, ImageType.BACKDROP)
                     CurrentRow.Candidate(item.copy(imageUrlOverride = backdrop), CurrentRow.Kind.NEW_SEASON, dto.dateCreated)
                 }
+            }
         }
 
         private suspend fun newMovies(
@@ -597,7 +612,7 @@ object CurrentRow {
             }
 
             Kind.NEW_SEASON -> {
-                if ((candidate.item.data.parentIndexNumber ?: 1) <= 1) {
+                if (candidate.item.type == BaseItemKind.SERIES || (candidate.item.data.parentIndexNumber ?: 1) <= 1) {
                     R.string.current_note_new_series
                 } else {
                     R.string.current_note_new_season
