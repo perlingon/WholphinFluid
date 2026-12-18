@@ -152,6 +152,7 @@ fun HomePage(
                 remember {
                     { clickedPosition: RowColumn, item: BaseItem ->
                         position = clickedPosition
+                        ScreenCornerNote.opened.value = item
                         if ((
                                 currentHomeRows.getOrNull(
                                     clickedPosition.row,
@@ -173,6 +174,7 @@ fun HomePage(
                 remember {
                     { clickedPosition: RowColumn, item: BaseItem ->
                         position = clickedPosition
+                        ScreenCornerNote.opened.value = item
                         val row =
                             (homeRows.getOrNull(clickedPosition.row) as? HomeRowLoadingState.Success)
                         val canRemoveContinueWatching =

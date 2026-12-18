@@ -552,7 +552,8 @@ fun NavDrawer(
             )
         }
         val cornerNoteItem by ScreenCornerNote.item
-        val cornerNote = cornerNoteItem
+        val cornerNoteDetail by ScreenCornerNote.detail
+        val cornerNote = cornerNoteItem ?: cornerNoteDetail
         if (!hidden && cornerNote != null) {
             // In the clock's place, hidden like it while the menu is shown
             ScreenCornerNoteBadge(

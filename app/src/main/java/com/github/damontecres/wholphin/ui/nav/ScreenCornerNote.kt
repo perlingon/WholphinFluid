@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -16,13 +17,33 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import java.util.UUID
 
 /**
  * A focused card whose note is shown in the screen's top right corner instead of on the card
  * (where the clock is, which is hidden meanwhile)
  */
 object ScreenCornerNote {
+    /** The focused card on the home page */
     val item = mutableStateOf<BaseItem?>(null)
+
+    /** The card last opened from the home page; its detail page keeps the note */
+    val opened = mutableStateOf<BaseItem?>(null)
+
+    /** Shown by the open detail page */
+    val detail = mutableStateOf<BaseItem?>(null)
+}
+
+/** On a detail page: keeps the note of the card it was opened from in the corner */
+@Composable
+fun KeepScreenCornerNote(itemId: UUID) {
+    val opened = ScreenCornerNote.opened.value?.takeIf { it.id == itemId && it.cardNoteInCorner }
+    DisposableEffect(opened) {
+        ScreenCornerNote.detail.value = opened
+        onDispose {
+            if (ScreenCornerNote.detail.value === opened) ScreenCornerNote.detail.value = null
+        }
+    }
 }
 
 /** The note of [item] as a larger badge on the accent colour */
