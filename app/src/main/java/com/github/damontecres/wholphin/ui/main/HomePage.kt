@@ -145,10 +145,19 @@ fun HomePage(
 
             val onFocusPosition = remember { { it: RowColumn -> position = it } }
             val currentHomePrefs by rememberUpdatedState(preferences.appPreferences.homePagePreferences)
+            val currentHomeRows by rememberUpdatedState(homeRows)
             val onClickItem =
                 remember {
                     { clickedPosition: RowColumn, item: BaseItem ->
                         position = clickedPosition
+                        if ((
+                                currentHomeRows.getOrNull(
+                                    clickedPosition.row,
+                                ) as? HomeRowLoadingState.Success
+                            )?.rowType is HomeRowConfig.Current
+                        ) {
+                            viewModel.recordCurrentRowClick(item, clickedPosition.column, played = false)
+                        }
                         if (currentHomePrefs.clickToPlay &&
                             homeRows.getOrNull(clickedPosition.row)?.isContinueWatchingNextUp == true
                         ) {
@@ -212,7 +221,15 @@ fun HomePage(
                 }
             val onClickPlay =
                 remember {
-                    { _: RowColumn, item: BaseItem ->
+                    { clickedPosition: RowColumn, item: BaseItem ->
+                        if ((
+                                currentHomeRows.getOrNull(
+                                    clickedPosition.row,
+                                ) as? HomeRowLoadingState.Success
+                            )?.rowType is HomeRowConfig.Current
+                        ) {
+                            viewModel.recordCurrentRowClick(item, clickedPosition.column, played = true)
+                        }
                         viewModel.navigationManager.navigateTo(Destination.Playback(item))
                     }
                 }

@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
+import com.github.damontecres.wholphin.services.CurrentRowHistory
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.HomeDataService
@@ -398,6 +399,15 @@ class HomeViewModel
             withContext(WholphinDispatchers.Main) {
                 init()
             }
+        }
+
+        /** Notes a card clicked or played from the home page's first row (see CurrentRowHistory) */
+        fun recordCurrentRowClick(
+            item: BaseItem,
+            position: Int,
+            played: Boolean,
+        ) {
+            viewModelScope.launchIO { CurrentRowHistory.saveClick(context, item, position, played) }
         }
 
         fun updateBackdrop(item: BaseItem) {

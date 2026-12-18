@@ -24,7 +24,6 @@ import org.jellyfin.sdk.model.api.request.GetNextUpRequest
 import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import org.jellyfin.sdk.model.api.request.GetResumeItemsRequest
 import timber.log.Timber
-import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -70,35 +69,8 @@ class CurrentRowService
                 val candidates =
                     resume.await() + nextUp.await() + seasons.await() + movies.await() +
                         filmSeries.await() + watchlist.await() + discover.await()
-                CurrentRow.choose(candidates, now).also { saveSummary(it.summary, now) }
+                CurrentRow.choose(candidates, now).also { CurrentRowHistory.saveRow(context, it.summary, now) }
             }
-
-        /**
-         * Keeps one line per different row in a file, to look back over weeks at how the rules
-         * work out (logcat doesn't keep that long). A row like the last one saved isn't saved
-         * again. Get it with: adb pull /sdcard/Android/data/<package>/files/current_row_history.csv
-         */
-        private fun saveSummary(
-            summary: String,
-            now: LocalDateTime,
-        ) {
-            try {
-                val file = File(context.getExternalFilesDir(null) ?: context.filesDir, HISTORY_FILE)
-                val lines = if (file.exists()) file.readLines() else listOf(CurrentRow.SUMMARY_HEADER)
-                if (lines.lastOrNull()?.substringAfter(';') == summary) return
-                val line = "${now.withNano(0)};$summary"
-                // The header and the newest lines
-                val kept = (listOf(lines.first()) + lines.drop(1).takeLast(HISTORY_LINES - 1) + line)
-                file.writeText(kept.joinToString("\n", postfix = "\n"))
-            } catch (ex: Exception) {
-                Timber.w(ex, "Current row: could not save the summary")
-            }
-        }
-
-        private companion object {
-            const val HISTORY_FILE = "current_row_history.csv"
-            const val HISTORY_LINES = 5000
-        }
 
         private suspend fun safely(block: suspend () -> List<CurrentRow.Candidate>): List<CurrentRow.Candidate> =
             try {
