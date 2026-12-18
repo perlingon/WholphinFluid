@@ -698,6 +698,12 @@ object CollectionNames {
         names = map.mapKeys { it.key.lowercase() }
     }
 
+    /** The library names (lower case) of the collections whose name to show matches [regex] */
+    fun libraryNamesShowing(regex: Regex): List<String> = names.filterValues { regex.containsMatchIn(it) }.keys.toList()
+
+    /** Every collection's name to show (see [shown]), library names included */
+    fun allShown(): List<String> = names.values.toList() + names.keys
+
     /**
      * The name to show for a collection named [name] in the library. A leading emoji of the
      * library's name stays in front ("⏳ Eras"), as the Collections pages order and size by it

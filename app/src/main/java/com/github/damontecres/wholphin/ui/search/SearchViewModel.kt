@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.updateSearchPreferences
+import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.services.CollectionTreeService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.FrequentPeopleService
@@ -145,7 +146,7 @@ class SearchViewModel
         }
 
         /**
-         * The library's tags and genres of several words, and picked suggestions of several words,
+         * The library's tags, genres and collection names of several words, and picked suggestions of several words,
          * that are in the search as whole words
          */
         private suspend fun phrasesIn(query: String): Set<String> {
@@ -155,8 +156,11 @@ class SearchViewModel
                     emptySet()
                 } else {
                     val local = localLabels()
-                    (local?.tags.orEmpty() + local?.genres.orEmpty())
-                        .map { queryWords(it).joinToString(" ").lowercase() }
+                    // Collection names too, the part after a "TV · " style prefix included
+                    val collections =
+                        CollectionNames.allShown().flatMap { name -> listOf(name, name.substringAfterLast('·')) }
+                    (local?.tags.orEmpty() + local?.genres.orEmpty() + collections)
+                        .map { name -> queryWords(name).filter { w -> w.any { it.isLetterOrDigit() } }.joinToString(" ").lowercase() }
                         .filter { ' ' in it }
                         .plus(pickedPhrases)
                         .filterTo(HashSet()) { wholeWords(it).containsMatchIn(text) }
@@ -1009,11 +1013,18 @@ class SearchViewModel
             val found =
                 try {
                     val whole = wholeWords(word)
+                    // Only names that hold the whole word or phrase, in the library's name or the
+                    // shown (translated) one: the plugin's names for a phrase match any of its
+                    // words ("winter sports" also brought "Summer sports")
                     val byName =
-                        names.take(MAX_COLLECTIONS_PER_WORD).flatMap { name ->
-                            titleSearch(name, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
-                                .filter { it.data.name.equals(name, ignoreCase = true) }
-                        }
+                        (names + CollectionNames.libraryNamesShowing(whole))
+                            .distinctBy { it.lowercase() }
+                            .filter { whole.containsMatchIn(it) || whole.containsMatchIn(CollectionNames.shown(it).orEmpty()) }
+                            .take(MAX_COLLECTIONS_PER_WORD)
+                            .flatMap { name ->
+                                titleSearch(name, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
+                                    .filter { it.data.name.equals(name, ignoreCase = true) }
+                            }
                     (
                         byName +
                             titleSearch(word, BaseItemKind.BOX_SET, COLLECTION_LOOKUP_LIMIT)
