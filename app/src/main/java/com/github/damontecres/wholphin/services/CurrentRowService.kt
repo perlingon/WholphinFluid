@@ -768,9 +768,7 @@ object CurrentRow {
             ?.key
     }
 
-    // Notes that say something is new, which stand out on the accent colour
-    // Only these notes (episodes') are shown on the card; the rest go to the
-    // screen's corner
+    // Only these notes (episodes') are shown on the card; the rest go to the screen's corner
     private val CARD_NOTES =
         setOf(
             R.string.current_note_new_episode,
@@ -780,6 +778,7 @@ object CurrentRow {
             R.string.current_note_next_episode,
         )
 
+    // Notes that say something is new
     private val NEW_NOTES =
         setOf(
             R.string.current_note_new_episode,
