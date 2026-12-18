@@ -158,4 +158,14 @@ class SearchWordsTest {
         assertEquals(listOf("från", "rymden"), searchQuery("från rymden", emptySet()).tokens.map { it.key })
         assertEquals(listOf("gjord", "drama"), searchQuery("gjord drama", emptySet()).tokens.map { it.key })
     }
+
+    @Test
+    fun settingPhrasesAreTheDecadeTag() {
+        assertEquals("1990-talet", labelForm("utspelar sig på 90-talet"))
+        assertEquals("1990s", labelForm("set in the 90s"))
+        assertEquals("1980s", labelForm("takes place in the 80s"))
+        val q = searchQuery("set in the 80s or 90s", emptySet())
+        assertEquals(listOf(listOf("set in the 80s", "90s")), q.groups.map { group -> group.map { it.key } })
+        assertEquals(null, releaseYears("set in the 80s"))
+    }
 }

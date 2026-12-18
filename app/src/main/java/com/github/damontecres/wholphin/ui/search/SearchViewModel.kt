@@ -1790,7 +1790,7 @@ internal fun searchQuery(
     var i = 0
     while (i < words.size) {
         // "gjord på 90-talet", "made in 1994": the release years, one word of the search
-        val release = releaseRun(words, i)
+        val release = releaseRun(words, i) ?: settingRun(words, i)
         if (release != null) {
             parts.add(SearchPart.Word(SearchToken(words.subList(i, i + release).joinToString(" "), isPerson = false)))
             i += release
@@ -1898,8 +1898,25 @@ private val ReleaseVerbs =
         "from",
     ).map { it.split(" ") }
 
+// Ways of saying when a story is set, each a run of words (lower case)
+private val SettingVerbs =
+    listOf(
+        "utspelar sig",
+        "utspelas",
+        "som utspelar sig",
+        "som utspelas",
+        "utspelade sig",
+        "som utspelade sig",
+        "handlingen utspelar sig",
+        "set",
+        "takes place",
+        "taking place",
+        "that takes place",
+        "happens",
+    ).map { it.split(" ") }
+
 // Single words of these, never read as a surname
-private val ReleaseVerbWords = ReleaseVerbs.flatten().toSet()
+private val ReleaseVerbWords = (ReleaseVerbs + SettingVerbs).flatten().toSet()
 private val ReleasePrepositions = setOf("på", "i", "in", "under", "during")
 private val FullYears = Regex("^(\\d{4})(s|-tal|-talet)?$", RegexOption.IGNORE_CASE)
 
@@ -1910,16 +1927,48 @@ private val FullYears = Regex("^(\\d{4})(s|-tal|-talet)?$", RegexOption.IGNORE_C
 internal fun releaseRun(
     words: List<String>,
     start: Int,
+): Int? = phraseRun(words, start, ReleaseVerbs) { yearsOf(it) != null }
+
+/**
+ * The number of words of a setting phrase starting at [start] of [words] ("utspelar sig på
+ * 90-talet", "set in the 80s"): a decade, looked up as the decade tag
+ */
+internal fun settingRun(
+    words: List<String>,
+    start: Int,
+): Int? = phraseRun(words, start, SettingVerbs) { settingDecadeOf(it) != null }
+
+/** The decade tag a setting phrase stands for ("set in the 80s": "1980s"), or null */
+internal fun settingDecade(text: String): String? {
+    val words = queryWords(text)
+    if (words.isEmpty() || settingRun(words, 0) != words.size) return null
+    return settingDecadeOf(words.last())
+}
+
+/** A decade, short or in full, in full: "80s" → "1980s", "1940-talet" stays */
+private fun settingDecadeOf(word: String): String? {
+    val full = decadeForm(word) ?: word.trim()
+    val match = FullYears.matchEntire(full) ?: return null
+    val (digits, suffix) = match.destructured
+    return full.takeIf { suffix.isNotEmpty() && digits.toInt() % 10 == 0 }
+}
+
+/** Words of [verbs] at [start], then "på"/"in"/… and "the" if there, then a word [last] accepts */
+private fun phraseRun(
+    words: List<String>,
+    start: Int,
+    verbs: List<List<String>>,
+    last: (String) -> Boolean,
 ): Int? {
     val verb =
-        ReleaseVerbs
+        verbs
             .filter { verb -> verb.indices.all { words.getOrNull(start + it)?.lowercase() == verb[it] } }
             .maxByOrNull { it.size } ?: return null
     var i = start + verb.size
     if (words.getOrNull(i)?.lowercase() in ReleasePrepositions) i++
     if (words.getOrNull(i)?.lowercase() == "the") i++
-    val last = words.getOrNull(i) ?: return null
-    return if (yearsOf(last) != null) i - start + 1 else null
+    val word = words.getOrNull(i) ?: return null
+    return if (last(word)) i - start + 1 else null
 }
 
 /** The release years a word of the search stands for ("gjord på 90-talet": 1990..1999), or null */
@@ -1945,7 +1994,7 @@ private fun yearsOf(word: String): IntRange? {
  * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and
  * common short forms of a genre or tag as it is written ("scifi" as "Science Fiction")
  */
-internal fun labelForm(word: String): String = decadeForm(word) ?: GenreShortForms[word.trim().lowercase()] ?: word
+internal fun labelForm(word: String): String = settingDecade(word) ?: decadeForm(word) ?: GenreShortForms[word.trim().lowercase()] ?: word
 
 private val GenreShortForms =
     mapOf(
