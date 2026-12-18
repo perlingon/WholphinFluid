@@ -740,6 +740,8 @@ object CollectionNames {
      */
     fun shown(name: String?): String? {
         if (name == null) return null
+        // A name with an abbreviation ("BOATS (based on a true story)") stays as it is
+        if (Abbreviation.containsMatchIn(name)) return name
         val translated = names[name.lowercase()]?.trim()?.takeIf { it.isNotEmpty() } ?: return name
         val prefix = emojiPrefix(name)
         return if (prefix.isEmpty() ||
@@ -750,6 +752,9 @@ object CollectionNames {
             prefix + translated.removePrefix(emojiPrefix(translated))
         }
     }
+
+    // A word of three or more capital letters; "TV" in "TV · Sitcoms" is left to translate
+    private val Abbreviation = Regex("(?<![\\p{L}\\p{N}])\\p{Lu}{3,}(?![\\p{L}\\p{N}])")
 
     /** The leading emoji of a name with the space after it, or "" */
     private fun emojiPrefix(name: String): String {
