@@ -562,11 +562,11 @@ object CurrentRow {
         }
         if (notLogged > 0) log.append("\n  ($notLogged more watchlist/discover picks not listed)")
         // When one kind of row makes up most of it, the rest goes, for a clearer heading
-        // (Today's pick stays whatever the rest is, and doesn't count for the heading)
+        // (Today's pick doesn't count here or for the heading, but goes with the rest - Per)
         val majority = majorityHeading(chosen.filter { it !== dailyPick }.map { it.kind })
         val shown =
             if (majority != null) {
-                chosen.filter { headingOf(it.kind) == majority || it === dailyPick }.also {
+                chosen.filter { headingOf(it.kind) == majority }.also {
                     if (it.size < chosen.size) {
                         log.append("\n  $majority is ${(MAJORITY * 100).toInt()} % or more: ${chosen.size - it.size} others dropped")
                     }
