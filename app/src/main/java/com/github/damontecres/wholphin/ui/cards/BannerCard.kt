@@ -112,17 +112,18 @@ fun BannerCard(
             showsEpisodeImage &&
             LocalEpisodeCardsShowSeason.current &&
             !(item.playbackPosition > Duration.ZERO && !item.played)
-    // A wide movie card prefers the movie's thumb; without one it shows the backdrop (see
+    // A wide movie or series card prefers the thumb; without one it shows the backdrop (see
     // ImageUrlService.getItemImageUrl), which gets the logo
+    val wideTitleCard = item?.type == BaseItemKind.MOVIE || item?.type == BaseItemKind.SERIES
     val movieImageType =
-        if (item?.type == BaseItemKind.MOVIE && aspectRatio >= WIDE_CARD_RATIO && imageType == ImageType.PRIMARY) {
+        if (wideTitleCard && aspectRatio >= WIDE_CARD_RATIO && imageType == ImageType.PRIMARY) {
             ImageType.THUMB
         } else {
             imageType
         }
     val movieBackdrop =
         item != null &&
-            item.type == BaseItemKind.MOVIE &&
+            wideTitleCard &&
             item.imageUrlOverride == null &&
             movieImageType == ImageType.THUMB &&
             item.data.imageTags?.get(ImageType.THUMB) == null &&
