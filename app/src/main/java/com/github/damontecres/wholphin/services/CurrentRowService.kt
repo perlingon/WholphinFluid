@@ -446,9 +446,13 @@ object CurrentRow {
         val summary: String = "",
     )
 
+    // The tuning values in short, saved with each summary, so rows made under different rules
+    // (after an app update) can be told apart
+    private val RULES get() = "max$MAX_ITEMS gap${MAX_GAP.toInt()} many$MANY_NEW_MOVIES maj${(MAJORITY * 100).toInt()} bonus${NEW_SERIES_BONUS.toInt()}"
+
     /** Columns of the saved summaries (time first) */
     const val SUMMARY_HEADER =
-        "time;shown;heading;series;movies;series places;dropped by 70 %;left out by gap;kinds shown"
+        "time;shown;heading;series;movies;series places;dropped by 70 %;left out by gap;kinds shown;rules"
 
     /** The score of a candidate: its kind, less a little for each day since it was played or added */
     fun score(
@@ -661,6 +665,7 @@ object CurrentRow {
                 chosen.size - shown.size,
                 skipReasons.values.count { it.startsWith("more than") },
                 shown.joinToString(",") { it.kind.name },
+                RULES,
             ).joinToString(";")
         return Result(
             shown.map {
