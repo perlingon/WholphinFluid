@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.MaterialTheme
@@ -59,13 +58,11 @@ fun ScreenCornerNoteBadge(
         text = text,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
+        // As a focused navigation button (NavButtonRow)
+        color = MaterialTheme.colorScheme.surface,
         modifier =
             modifier
-                .background(Color.White.copy(alpha = SELECTED_ALPHA), CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface, CircleShape)
                 .padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs),
     )
 }
-
-// As the selected navigation button (NavButtonRow)
-private const val SELECTED_ALPHA = .24f
