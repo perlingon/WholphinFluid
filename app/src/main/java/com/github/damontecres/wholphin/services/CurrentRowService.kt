@@ -436,7 +436,7 @@ object CurrentRow {
         RESUME_MOVIE(1000.0, 1),
         RESUME_EPISODE(1000.0, 2),
         NEW_EPISODE(800.0, 3),
-        FILM_SERIES_NEXT(780.0, 1),
+        FILM_SERIES_NEXT(700.0, 1),
         NEXT_UP(760.0, 2),
         NEW_SEASON(750.0, 2),
         NEW_MOVIE(700.0, 3),
@@ -579,10 +579,10 @@ object CurrentRow {
         val seriesPlaces = if (freshMovies >= MANY_NEW_MOVIES) MAX_ITEMS / 2 - 1 else MAX_ITEMS / 2
 
         // Each side only keeps what is close to its best (unfinished titles and today's pick aside),
-        // so the row is shorter when one thing stands out
+        // so the row is shorter when one thing stands out. A sequel doesn't set the bar for new movies.
         val best =
             candidates
-                .filter { it.kind !in GAP_FREE }
+                .filter { it.kind !in GAP_FREE && it.kind != Kind.FILM_SERIES_NEXT }
                 .groupBy { isTv(it) }
                 .mapValues { (_, side) -> side.maxOf { scoreOf(it) } }
 
