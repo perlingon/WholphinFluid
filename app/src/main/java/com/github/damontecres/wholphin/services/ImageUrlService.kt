@@ -673,10 +673,12 @@ class ImageUrlService
                 item.imageUrlOverride
             } else if (episodeOwnPicture &&
                 item.type == BaseItemKind.EPISODE &&
-                item.data.imageTags?.get(ImageType.PRIMARY) != null
+                item.data.imageTags?.get(ImageType.PRIMARY) != null &&
+                !(item.playbackPosition > Duration.ZERO && !item.played)
             ) {
                 // In rows under a page heading an episode's card shows its season's backdrop, so the
-                // page shows the episode's own picture
+                // page shows the episode's own picture. A partly watched episode's card shows its
+                // own picture, so the page shows its season's backdrop
                 getItemImageUrl(
                     itemId = item.id,
                     imageType = ImageType.PRIMARY,
