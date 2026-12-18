@@ -204,8 +204,8 @@ class CurrentRowService
                 .associateBy { it.id }
 
         /**
-         * Whether the episode's season still has episodes to come that haven't aired yet (TMDB).
-         * Without TMDB (no key or no id) that can't be told, and it counts as yes
+         * Whether the episode's season still has episodes to come that haven't aired yet, or the
+         * episode is the season's last (TMDB). Without TMDB (no key or no id) that can't be told, and it counts as yes
          */
         private suspend fun seasonStillAiring(
             series: BaseItemDto,
@@ -213,9 +213,15 @@ class CurrentRowService
         ): Boolean {
             val season = episode.parentIndexNumber ?: return true
             val item = BaseItem(series)
+            val episodes = tmdbService.seasonEpisodes(item, season)
+            // The season's last episode (its finale) is new too, though nothing comes after it
+            val number = episode.indexNumber
+            if (episodes != null && episodes.isNotEmpty() && number != null && number >= episodes.maxOf { it.episodeNumber }) {
+                return true
+            }
             val next = tmdbService.nextEpisode(item)
             if (next != null) return next.seasonNumber == season
-            val episodes = tmdbService.seasonEpisodes(item, season) ?: return true
+            episodes ?: return true
             val today = LocalDate.now()
             return episodes.any { it.airDate == null || it.airDate.isAfter(today) }
         }
