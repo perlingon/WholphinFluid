@@ -688,6 +688,11 @@ class SearchViewModel
                                 userId = serverRepository.currentUser?.id,
                                 includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
                             ).content
+                    // Years before the library's first title are when a story is set, not released
+                    filters.years
+                        ?.filter { it > 0 }
+                        ?.minOrNull()
+                        ?.let { EarliestRelease = it }
                     Labels(filters.tags.orEmpty(), filters.genres.orEmpty()).also { labels = it }
                 }
             }
@@ -2028,11 +2033,30 @@ internal fun bareYear(text: String): Int? =
         ?.toInt()
         ?.takeIf { it in 1900..LocalDate.now().year + 1 }
 
+/** The year the library's first title came out, once known */
+@Volatile
+internal var EarliestRelease: Int? = null
+
+/**
+ * A release phrase whose years end before the library's first title ("på 1800-talet"): the
+ * decade or century tag of when a story is set, or null
+ */
+private fun tooEarlyTag(text: String): String? {
+    val earliest = EarliestRelease ?: return null
+    val words = queryWords(text)
+    if (words.isEmpty()) return null
+    val years = (releasePhrase(words, 0) ?: yearsAfterPreposition(words, 0))?.takeIf { it.first == words.size }?.second
+    if (years == null || years.last >= earliest) return null
+    return settingDecadeOf(words.last())
+}
+
 /** The release years a word of the search stands for ("gjord på 90-talet": 1990..1999), or null */
 internal fun releaseYears(text: String): IntRange? {
     val words = queryWords(text)
     if (words.isEmpty()) return null
-    return (releasePhrase(words, 0) ?: yearsAfterPreposition(words, 0))?.takeIf { it.first == words.size }?.second
+    val years = (releasePhrase(words, 0) ?: yearsAfterPreposition(words, 0))?.takeIf { it.first == words.size }?.second
+    // Before the library's first title ("kärlek på 1800-talet"): when the story is set, see [labelForm]
+    return years?.takeUnless { EarliestRelease?.let { earliest -> it.last < earliest } == true }
 }
 
 /**
@@ -2050,6 +2074,8 @@ private fun yearsOf(word: String): IntRange? {
     val year = digits.toInt()
     return when {
         suffix.isEmpty() -> year..year
+        // "1800-talet", "1900s": a century ("2000-talet" is read as the 2000s)
+        year % 100 == 0 && year <= 1900 -> year..year + 99
         year % 10 == 0 -> year..year + 9
         else -> null
     }
@@ -2059,7 +2085,8 @@ private fun yearsOf(word: String): IntRange? {
  * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and
  * common short forms of a genre or tag as it is written ("scifi" as "Science Fiction")
  */
-internal fun labelForm(word: String): String = settingDecade(word) ?: decadeForm(word) ?: Words.shortForms[word.trim().lowercase()] ?: word
+internal fun labelForm(word: String): String =
+    settingDecade(word) ?: tooEarlyTag(word) ?: decadeForm(word) ?: Words.shortForms[word.trim().lowercase()] ?: word
 
 /**
  * A decade written with two digits, in full, the way decade tags are written: "80-talet" →

@@ -200,4 +200,18 @@ class SearchWordsTest {
         assertEquals(listOf("drama", "på 90-talet"), searchQuery("drama på 90-talet", emptySet()).tokens.map { it.key })
         assertEquals(listOf("på", "90-talet"), searchQuery("på 90-talet", emptySet()).tokens.map { it.key })
     }
+
+    @Test
+    fun yearsBeforeTheLibraryAreWhenAStoryIsSet() {
+        assertEquals(1800..1899, releaseYears("på 1800-talet"))
+        EarliestRelease = 1920
+        try {
+            assertEquals(null, releaseYears("på 1800-talet"))
+            assertEquals("1800-talet", labelForm("på 1800-talet"))
+            assertEquals(1990..1999, releaseYears("på 90-talet"))
+            assertEquals(listOf("kärlek", "på 1800-talet"), searchQuery("kärlek på 1800-talet", emptySet()).tokens.map { it.key })
+        } finally {
+            EarliestRelease = null
+        }
+    }
 }
