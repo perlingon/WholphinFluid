@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -22,7 +21,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
@@ -76,6 +74,7 @@ fun GridCard(
         modifier = modifier,
     ) {
         Card(
+            border = cardFocusBorder(),
             modifier = Modifier.fillMaxWidth(),
             onClick = onClick,
             onLongClick = onLongClick,

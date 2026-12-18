@@ -224,7 +224,7 @@ fun SeasonCard(
                     }
 
                     else -> {
-                        CardDefaults.border()
+                        cardFocusBorder()
                     }
                 },
             colors =

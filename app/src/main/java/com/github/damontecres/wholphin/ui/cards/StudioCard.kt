@@ -68,6 +68,7 @@ fun StudioCard(
     val background = rememberIdColor(studioId).copy(alpha = .4f)
     var error by remember { mutableStateOf(false) }
     Card(
+        border = cardFocusBorder(),
         modifier = modifier,
         onClick = onClick,
         onLongClick = onLongClick,

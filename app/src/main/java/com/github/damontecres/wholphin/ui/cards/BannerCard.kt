@@ -156,6 +156,7 @@ fun BannerCard(
     val cardImageType = ItemCardImageType.from(item?.type)
 
     Card(
+        border = cardFocusBorder(),
         modifier = modifier.size(cardHeight * aspectRatio, cardHeight),
         onClick = { currentOnClick() },
         onLongClick = { currentOnLongClick() },
