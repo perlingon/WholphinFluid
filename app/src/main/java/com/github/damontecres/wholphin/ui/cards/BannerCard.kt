@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -119,6 +120,16 @@ fun BannerCard(
         )
     val imageUrl = cardImage.url
     var imageError by remember(imageUrl) { mutableStateOf(false) }
+    // A season or series backdrop with text in it (usually the title) needs no logo on top. Not
+    // known yet = null, and the logo waits
+    val backdropHasText by produceState<Boolean?>(null, item?.id, seasonPicture) {
+        value =
+            if (seasonPicture && item != null) {
+                imageUrlService.cachedBackdropHasText(item) ?: imageUrlService.backdropHasText(item)
+            } else {
+                false
+            }
+    }
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
     val currentOnClick by rememberUpdatedState(onClick)
@@ -154,8 +165,11 @@ fun BannerCard(
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
-                // A chapter image or an episode's own picture doesn't say which title it is
-                if (item != null && (cardImage.isChapter || showsEpisodeImage)) {
+                // A chapter image or an episode's own picture doesn't say which title it is; nor
+                // does a season backdrop, unless it has the title in it
+                if (item != null &&
+                    (cardImage.isChapter || (showsEpisodeImage && (!seasonPicture || backdropHasText == false)))
+                ) {
                     ChapterCardLogo(item)
                 }
             } else if (!cardImage.pending) {

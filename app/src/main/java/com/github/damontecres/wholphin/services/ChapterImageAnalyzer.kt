@@ -116,6 +116,38 @@ class ChapterImageAnalyzer
             }
         }
 
+        /**
+         * Whether the picture at [url] (fetched [ANALYSIS_WIDTH] wide) has text in it, such as a
+         * title on a season or series backdrop, if that has been checked before; else null
+         */
+        fun cachedHasTitleText(url: String): Boolean? = cached(TITLE_KEY + url)?.hasText
+
+        /**
+         * Checks whether the picture at [url] (fetched [ANALYSIS_WIDTH] wide) has text in it, such
+         * as a title. Unlike chapter images, any clear line of text counts, wherever it is. Null if
+         * it couldn't be checked
+         */
+        suspend fun hasTitleText(url: String): Boolean? {
+            val key = TITLE_KEY + url
+            cached(key)?.let { return it.hasText }
+            return mutex.withLock {
+                cached(key)?.let { return@withLock it.hasText }
+                try {
+                    val bitmap = load(url) ?: return@withLock null
+                    val hasText = hasText(bitmap, ::isTitleLine)
+                    val check = ChapterImageCheck(hasText = hasText, crop = null)
+                    memory[key] = check
+                    prefs.edit { putString(KEY_VERSION + key, encode(check)) }
+                    hasText
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not check picture for text %s", url)
+                    null
+                }
+            }
+        }
+
         private suspend fun load(url: String): Bitmap? {
             val request =
                 ImageRequest
@@ -128,7 +160,12 @@ class ChapterImageAnalyzer
             return (result as? SuccessResult)?.image?.toBitmap()
         }
 
-        private suspend fun hasOverlayText(bitmap: Bitmap): Boolean {
+        private suspend fun hasOverlayText(bitmap: Bitmap): Boolean = hasText(bitmap, ::isOverlayLine)
+
+        private suspend fun hasText(
+            bitmap: Bitmap,
+            countsAsText: (String, Rect?, Float, Float, Int, Int) -> Boolean,
+        ): Boolean {
             val text =
                 suspendCancellableCoroutine { cont ->
                     recognizer
@@ -138,14 +175,7 @@ class ChapterImageAnalyzer
                 }
             return text.textBlocks.any { block ->
                 block.lines.any { line ->
-                    isOverlayLine(
-                        text = line.text,
-                        box = line.boundingBox,
-                        angle = line.angle,
-                        confidence = line.confidence,
-                        width = bitmap.width,
-                        height = bitmap.height,
-                    )
+                    countsAsText(line.text, line.boundingBox, line.angle, line.confidence, bitmap.width, bitmap.height)
                 }
             }
         }
@@ -159,6 +189,15 @@ class ChapterImageAnalyzer
             const val ANALYSIS_WIDTH = 720
 
             private const val PREFS_NAME = "chapter_image_checks"
+
+            // Keys of text checks of whole pictures (see hasTitleText), apart from chapter checks
+            private const val TITLE_KEY = "title:"
+
+            // A title on a backdrop: a word of at least this many letters, read with this
+            // confidence, at least this share of the height tall. Guesses, to tune with examples
+            private const val MIN_TITLE_LETTERS = 3
+            private const val MIN_TITLE_CONFIDENCE = 0.6f
+            private const val MIN_TITLE_HEIGHT_SHARE = 0.04f
 
             // Bumped when the rules change, so earlier results are checked again
             private const val KEY_VERSION = "v2:"
@@ -203,6 +242,25 @@ class ChapterImageAnalyzer
                     confidence >= MIN_LINE_CONFIDENCE &&
                     centreOffset <= MAX_CENTRE_OFFSET &&
                     box.height() >= height * MIN_LINE_HEIGHT_SHARE
+            }
+
+            /**
+             * Whether a line of recognised text looks like a title in the picture: at least a
+             * short word, read with fair confidence and not tiny. Where it sits doesn't matter
+             */
+            @Suppress("UNUSED_PARAMETER")
+            internal fun isTitleLine(
+                text: String,
+                box: Rect?,
+                angle: Float,
+                confidence: Float,
+                width: Int,
+                height: Int,
+            ): Boolean {
+                if (box == null || height <= 0) return false
+                return text.count { it.isLetterOrDigit() } >= MIN_TITLE_LETTERS &&
+                    confidence >= MIN_TITLE_CONFIDENCE &&
+                    box.height() >= height * MIN_TITLE_HEIGHT_SHARE
             }
 
             private fun encode(check: ChapterImageCheck): String =

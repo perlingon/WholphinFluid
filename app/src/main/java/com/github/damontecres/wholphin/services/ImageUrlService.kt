@@ -628,6 +628,26 @@ class ImageUrlService
         }
 
         /**
+         * Whether [item]'s backdrop (for an episode, its season's or series') has text in it, such
+         * as the title, if that is known yet (see [backdropHasText]). False when it can't be checked
+         */
+        fun cachedBackdropHasText(item: BaseItem): Boolean? {
+            val analyzer = chapterImageAnalyzer ?: return false
+            val url = backdropAnalysisUrl(item) ?: return false
+            return analyzer.cachedHasTitleText(url)
+        }
+
+        /** Checks whether [item]'s backdrop has text in it; false when it can't be checked */
+        suspend fun backdropHasText(item: BaseItem): Boolean {
+            val analyzer = chapterImageAnalyzer ?: return false
+            val url = backdropAnalysisUrl(item) ?: return false
+            return analyzer.hasTitleText(url) ?: false
+        }
+
+        private fun backdropAnalysisUrl(item: BaseItem): String? =
+            getItemImageUrl(item, ImageType.BACKDROP, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH)
+
+        /**
          * The backdrop shown behind pages. It covers at most about 60% of the screen's width (see
          * FluidLayout.backdropImageWidth), so it is fetched at that size rather than full size,
          * which makes it quicker to download, decode and bake. The screensaver shows backdrops
