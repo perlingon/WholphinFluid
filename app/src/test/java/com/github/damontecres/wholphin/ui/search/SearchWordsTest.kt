@@ -187,4 +187,16 @@ class SearchWordsTest {
         assertEquals(listOf(listOf("set in the 80s", "90s")), q.groups.map { group -> group.map { it.key } })
         assertEquals(null, releaseYears("set in the 80s"))
     }
+
+    @Test
+    fun yearsAfterAPersonAreTheirReleaseYearsAndBothAreNeeded() {
+        val q = searchQuery("Examplesson på 90-talet", setOf("examplesson"))
+        assertTrue(q.hasOperators)
+        assertEquals(listOf(listOf("examplesson"), listOf("på 90-talet")), q.groups.map { group -> group.map { it.key } })
+        assertEquals(1990..1999, releaseYears("på 90-talet"))
+        assertEquals("Examplesson på 90-talet", q.text())
+        assertEquals("på 90-talet", q.without(0))
+        // Without a person before it, "på 90-talet" stays as written
+        assertEquals(listOf("drama", "på", "90-talet"), searchQuery("drama på 90-talet", emptySet()).tokens.map { it.key })
+    }
 }

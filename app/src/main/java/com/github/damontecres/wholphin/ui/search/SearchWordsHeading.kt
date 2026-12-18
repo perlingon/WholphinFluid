@@ -99,6 +99,8 @@ fun SearchWordsHeading(
     ) {
         parsed.parts.forEach { part ->
             if (part is SearchPart.Operator) {
+                // An "och" the search implies ("Examplesson på 90-talet") isn't shown
+                if (part.text.isEmpty()) return@forEach
                 // "och" and "eller" between the words, so the search's grouping shows
                 Text(
                     text = part.text.lowercase(),
@@ -115,7 +117,7 @@ fun SearchWordsHeading(
             var height by remember { mutableIntStateOf(0) }
             Box {
                 SearchWord(
-                    text = token.text,
+                    text = releaseYears(token.text)?.let { releasedText(it) } ?: token.text,
                     person = person,
                     tag = token.key in labelWords,
                     required = isRequired,
@@ -372,3 +374,12 @@ private fun SearchNoMatchesButton(
         )
     }
 }
+
+/** How release years read in the heading: "released in the 1990s", "released in 1994" */
+@Composable
+private fun releasedText(years: IntRange): String =
+    when {
+        years.first == years.last -> stringResource(R.string.search_released_year, years.first)
+        years.first % 10 == 0 && years.last == years.first + 9 -> stringResource(R.string.search_released_decade, years.first)
+        else -> stringResource(R.string.search_released_span, years.first, years.last)
+    }

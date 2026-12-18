@@ -874,6 +874,9 @@
     <string name="search_word_require_hint">I titel, tagg eller genre</string>
     <string name="search_person_require_hint">Med i filmen eller serien</string>
     <string name="search_word_make_optional">Gör valfritt</string>
+    <string name="search_released_decade">släppt på %1$d-talet</string>
+    <string name="search_released_year">släppt %1$d</string>
+    <string name="search_released_span">släppt %1$d–%2$d</string>
     <string name="search_no_required_matches">Inga filmer eller serier matchar alla krav.</string>
     <string name="search_no_word_matches">Inga filmer eller serier hittades för de här orden.</string>
     <string name="search_make_all_optional">Gör alla ord valfria</string>

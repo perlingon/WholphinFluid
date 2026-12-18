@@ -1703,6 +1703,7 @@ internal sealed interface SearchPart {
         val token: SearchToken,
     ) : SearchPart
 
+    /** "och" or "eller"; with no [text], an "och" the search implies but doesn't write */
     data class Operator(
         val text: String,
         val isOr: Boolean,
@@ -1779,12 +1780,14 @@ internal data class SearchQuery(
     fun withoutOperators(): String = SearchQuery(parts.filterIsInstance<SearchPart.Word>()).text()
 
     fun text(): String =
-        parts.joinToString(" ") {
-            when (it) {
-                is SearchPart.Word -> it.token.text
-                is SearchPart.Operator -> it.text
-            }
-        }
+        parts
+            .map {
+                when (it) {
+                    is SearchPart.Word -> it.token.text
+                    is SearchPart.Operator -> it.text
+                }
+            }.filter { it.isNotEmpty() }
+            .joinToString(" ")
 }
 
 /**
@@ -1802,6 +1805,16 @@ internal fun searchQuery(
     var i = 0
     while (i < words.size) {
         // "gjord på 90-talet", "made in 1994": the release years, one word of the search
+        // After a person, "på 90-talet" / "in 1994" are the years their titles came out, and both
+        // are needed: joined by an "och" that isn't written
+        val afterPerson = (parts.lastOrNull() as? SearchPart.Word)?.token?.isPerson == true
+        val personYears = if (afterPerson) yearsAfterPreposition(words, i)?.first else null
+        if (personYears != null) {
+            parts.add(SearchPart.Operator("", isOr = false))
+            parts.add(SearchPart.Word(SearchToken(words.subList(i, i + personYears).joinToString(" "), isPerson = false)))
+            i += personYears
+            continue
+        }
         val release = releaseRun(words, i) ?: settingRun(words, i)
         if (release != null) {
             parts.add(SearchPart.Word(SearchToken(words.subList(i, i + release).joinToString(" "), isPerson = false)))
@@ -1942,6 +1955,22 @@ private fun yearSpan(
     return i - start + 1 to from.first..to.last
 }
 
+/**
+ * "på 90-talet", "in 1994", "i 2024 till 2026" at [start]: a preposition, then years; its number
+ * of words and its years. Only read so after a person (see [searchQuery])
+ */
+private fun yearsAfterPreposition(
+    words: List<String>,
+    start: Int,
+): Pair<Int, IntRange>? {
+    if (words.getOrNull(start)?.lowercase() !in Words.prepositions) return null
+    var i = start + 1
+    yearSpan(words, i, anyYears = true)?.let { (n, years) -> return i - start + n to years }
+    if (words.getOrNull(i)?.lowercase() in Words.articles) i++
+    val years = words.getOrNull(i)?.let { yearsOf(it) } ?: return null
+    return i - start + 1 to years
+}
+
 /** The longest of [verbs] at [start] of [words], or null */
 private fun verbAt(
     words: List<String>,
@@ -2003,7 +2032,7 @@ internal fun bareYear(text: String): Int? =
 internal fun releaseYears(text: String): IntRange? {
     val words = queryWords(text)
     if (words.isEmpty()) return null
-    return releasePhrase(words, 0)?.takeIf { it.first == words.size }?.second
+    return (releasePhrase(words, 0) ?: yearsAfterPreposition(words, 0))?.takeIf { it.first == words.size }?.second
 }
 
 /**

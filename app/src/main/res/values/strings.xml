@@ -1280,6 +1280,9 @@
     <string name="search_word_require_hint">In title, tag or genre</string>
     <string name="search_person_require_hint">In the movie or show</string>
     <string name="search_word_make_optional">Make optional</string>
+    <string name="search_released_decade">released in the %1$ds</string>
+    <string name="search_released_year">released in %1$d</string>
+    <string name="search_released_span">released %1$d–%2$d</string>
     <string name="search_no_required_matches">No movies or shows match all requirements.</string>
     <string name="search_no_word_matches">No movies or shows found for these words.</string>
     <string name="search_make_all_optional">Make all words optional</string>
