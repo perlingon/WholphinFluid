@@ -568,7 +568,11 @@ fun NavDrawer(
             // Dark on a light backdrop. Hidden while the menu is shown, where Settings is
             TimeDisplay(
                 color = BackdropContrast.clockText(),
-                modifier = Modifier.graphicsLayer { alpha = 1f - menuReveal },
+                // Where the editorial badge is (TimeDisplay adds Spacing.md / Spacing.lg itself)
+                modifier =
+                    Modifier
+                        .padding(top = Spacing.xl - Spacing.md, end = Spacing.xxl - Spacing.lg)
+                        .graphicsLayer { alpha = 1f - menuReveal },
             )
         }
         AnimatedVisibility(
