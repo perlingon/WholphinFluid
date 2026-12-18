@@ -57,7 +57,7 @@ fun ScreenCornerNoteBadge(
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Normal,
         // As a focused navigation button (NavButtonRow)
         color = MaterialTheme.colorScheme.surface,
         modifier =
