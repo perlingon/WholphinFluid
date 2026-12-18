@@ -51,6 +51,7 @@ class CurrentRowService
         private val franchiseService: FranchiseService,
         private val playlistCreator: PlaylistCreator,
         private val imageUrlService: ImageUrlService,
+        private val tmdbService: TmdbService,
         @ApplicationContext private val context: Context,
     ) {
         suspend fun build(
@@ -145,8 +146,8 @@ class CurrentRowService
                     when {
                         added != null &&
                             added.isAfter(newSince) &&
-                            episode.seriesId in airingIds &&
-                            CurrentRow.airedLately(episode, now) -> {
+                            CurrentRow.airedLately(episode, now) &&
+                            airingIds[episode.seriesId]?.let { seasonStillAiring(it, episode) } == true -> {
                             CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEW_EPISODE, added, seriesWatched = watched)
                         }
 
@@ -188,13 +189,36 @@ class CurrentRowService
         private suspend fun airingSeries(
             userId: UUID,
             ids: List<UUID>,
-        ): Set<UUID> =
+        ): Map<UUID, BaseItemDto> =
             api.libraryApi
-                .getItems(GetItemsRequest(userId = userId, ids = ids, enableImages = false, enableUserData = false))
-                .content.items
+                .getItems(
+                    GetItemsRequest(
+                        userId = userId,
+                        ids = ids,
+                        fields = listOf(ItemFields.PROVIDER_IDS),
+                        enableImages = false,
+                        enableUserData = false,
+                    ),
+                ).content.items
                 .filter { it.status.equals("Continuing", ignoreCase = true) }
-                .map { it.id }
-                .toSet()
+                .associateBy { it.id }
+
+        /**
+         * Whether the episode's season still has episodes to come that haven't aired yet (TMDB).
+         * Without TMDB (no key or no id) that can't be told, and it counts as yes
+         */
+        private suspend fun seasonStillAiring(
+            series: BaseItemDto,
+            episode: BaseItemDto,
+        ): Boolean {
+            val season = episode.parentIndexNumber ?: return true
+            val item = BaseItem(series)
+            val next = tmdbService.nextEpisode(item)
+            if (next != null) return next.seasonNumber == season
+            val episodes = tmdbService.seasonEpisodes(item, season) ?: return true
+            val today = LocalDate.now()
+            return episodes.any { it.airDate == null || it.airDate.isAfter(today) }
+        }
 
         /** New series and new seasons: the season's first episode, added lately and not seen */
         private suspend fun newSeasons(
