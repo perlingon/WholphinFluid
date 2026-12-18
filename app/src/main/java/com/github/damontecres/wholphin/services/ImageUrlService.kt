@@ -167,6 +167,18 @@ class ImageUrlService
                             fillHeight = fillHeight,
                             tag = imageTags[ImageType.PRIMARY],
                         )
+                    } else if (itemType == BaseItemKind.EPISODE &&
+                        imageType !in imageTags &&
+                        ImageType.PRIMARY in imageTags
+                    ) {
+                        // An episode without a thumb of its own: its still
+                        getItemImageUrl(
+                            itemId = itemId,
+                            imageType = ImageType.PRIMARY,
+                            fillWidth = fillWidth,
+                            fillHeight = fillHeight,
+                            tag = imageTags[ImageType.PRIMARY],
+                        )
                     } else if (imageType !in imageTags && backdropTags.isNotEmpty()) {
                         // If no thumb, use backdrop if available
                         getItemImageUrl(
