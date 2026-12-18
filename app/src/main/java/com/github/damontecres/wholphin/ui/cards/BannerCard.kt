@@ -25,9 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,7 +35,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.core.graphics.ColorUtils
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.CardScale
@@ -250,31 +247,13 @@ fun BannerCard(
                             null
                         }
                     if (text != null) {
-                        // A note that says something is new stands out on the accent colour, with
-                        // white text where it reads well enough, else black, a little heavier
-                        val accent = note != null && item?.cardNoteAccent == true
-                        // Other notes: white text on black
-                        val inverted = note != null && !accent
-                        val accentColor = MaterialTheme.colorScheme.primary
-                        val accentText =
-                            remember(accentColor) {
-                                if (ColorUtils.calculateContrast(Color.White.toArgb(), accentColor.toArgb()) >= MIN_WHITE_CONTRAST) {
-                                    Color.White
-                                } else {
-                                    Color.Black
-                                }
-                            }
+                        // A note (why the card is in the row): white on black, a little heavier
+                        val isNote = note != null
                         Box(
                             modifier =
                                 Modifier
-                                    // A new-thing note lifts a little off the picture
-                                    .then(if (accent) Modifier.shadow(2.dp, RoundedCornerShape(25)) else Modifier)
                                     .background(
-                                        when {
-                                            accent -> accentColor
-                                            inverted -> Color.Black
-                                            else -> AppColors.TransparentBlack50
-                                        },
+                                        if (isNote) Color.Black else AppColors.TransparentBlack50,
                                         shape = RoundedCornerShape(25),
                                     ),
                         ) {
@@ -282,12 +261,7 @@ fun BannerCard(
                                 text = text,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (note != null) FontWeight.Medium else null,
-                                color =
-                                    when {
-                                        accent -> accentText
-                                        inverted -> Color.White
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    },
+                                color = if (isNote) Color.White else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(Spacing.xs),
                             )
                         }
@@ -451,4 +425,3 @@ object OpenedFromHeaderRow {
 private const val WIDE_CARD_RATIO = 1.5f
 
 // White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
-private const val MIN_WHITE_CONTRAST = 3.0
