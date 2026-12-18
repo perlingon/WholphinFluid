@@ -11,12 +11,15 @@ import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.util.ResStringProvider
+import com.github.damontecres.wholphin.ui.util.StringStringProvider
 import org.jellyfin.sdk.model.api.CollectionType
 
 /**
- * The home page's page navigation, under its first carousel: buttons to the movies, shows,
- * collections and playlists libraries and to favorites. A button whose library the user doesn't
- * have is left out
+ * The home page's page navigation, under its first carousel: the user's libraries as Jellyfin's
+ * "My media" lists them (same libraries, same order), with Favorites before the playlists (or
+ * last). A movies, shows, collections or playlists library that is the only one of its kind gets
+ * the app's own word for it; other libraries keep their names
  */
 @Composable
 fun HomePageNavigation(
@@ -26,17 +29,27 @@ fun HomePageNavigation(
 ) {
     val buttons =
         remember(libraries) {
-            fun library(type: CollectionType) =
-                libraries
-                    .firstOrNull { it.collectionType == type && !it.isRecordingFolder }
-                    ?.let { Destination.MediaItem(it.itemId, it.type, it.collectionType) }
-            listOfNotNull(
-                library(CollectionType.MOVIES)?.let { R.string.movies_title to it },
-                library(CollectionType.TVSHOWS)?.let { R.string.library_shows to it },
-                library(CollectionType.BOXSETS)?.let { R.string.collections to it },
-                R.string.favorites to Destination.Favorites,
-                library(CollectionType.PLAYLISTS)?.let { R.string.playlists to it },
-            )
+            val counts = libraries.groupingBy { it.collectionType }.eachCount()
+            val items =
+                libraries.map { library ->
+                    val word =
+                        OwnWords[library.collectionType]?.takeIf { counts[library.collectionType] == 1 }
+                    val title = word?.let { ResStringProvider(it) } ?: StringStringProvider(library.name)
+                    val destination =
+                        if (library.isRecordingFolder) {
+                            Destination.Recordings(library.itemId)
+                        } else {
+                            Destination.MediaItem(library.itemId, library.type, library.collectionType)
+                        }
+                    title to destination
+                }
+            val favorites = ResStringProvider(R.string.favorites) to Destination.Favorites
+            val playlistsAt = libraries.indexOfFirst { it.collectionType == CollectionType.PLAYLISTS }
+            if (playlistsAt >= 0) {
+                items.take(playlistsAt) + favorites + items.drop(playlistsAt)
+            } else {
+                items + favorites
+            }
         }
     val tabs = remember(buttons) { buttons.map { TabDetails(it.first) } }
     NavButtonRow(
@@ -52,3 +65,11 @@ fun HomePageNavigation(
             ),
     )
 }
+
+private val OwnWords =
+    mapOf(
+        CollectionType.MOVIES to R.string.movies_title,
+        CollectionType.TVSHOWS to R.string.library_shows,
+        CollectionType.BOXSETS to R.string.collections,
+        CollectionType.PLAYLISTS to R.string.playlists,
+    )
