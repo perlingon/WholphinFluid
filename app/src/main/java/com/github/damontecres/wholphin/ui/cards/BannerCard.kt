@@ -241,7 +241,7 @@ fun BannerCard(
                         // A note that says something is new stands out on the accent colour, with
                         // white text where it reads well enough, else black, a little heavier
                         val accent = note != null && item?.cardNoteAccent == true
-                        // Other notes are the other way round: accent text on black
+                        // Other notes: white text on black
                         val inverted = note != null && !accent
                         val accentColor = MaterialTheme.colorScheme.primary
                         val accentText =
@@ -271,7 +271,7 @@ fun BannerCard(
                                 color =
                                     when {
                                         accent -> accentText
-                                        inverted -> accentColor
+                                        inverted -> Color.White
                                         else -> MaterialTheme.colorScheme.onSurface
                                     },
                                 modifier = Modifier.padding(Spacing.xs),
