@@ -32,6 +32,8 @@ internal val Swedish =
                 "handlingen utspelar sig",
             ),
         prepositions = setOf("på", "i", "under"),
+        between = setOf("mellan"),
+        spanWords = setOf("till"),
         decadeEndings = mapOf("-tal" to "-talet", "-talet" to "-talet"),
         shortForms = mapOf("romkom" to "romcom"),
     )

@@ -9,6 +9,8 @@ internal val English =
         settingVerbs = listOf("set", "takes place", "taking place", "that takes place", "happens"),
         prepositions = setOf("in", "during"),
         articles = setOf("the"),
+        between = setOf("between"),
+        spanWords = setOf("to", "through", "until", "-", "–"),
         decadeEndings = mapOf("s" to "s"),
         shortForms =
             mapOf(

@@ -21,6 +21,10 @@ internal data class SearchLanguage(
     val prepositions: Set<String> = emptySet(),
     /** Words that may stand before a decade ("the") */
     val articles: Set<String> = emptySet(),
+    /** Words before a span of years ("between 1990 and 1995") */
+    val between: Set<String> = emptySet(),
+    /** Words between the years of a span ("2024 to 2026") */
+    val spanWords: Set<String> = emptySet(),
     /**
      * Endings of a decade as written (lower case), each with the ending its decade tag has:
      * "s" → "s" ("90s" is the "1990s" tag)
@@ -37,6 +41,8 @@ internal data class SearchLanguage(
             settingVerbs = settingVerbs + other.settingVerbs,
             prepositions = prepositions + other.prepositions,
             articles = articles + other.articles,
+            between = between + other.between,
+            spanWords = spanWords + other.spanWords,
             decadeEndings = decadeEndings + other.decadeEndings,
             shortForms = shortForms + other.shortForms,
         )

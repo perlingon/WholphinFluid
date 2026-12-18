@@ -1877,18 +1877,80 @@ internal fun searchWords(query: String): List<String> {
 }
 
 private val ShortYear = Regex("^'?(\\d{2})$")
+private val YearSpan = Regex("^(\\d{4})[-–](\\d{4})$")
 
 /** The words the search is read by, in English and the device's language */
 private val Words get() = SearchLanguage.active
 
 /**
  * The number of words of a release phrase starting at [start] of [words] ("gjord på 90-talet",
- * "made in the 90s", "släppt 1994"), or null when there is none there
+ * "made in the 90s", "släppt 1994", "2024 till 2026"), or null when there is none there
  */
 internal fun releaseRun(
     words: List<String>,
     start: Int,
-): Int? = phraseRun(words, start, Words.releaseRuns) { yearsOf(it) != null }
+): Int? = releasePhrase(words, start)?.first
+
+/**
+ * A release phrase at [start]: its number of words and its years. A way of saying a title came
+ * out ("kom ut på") before a year, decade or span of them; or a span of years on its own
+ */
+private fun releasePhrase(
+    words: List<String>,
+    start: Int,
+): Pair<Int, IntRange>? {
+    val verb = verbAt(words, start, Words.releaseRuns)
+    var i = start
+    if (verb != null) {
+        i += verb.size
+        if (words.getOrNull(i)?.lowercase() in Words.prepositions) i++
+    }
+    yearSpan(words, i, anyYears = verb != null)?.let { (n, years) -> return i - start + n to years }
+    if (verb == null) return null
+    if (words.getOrNull(i)?.lowercase() in Words.articles) i++
+    val years = words.getOrNull(i)?.let { yearsOf(it) } ?: return null
+    return i - start + 1 to years
+}
+
+/**
+ * A span of years at [start]: "2024 till 2026", "mellan 2024 och 2026", "2024-2026"; its number of
+ * words and its years. Without a way of saying a title came out before it ([anyYears] false), only
+ * years in full count, so "80-talet till 90-talet" stays the decade tags
+ */
+private fun yearSpan(
+    words: List<String>,
+    start: Int,
+    anyYears: Boolean,
+): Pair<Int, IntRange>? {
+    fun years(word: String?): IntRange? = word?.let { if (anyYears) yearsOf(it) else bareYear(it)?.let { year -> year..year } }
+    YearSpan.matchEntire(words.getOrNull(start)?.trim().orEmpty())?.let { match ->
+        val (from, to) = match.destructured
+        return if (to.toInt() >= from.toInt()) 1 to from.toInt()..to.toInt() else null
+    }
+    var i = start
+    val between = words.getOrNull(i)?.lowercase() in Words.between
+    if (between) i++
+    if (words.getOrNull(i)?.lowercase() in Words.articles) i++
+    val from = years(words.getOrNull(i)) ?: return null
+    i++
+    val joiner = words.getOrNull(i)?.lowercase() ?: return null
+    if (joiner !in Words.spanWords && !(between && joiner in Words.and)) return null
+    i++
+    if (words.getOrNull(i)?.lowercase() in Words.articles) i++
+    val to = years(words.getOrNull(i)) ?: return null
+    if (to.last < from.first) return null
+    return i - start + 1 to from.first..to.last
+}
+
+/** The longest of [verbs] at [start] of [words], or null */
+private fun verbAt(
+    words: List<String>,
+    start: Int,
+    verbs: List<List<String>>,
+): List<String>? =
+    verbs
+        .filter { verb -> verb.indices.all { words.getOrNull(start + it)?.lowercase() == verb[it] } }
+        .maxByOrNull { it.size }
 
 /**
  * The number of words of a setting phrase starting at [start] of [words] ("utspelar sig på
@@ -1921,10 +1983,7 @@ private fun phraseRun(
     verbs: List<List<String>>,
     last: (String) -> Boolean,
 ): Int? {
-    val verb =
-        verbs
-            .filter { verb -> verb.indices.all { words.getOrNull(start + it)?.lowercase() == verb[it] } }
-            .maxByOrNull { it.size } ?: return null
+    val verb = verbAt(words, start, verbs) ?: return null
     var i = start + verb.size
     if (words.getOrNull(i)?.lowercase() in Words.prepositions) i++
     if (words.getOrNull(i)?.lowercase() in Words.articles) i++
@@ -1943,8 +2002,8 @@ internal fun bareYear(text: String): Int? =
 /** The release years a word of the search stands for ("gjord på 90-talet": 1990..1999), or null */
 internal fun releaseYears(text: String): IntRange? {
     val words = queryWords(text)
-    if (words.isEmpty() || releaseRun(words, 0) != words.size) return null
-    return yearsOf(words.last())
+    if (words.isEmpty()) return null
+    return releasePhrase(words, 0)?.takeIf { it.first == words.size }?.second
 }
 
 /**
