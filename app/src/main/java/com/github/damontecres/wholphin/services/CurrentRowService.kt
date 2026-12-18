@@ -201,7 +201,6 @@ class CurrentRowService
                             includeItemTypes = listOf(BaseItemKind.EPISODE),
                             recursive = true,
                             isPlayed = false,
-                            minDateCreated = now.minusDays(CurrentRow.NEW_SEASON_DAYS),
                             sortBy = listOf(ItemSortBy.DATE_CREATED),
                             sortOrder = listOf(SortOrder.DESCENDING),
                             fields = Fields,
@@ -209,6 +208,8 @@ class CurrentRowService
                             enableTotalRecordCount = false,
                         ),
                     ).content.items
+                    // Newest first; the request can't ask for a date
+                    .filter { it.dateCreated?.isAfter(now.minusDays(CurrentRow.NEW_SEASON_DAYS)) == true }
             return CurrentRow
                 .seasonStarts(episodes)
                 .map { dto ->
@@ -231,7 +232,6 @@ class CurrentRowService
                             includeItemTypes = listOf(BaseItemKind.MOVIE),
                             recursive = true,
                             isPlayed = false,
-                            minDateCreated = now.minusDays(CurrentRow.NEW_MOVIE_THIS_YEAR_DAYS),
                             sortBy = listOf(ItemSortBy.DATE_CREATED),
                             sortOrder = listOf(SortOrder.DESCENDING),
                             fields = Fields + ItemFields.PROVIDER_IDS,
