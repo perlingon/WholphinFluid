@@ -1297,4 +1297,13 @@
     <string name="current_row_new_episodes">New episodes</string>
     <string name="current_row_new_movies">New in the library</string>
     <string name="current_row_mixed">Right now</string>
+    <string name="current_note_resume">Continue</string>
+    <string name="current_note_new_episode">New episode</string>
+    <string name="current_note_next_episode">Next episode</string>
+    <string name="current_note_new_season">New season</string>
+    <string name="current_note_new_series">New series</string>
+    <string name="current_note_new_movie">New movie</string>
+    <string name="current_note_sequel">Sequel</string>
+    <string name="current_note_watchlist">On your list</string>
+    <string name="current_note_daily_pick">Today\'s pick</string>
 </resources>

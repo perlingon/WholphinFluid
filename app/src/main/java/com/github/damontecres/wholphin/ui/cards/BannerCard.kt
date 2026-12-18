@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -184,7 +185,8 @@ fun BannerCard(
                             .align(Alignment.Center),
                 )
             }
-            if (played || cornerText != null || cornerTextAlt != null) {
+            val note = item?.cardNote?.let { stringResource(it) }
+            if (played || cornerText != null || cornerTextAlt != null || note != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -197,7 +199,9 @@ fun BannerCard(
                         WatchedIcon(Modifier.size(24.dp))
                     }
                     val text =
-                        if (item?.type == BaseItemKind.EPISODE) {
+                        if (note != null) {
+                            note
+                        } else if (item?.type == BaseItemKind.EPISODE) {
                             when {
                                 prefs.seasonNum && prefs.episodeNum -> listOf(cornerTextAlt, cornerText).joinNotBlank(" ")
                                 prefs.seasonNum -> cornerTextAlt

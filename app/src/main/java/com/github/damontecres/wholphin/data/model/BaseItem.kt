@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.data.model
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -48,6 +49,8 @@ data class BaseItem(
     val useSeriesForPrimary: Boolean = false,
     val imageUrlOverride: String? = null,
     val destinationOverride: Destination? = null,
+    /** A short note shown on the card instead of the episode number, e.g. why it is in a row */
+    @param:StringRes val cardNote: Int? = null,
 ) : CardGridItem {
     val id get() = data.id
 

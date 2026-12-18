@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.services
 
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -236,5 +237,22 @@ class CurrentRowTest {
                 ),
             )
         Assert.assertEquals(listOf(first), starts)
+    }
+
+    @Test
+    fun `each card says why it is in the row`() {
+        val result =
+            CurrentRow.choose(
+                listOf(
+                    candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 2, 3)),
+                    candidate(CurrentRow.Kind.NEW_SEASON, episode(UUID.randomUUID(), 1, 1)),
+                    candidate(CurrentRow.Kind.FILM_SERIES_NEXT),
+                ),
+                now,
+            )
+        Assert.assertEquals(
+            setOf(R.string.current_note_new_episode, R.string.current_note_sequel, R.string.current_note_new_series),
+            result.items.map { it.cardNote }.toSet(),
+        )
     }
 }

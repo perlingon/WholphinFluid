@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.services
 
+import androidx.annotation.StringRes
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.SlimItemFields
 import kotlinx.coroutines.async
@@ -550,7 +552,8 @@ object CurrentRow {
         log.append("\n  heading: $heading")
         // One line each, as logcat cuts long messages
         log.lines().forEach { Timber.tag(LOG_TAG).i(it) }
-        return Result(shown.map { it.item }, heading)
+        // Each card says why it is in the row, where its episode number would be
+        return Result(shown.map { it.item.copy(cardNote = noteFor(it)) }, heading)
     }
 
     // The share of one kind of row (see headingOf) above which the others are dropped (tuning value)
@@ -576,6 +579,47 @@ object CurrentRow {
             .firstOrNull { it.value >= kinds.size * MAJORITY }
             ?.key
     }
+
+    /** Why a candidate is in the row, shown on its card */
+    @StringRes
+    fun noteFor(candidate: Candidate): Int =
+        when (candidate.kind) {
+            Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> {
+                R.string.current_note_resume
+            }
+
+            Kind.NEW_EPISODE -> {
+                R.string.current_note_new_episode
+            }
+
+            Kind.NEXT_UP -> {
+                R.string.current_note_next_episode
+            }
+
+            Kind.NEW_SEASON -> {
+                if ((candidate.item.data.parentIndexNumber ?: 1) <= 1) {
+                    R.string.current_note_new_series
+                } else {
+                    R.string.current_note_new_season
+                }
+            }
+
+            Kind.NEW_MOVIE -> {
+                R.string.current_note_new_movie
+            }
+
+            Kind.FILM_SERIES_NEXT -> {
+                R.string.current_note_sequel
+            }
+
+            Kind.WATCHLIST -> {
+                R.string.current_note_watchlist
+            }
+
+            Kind.DISCOVER -> {
+                R.string.current_note_daily_pick
+            }
+        }
 
     private fun seriesIdOf(candidate: Candidate): UUID? =
         candidate.item.data.seriesId ?: candidate.item.id.takeIf { candidate.item.type == BaseItemKind.SERIES }

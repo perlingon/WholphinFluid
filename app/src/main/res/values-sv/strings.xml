@@ -891,4 +891,13 @@
     <string name="current_row_new_episodes">Nya avsnitt</string>
     <string name="current_row_new_movies">Nytt i biblioteket</string>
     <string name="current_row_mixed">Aktuellt just nu</string>
+    <string name="current_note_resume">Fortsätt</string>
+    <string name="current_note_new_episode">Nytt avsnitt</string>
+    <string name="current_note_next_episode">Nästa avsnitt</string>
+    <string name="current_note_new_season">Ny säsong</string>
+    <string name="current_note_new_series">Ny serie</string>
+    <string name="current_note_new_movie">Ny film</string>
+    <string name="current_note_sequel">Uppföljare</string>
+    <string name="current_note_watchlist">På din lista</string>
+    <string name="current_note_daily_pick">Dagens tips</string>
 </resources>
