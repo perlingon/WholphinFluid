@@ -71,6 +71,7 @@ fun CollectionFolderTv(
         // Opened from the top menu: the first tab, with focus on its button
         startTab = if (carouselFocus.takeFocus) null else 0,
         pageLabel = rememberLibraryName(destination.itemId),
+        onHome = viewModel.navigationManager::goToHome,
     ) { tabIndex, tabDetails ->
         when (tabIndex) {
             // Recommended

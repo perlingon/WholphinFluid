@@ -139,6 +139,7 @@ fun TabbedPage(
     onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
     startTab: Int? = null,
     pageLabel: String? = null,
+    onHome: (() -> Unit)? = null,
     viewModel: TabViewModel =
         hiltViewModel<TabViewModel, TabViewModel.Factory>(
             key = "$itemId-${tabs.size}",
@@ -166,6 +167,7 @@ fun TabbedPage(
         buttonTabs = buttonTabs,
         onDownFromTabs = onDownFromTabs,
         pageLabel = pageLabel,
+        onHome = onHome,
         tabContent = tabContent,
     )
 }
@@ -174,6 +176,7 @@ fun TabbedPage(
  * @param buttonTabs show the tabs as a row of buttons (see [NavButtonRow]) instead of a tab row
  * @param onDownFromTabs called on down from the row of buttons, with the selected tab; true when it
  * moved focus itself
+ * @param onHome when given, a round Start (home) button before the page's label leads home
  */
 @Composable
 fun TabbedPage(
@@ -186,6 +189,7 @@ fun TabbedPage(
     buttonTabs: Boolean = false,
     onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
     pageLabel: String? = null,
+    onHome: (() -> Unit)? = null,
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
@@ -219,6 +223,7 @@ fun TabbedPage(
                     tabs = tabs,
                     onClick = updateSelectedTabIndex,
                     label = pageLabel,
+                    onHome = onHome,
                     modifier =
                         Modifier
                             .onPreviewKeyEvent { event ->

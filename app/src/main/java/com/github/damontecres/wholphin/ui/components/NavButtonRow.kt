@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -16,12 +19,16 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.nav.TopMenuIconButton
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
@@ -38,6 +45,8 @@ fun NavButtonRow(
     modifier: Modifier = Modifier,
     large: Boolean = false,
     label: String? = null,
+    // A round Start (home) button first, before the label
+    onHome: (() -> Unit)? = null,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
     Row(
@@ -60,17 +69,25 @@ fun NavButtonRow(
                     }
                 },
     ) {
-        // The page's name before the buttons: bold, the buttons' size and padding (none on the
+        if (onHome != null) {
+            TopMenuIconButton(
+                icon = Icons.Default.Home,
+                text = stringResource(R.string.menu_start),
+                onClick = onHome,
+            )
+        }
+        // The page's name before the buttons: the buttons' size, weight and padding (none on the
         // left), not focusable
         if (label != null) {
             val padding = navButtonPadding(large)
             Text(
                 text = label,
                 style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 modifier =
                     Modifier.padding(
+                        start = if (onHome != null) padding.calculateStartPadding(LayoutDirection.Ltr) - Spacing.sm else 0.dp,
                         end = padding.calculateEndPadding(LayoutDirection.Ltr),
                         top = padding.calculateTopPadding(),
                         bottom = padding.calculateBottomPadding(),

@@ -175,11 +175,11 @@ fun TopMenu(
 }
 
 /**
- * A round button with an icon (search, Start, settings). On focus it widens to show its label next
+ * A round button with an icon (search, Start, settings; Start also on the library pages). On focus it widens to show its label next
  * to the icon. A selected one (Start, while it's open) is filled like a selected page button
  */
 @Composable
-private fun TopMenuIconButton(
+fun TopMenuIconButton(
     icon: ImageVector,
     text: String,
     onClick: () -> Unit,
