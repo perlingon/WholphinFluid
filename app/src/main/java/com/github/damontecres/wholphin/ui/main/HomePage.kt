@@ -360,6 +360,13 @@ fun HomePageContent(
     }
     var firstFocused by remember { mutableStateOf(false) }
     var belowFirstRowFocused by remember { mutableStateOf(false) }
+    // Focus on the page navigation under the first row (e.g. up from the row below it) shows the
+    // top of the page: the first row and the navigation
+    LaunchedEffect(belowFirstRowFocused) {
+        if (belowFirstRowFocused && firstRowWithItems >= 0) {
+            listState.animateScrollToItem(firstRowWithItems)
+        }
+    }
 
     val currentPosition by rememberUpdatedState(position)
     val currentFirstRowWithItems by rememberUpdatedState(firstRowWithItems)
