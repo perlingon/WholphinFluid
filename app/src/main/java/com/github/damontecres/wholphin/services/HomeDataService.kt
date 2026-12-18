@@ -819,7 +819,7 @@ class HomeDataService
                         .getItem(
                             userId = serverRepository.currentUser?.id,
                             itemId = row.parentId,
-                        ).content.name
+                        ).content.shownName
                         ?.let { StringStringProvider(it) }
                 } ?: ResStringProvider(R.string.unknown)
             return Success(

@@ -2,6 +2,9 @@ package com.github.damontecres.wholphin.services
 
 import android.content.Context
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
@@ -708,16 +711,21 @@ private data class CollectionNamesAnswer(
     val names: Map<String, String> = emptyMap(),
 )
 
+/** The name to show for this item: a collection's in the app's language (see [CollectionNames]) */
+val org.jellyfin.sdk.model.api.BaseItemDto.shownName: String?
+    get() = if (type == BaseItemKind.BOX_SET) CollectionNames.shown(name) else name
+
 /**
  * The library's collection names in the app's language, from the Media Insights plugin (library
  * name → name to show). Empty until asked for, or without the plugin: the library's names show
  */
 object CollectionNames {
-    @Volatile
-    private var names: Map<String, String> = emptyMap()
+    // Snapshot state, so every name on screen read through [shown] updates once the names arrive
+    private var names: Map<String, String> by mutableStateOf(emptyMap())
 
     fun set(map: Map<String, String>) {
-        names = map.mapKeys { it.key.lowercase() }
+        val lower = map.mapKeys { it.key.lowercase() }
+        if (lower != names) names = lower
     }
 
     /** The library names (lower case) of the collections whose name to show matches [regex] */
