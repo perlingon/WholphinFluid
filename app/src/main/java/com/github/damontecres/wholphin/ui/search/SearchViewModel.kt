@@ -445,7 +445,8 @@ class SearchViewModel
                                                             ?.firstOrNull { it.word.equals(token.text, ignoreCase = true) }
                                                             ?.collections
                                                             ?: translated?.collections.takeIf { words.size == 1 }
-                                                    async { token.key to collectionsNamed(token.text, names.orEmpty()) }
+                                                    val word = centuryYears(labelForm(token.text)) ?: token.text
+                                                    async { token.key to collectionsNamed(word, names.orEmpty()) }
                                                 }.awaitAll()
                                                 .toMap()
                                         val all = (found + byWord.values.flatten()).distinctBy { it.id }
@@ -826,7 +827,10 @@ class SearchViewModel
                                     titleSearch(token.text, type, limit).filter { whole.containsMatchIn(it.name.orEmpty()) }
                                 val labelText = labelForm(token.text)
                                 val found = translated?.words?.firstOrNull { it.word.equals(labelText, ignoreCase = true) }
-                                val collected = async { inCollections(collectionsNamed(token.text, found?.collections.orEmpty()), type) }
+                                // A century is also a collection named "1800s"
+                                val collectionWord = centuryYears(labelText) ?: token.text
+                                val collected =
+                                    async { inCollections(collectionsNamed(collectionWord, found?.collections.orEmpty()), type) }
                                 val labels =
                                     byLabels(
                                         matching(labelText, local.await(), found?.genres, found?.tags),
@@ -1177,10 +1181,13 @@ class SearchViewModel
             tags: List<String>?,
         ): Labels {
             if (text.isBlank()) return Labels(emptyList(), emptyList())
-            val whole = wholeWords(text)
+            // A century is tagged both ways: "19th century" and "1800s"
+            val forms = listOfNotNull(wholeWords(text), centuryYears(text)?.let { wholeWords(it) })
+
+            fun matches(label: String) = forms.any { it.containsMatchIn(label) }
             return Labels(
-                tags = (local?.tags.orEmpty().filter { whole.containsMatchIn(it) } + tags.orEmpty()).distinct(),
-                genres = (local?.genres.orEmpty().filter { whole.containsMatchIn(it) } + genres.orEmpty()).distinct(),
+                tags = (local?.tags.orEmpty().filter(::matches) + tags.orEmpty()).distinct(),
+                genres = (local?.genres.orEmpty().filter(::matches) + genres.orEmpty()).distinct(),
             )
         }
 
@@ -2002,8 +2009,38 @@ internal fun settingDecade(text: String): String? {
     return settingDecadeOf(words.last())
 }
 
-/** A decade, short or in full, in full: "80s" → "1980s", "1940-talet" stays */
+/**
+ * A century as the library's tags name it: "1800-talet" or "1800s" → "19th century" (TMDb's
+ * keywords are English), or null
+ */
+internal fun centuryTag(word: String): String? {
+    val match = Words.fullYears.matchEntire(word.trim()) ?: return null
+    val (digits, suffix) = match.destructured
+    val year = digits.toInt()
+    if (suffix.isEmpty() || year % 100 != 0 || year > 1900) return null
+    val century = year / 100 + 1
+    val ending =
+        when {
+            century % 100 in 11..13 -> "th"
+            century % 10 == 1 -> "st"
+            century % 10 == 2 -> "nd"
+            century % 10 == 3 -> "rd"
+            else -> "th"
+        }
+    return "$century$ending century"
+}
+
+/** "19th century" → "1800s", the other way centuries are tagged; null for anything else */
+internal fun centuryYears(tag: String): String? {
+    val match = CenturyTag.matchEntire(tag.trim()) ?: return null
+    return "${(match.groupValues[1].toInt() - 1) * 100}s"
+}
+
+private val CenturyTag = Regex("^(\\d{1,2})(st|nd|rd|th) century$", RegexOption.IGNORE_CASE)
+
+/** A decade, short or in full, in full: "80s" → "1980s", "1940-talet" stays; a century as [centuryTag] */
 private fun settingDecadeOf(word: String): String? {
+    centuryTag(word)?.let { return it }
     val full = decadeForm(word) ?: word.trim()
     val match = Words.fullYears.matchEntire(full) ?: return null
     val (digits, suffix) = match.destructured
@@ -2089,7 +2126,7 @@ private fun yearsOf(word: String): IntRange? {
  * common short forms of a genre or tag as it is written ("scifi" as "Science Fiction")
  */
 internal fun labelForm(word: String): String =
-    settingDecade(word) ?: tooEarlyTag(word) ?: decadeForm(word) ?: Words.shortForms[word.trim().lowercase()] ?: word
+    settingDecade(word) ?: tooEarlyTag(word) ?: centuryTag(word) ?: decadeForm(word) ?: Words.shortForms[word.trim().lowercase()] ?: word
 
 /**
  * A decade written with two digits, in full, the way decade tags are written: "80-talet" →

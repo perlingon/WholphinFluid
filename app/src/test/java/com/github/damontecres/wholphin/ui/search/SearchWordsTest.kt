@@ -207,7 +207,11 @@ class SearchWordsTest {
         EarliestRelease = 1920
         try {
             assertEquals(null, releaseYears("på 1800-talet"))
-            assertEquals("1800-talet", labelForm("på 1800-talet"))
+            assertEquals("19th century", labelForm("på 1800-talet"))
+            assertEquals("19th century", labelForm("1800-talet"))
+            assertEquals("11th century", labelForm("1000s"))
+            assertEquals("1st century", centuryTag("0000-talet"))
+            assertEquals("1800s", centuryYears("19th century"))
             assertEquals(1990..1999, releaseYears("på 90-talet"))
             assertEquals(listOf("kärlek", "på 1800-talet"), searchQuery("kärlek på 1800-talet", emptySet()).tokens.map { it.key })
         } finally {
