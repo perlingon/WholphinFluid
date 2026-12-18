@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.core.graphics.ColorUtils
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.CardScale
@@ -234,18 +236,31 @@ fun BannerCard(
                             null
                         }
                     if (text != null) {
+                        // A note that says something is new stands out on the accent colour, with
+                        // white text where it reads well enough, else black, a little heavier
+                        val accent = note != null && item?.cardNoteAccent == true
+                        val accentColor = MaterialTheme.colorScheme.primary
+                        val accentText =
+                            remember(accentColor) {
+                                if (ColorUtils.calculateContrast(Color.White.toArgb(), accentColor.toArgb()) >= MIN_WHITE_CONTRAST) {
+                                    Color.White
+                                } else {
+                                    Color.Black
+                                }
+                            }
                         Box(
                             modifier =
                                 Modifier
                                     .background(
-                                        AppColors.TransparentBlack50,
+                                        if (accent) accentColor else AppColors.TransparentBlack50,
                                         shape = RoundedCornerShape(25),
                                     ),
                         ) {
                             Text(
                                 text = text,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (accent) FontWeight.Medium else null,
+                                color = if (accent) accentText else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(Spacing.xs),
                             )
                         }
@@ -395,3 +410,6 @@ val LocalEpisodeCardsShowSeason = compositionLocalOf { false }
 
 // Cards at least this wide for their height count as wide (16:9 is about 1.78)
 private const val WIDE_CARD_RATIO = 1.5f
+
+// White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
+private const val MIN_WHITE_CONTRAST = 3.0

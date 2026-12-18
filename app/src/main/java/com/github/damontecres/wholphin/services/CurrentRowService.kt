@@ -594,7 +594,13 @@ object CurrentRow {
         // One line each, as logcat cuts long messages
         log.lines().forEach { Timber.tag(LOG_TAG).i(it) }
         // Each card says why it is in the row, where its episode number would be
-        return Result(shown.map { it.item.copy(cardNote = noteFor(it)) }, heading)
+        return Result(
+            shown.map {
+                val note = noteFor(it)
+                it.item.copy(cardNote = note, cardNoteAccent = note in NEW_NOTES)
+            },
+            heading,
+        )
     }
 
     // The share of one kind of row (see headingOf) above which the others are dropped (tuning value)
@@ -620,6 +626,15 @@ object CurrentRow {
             .firstOrNull { it.value >= kinds.size * MAJORITY }
             ?.key
     }
+
+    // Notes that say something is new, which stand out on the accent colour
+    private val NEW_NOTES =
+        setOf(
+            R.string.current_note_new_episode,
+            R.string.current_note_new_movie,
+            R.string.current_note_new_season,
+            R.string.current_note_new_series,
+        )
 
     /** Why a candidate is in the row, shown on its card */
     @StringRes
