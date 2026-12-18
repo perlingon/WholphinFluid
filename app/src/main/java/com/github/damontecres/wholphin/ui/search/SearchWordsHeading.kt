@@ -63,6 +63,7 @@ fun SearchWordsHeading(
     optional: Set<String>,
     onQueryChange: (String) -> Unit,
     onToggleRequired: (key: String, neededByOperators: Boolean) -> Unit,
+    onDropOperators: (query: String, required: Set<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
@@ -137,7 +138,17 @@ fun SearchWordsHeading(
                         onToggleRequired = {
                             menuFor = null
                             refocus = index
-                            onToggleRequired(token.key, byOperators)
+                            if (parsed.hasOperators) {
+                                // Changed by hand: "och"/"eller" go, so only Måste decides what is needed
+                                val shownRequired =
+                                    tokens
+                                        .filter { it.key in required || (it.key in neededByOperators && it.key !in optional) }
+                                        .mapTo(HashSet()) { it.key }
+                                val now = if (isRequired) shownRequired - token.key else shownRequired + token.key
+                                onDropOperators(parsed.withoutOperators(), now)
+                            } else {
+                                onToggleRequired(token.key, byOperators)
+                            }
                         },
                         onDismiss = {
                             menuFor = null

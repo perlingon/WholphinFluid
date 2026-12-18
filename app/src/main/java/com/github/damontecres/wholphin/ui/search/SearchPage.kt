@@ -533,6 +533,10 @@ fun SearchPage(
                                     optional = optional,
                                     onQueryChange = onQueryChange,
                                     onToggleRequired = viewModel::toggleRequired,
+                                    onDropOperators = { newQuery, newRequired ->
+                                        viewModel.setRequired(newRequired)
+                                        onQueryChange(newQuery)
+                                    },
                                 )
                             }
                             item {

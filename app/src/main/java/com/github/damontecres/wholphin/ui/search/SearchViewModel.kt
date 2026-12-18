@@ -307,6 +307,12 @@ class SearchViewModel
             currentQuery?.let { search(it, combinedMode, force = true) }
         }
 
+        /** Sets which words are required (lower case), for a search about to change */
+        fun setRequired(keys: Set<String>) {
+            requiredWords.value = keys
+            optionalWords.value = emptySet()
+        }
+
         /** Makes every word of the search optional again, and searches again */
         fun makeAllOptional() {
             requiredWords.value = emptySet()
