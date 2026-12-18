@@ -1704,7 +1704,7 @@ internal fun searchQuery(
             (MAX_PHRASE_WORDS downTo 2).firstOrNull { n ->
                 if (i + n > words.size) return@firstOrNull false
                 val run = words.subList(i, i + n).joinToString(" ").lowercase()
-                run in people || run in phrases
+                run in people || run in phrases || run in GenreShortForms
             }
         if (n != null) {
             val run = words.subList(i, i + n).joinToString(" ")
@@ -1787,6 +1787,8 @@ private val GenreShortForms =
         "scifi" to "Science Fiction",
         "sci-fi" to "Science Fiction",
         "syfy" to "Science Fiction",
+        // Two words: read as one by searchQuery
+        "sci fi" to "Science Fiction",
     )
 
 /**
