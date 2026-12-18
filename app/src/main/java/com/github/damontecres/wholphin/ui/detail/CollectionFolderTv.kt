@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.components.TabbedPage
 import com.github.damontecres.wholphin.ui.components.ViewOptionsPoster
 import com.github.damontecres.wholphin.ui.data.SeriesSortOptions
+import com.github.damontecres.wholphin.ui.main.HomeFocusRequest
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.nav.TvLibraryTabs
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -71,7 +72,10 @@ fun CollectionFolderTv(
         // Opened from the top menu: the first tab, with focus on its button
         startTab = if (carouselFocus.takeFocus) null else 0,
         pageLabel = rememberLibraryName(destination.itemId),
-        onHome = viewModel.navigationManager::goToHome,
+        onHome = {
+            HomeFocusRequest.navigation = true
+            viewModel.navigationManager.goToHome()
+        },
     ) { tabIndex, tabDetails ->
         when (tabIndex) {
             // Recommended

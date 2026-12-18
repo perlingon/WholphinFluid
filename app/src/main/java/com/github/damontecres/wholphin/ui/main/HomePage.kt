@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -398,6 +399,7 @@ fun HomePageContent(
         }
     var firstFocused by remember { mutableStateOf(false) }
     var belowFirstRowFocused by remember { mutableStateOf(false) }
+    val belowFirstRowFocusRequester = remember { FocusRequester() }
     // Focus on the page navigation under the first row (e.g. up from the row below it) shows the
     // top of the page: the first row and the navigation
     LaunchedEffect(belowFirstRowFocused) {
@@ -417,6 +419,20 @@ fun HomePageContent(
     if (takeFocus) {
         LaunchedEffect(homeRows, drawerOpen) {
             if (!firstFocused && !drawerOpen && homeRows.isNotEmpty()) {
+                if (HomeFocusRequest.navigation && belowFirstRow != null) {
+                    // Opened with the Start button of a library page: the page navigation first,
+                    // once the first row has loaded and the navigation is laid out under it
+                    if (currentFirstRowWithItems < 0) return@LaunchedEffect
+                    repeat(30) {
+                        if (belowFirstRowFocusRequester.tryRequestFocus()) {
+                            HomeFocusRequest.navigation = false
+                            firstFocused = true
+                            return@LaunchedEffect
+                        }
+                        withFrameNanos { }
+                    }
+                    HomeFocusRequest.navigation = false
+                }
                 if (position.row >= 0) {
                     val index = position.row.coerceIn(0, rowFocusRequesters.lastIndex)
                     rowFocusRequesters.getOrNull(index)?.tryRequestFocus()
@@ -669,7 +685,12 @@ fun HomePageContent(
                                         }
                                     }
                                     if (rowIndex == firstRowWithItems && belowFirstRow != null) {
-                                        Box(modifier = Modifier.onFocusChanged { belowFirstRowFocused = it.hasFocus }) {
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .focusRequester(belowFirstRowFocusRequester)
+                                                    .onFocusChanged { belowFirstRowFocused = it.hasFocus },
+                                        ) {
                                             belowFirstRow()
                                         }
                                     }
@@ -950,3 +971,11 @@ private const val HOME_FIRST_ROW_SCALE = 0.7f
 private val HOME_LOGO_MAX_HEIGHT = 52.dp
 
 private fun HomeRowViewOptions.homeCardHeight() = (heightDp * HOME_CARD_SCALE).dp
+
+/**
+ * Set before going to the home page so that it opens with focus on its page navigation rather than
+ * the first row (the Start button of a library page's navigation)
+ */
+object HomeFocusRequest {
+    var navigation = false
+}
