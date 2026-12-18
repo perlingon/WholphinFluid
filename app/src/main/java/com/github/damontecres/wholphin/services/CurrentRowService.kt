@@ -522,7 +522,10 @@ object CurrentRow {
             } else {
                 0.0
             }
-        return candidate.kind.base - age + thisYear + watching
+        // A (season) premiere stands out among new episodes
+        val premiere =
+            if (candidate.kind == Kind.NEW_EPISODE && candidate.item.data.indexNumber == 1) PREMIERE_BONUS else 0.0
+        return candidate.kind.base - age + thisYear + watching + premiere
     }
 
     private fun daysSince(
@@ -835,6 +838,9 @@ object CurrentRow {
 
     // Not held to MAX_GAP: unfinished titles, the watchlist pick and today's pick
     private val GAP_FREE = setOf(Kind.RESUME_MOVIE, Kind.RESUME_EPISODE, Kind.WATCHLIST, Kind.DISCOVER)
+
+    // Lifts a new episode 1 (series or season premiere) above other new episodes (tuning value)
+    const val PREMIERE_BONUS = 25.0
 
     // Lifts the freshest new series above next episodes (tuning value)
     private const val NEW_SERIES_BONUS = 40.0

@@ -316,4 +316,11 @@ class CurrentRowTest {
         Assert.assertTrue(CurrentRow.airedLately(recent, now))
         Assert.assertTrue(CurrentRow.airedLately(episode(UUID.randomUUID(), 1, 1), now))
     }
+
+    @Test
+    fun `a season premiere scores above another new episode`() {
+        val premiere = candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 3, 1))
+        val other = candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 3, 4))
+        Assert.assertTrue(CurrentRow.score(premiere, now) > CurrentRow.score(other, now))
+    }
 }
