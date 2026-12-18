@@ -118,6 +118,9 @@ class SearchViewModel
          */
         val requiredWords = MutableStateFlow<Set<String>>(emptySet())
 
+        /** Words made optional although "och" would need them (lower case), see [SearchQuery] */
+        val optionalWords = MutableStateFlow<Set<String>>(emptySet())
+
         /** People named in the search (lower-case name to person), each shown as one word in the heading */
         val searchPeople = MutableStateFlow<Map<String, SearchPerson>>(emptyMap())
 
@@ -254,6 +257,7 @@ class SearchViewModel
             itemPeople.value = emptyMap()
             // A required word that was taken out of the search is no longer required
             requiredWords.update { keys -> keys.filterTo(HashSet()) { query != null && wholeWords(it).containsMatchIn(query) } }
+            optionalWords.update { keys -> keys.filterTo(HashSet()) { query != null && wholeWords(it).containsMatchIn(query) } }
             if (query.isNotNullOrBlank()) {
                 _state.update {
                     it.copy(
@@ -290,14 +294,23 @@ class SearchViewModel
         }
 
         /** Makes a word or person of the search required, or optional again, and searches again */
-        fun toggleRequired(key: String) {
-            requiredWords.update { if (key in it) it - key else it + key }
+        fun toggleRequired(
+            key: String,
+            neededByOperators: Boolean = false,
+        ) {
+            // A word "och" needs is made optional (or needed again) on its own
+            if (neededByOperators) {
+                optionalWords.update { if (key in it) it - key else it + key }
+            } else {
+                requiredWords.update { if (key in it) it - key else it + key }
+            }
             currentQuery?.let { search(it, combinedMode, force = true) }
         }
 
         /** Makes every word of the search optional again, and searches again */
         fun makeAllOptional() {
             requiredWords.value = emptySet()
+            optionalWords.value = emptySet()
             currentQuery?.let { search(it, combinedMode, force = true) }
         }
 
@@ -828,7 +841,8 @@ class SearchViewModel
                 // otherwise each required word on its own
                 val mustMatch =
                     if (parsed.hasOperators) {
-                        parsed.groups
+                        parsed
+                            .neededGroups(optionalWords.value)
                             .map { group -> group.mapNotNull { t -> words.indexOfFirst { it.key == t.key }.takeIf { it >= 0 } } }
                             .filter { it.isNotEmpty() }
                     } else {
@@ -948,7 +962,7 @@ class SearchViewModel
             val parsed = searchQuery(query, people.keys, phrases)
             val groups =
                 if (parsed.hasOperators) {
-                    parsed.groups
+                    parsed.neededGroups(optionalWords.value)
                 } else {
                     parsed.tokens.filter { it.key in required }.map { listOf(it) }
                 }
@@ -1622,6 +1636,9 @@ internal data class SearchQuery(
             }
             return groups.map { group -> group.distinctBy { it.key } }
         }
+
+    /** [groups] without the words made optional on their own ([optional], lower case) */
+    fun neededGroups(optional: Set<String>): List<List<SearchToken>> = groups.filterNot { it.size == 1 && it.first().key in optional }
 
     /**
      * The search without its word at [index] (of [tokens]), and the "och" or "eller" that joined it:

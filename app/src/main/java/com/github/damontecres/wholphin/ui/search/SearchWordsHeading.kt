@@ -60,8 +60,9 @@ fun SearchWordsHeading(
     phrases: Set<String>,
     labelWords: Set<String>,
     required: Set<String>,
+    optional: Set<String>,
     onQueryChange: (String) -> Unit,
-    onToggleRequired: (String) -> Unit,
+    onToggleRequired: (key: String, neededByOperators: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
@@ -108,15 +109,15 @@ fun SearchWordsHeading(
             val token = (part as SearchPart.Word).token
             val index = tokens.indexOfFirst { it.key == token.key }
             val person = if (token.isPerson) people[token.key] else null
-            val isRequired = token.key in required
-            val looksRequired = isRequired || token.key in neededByOperators
+            val byOperators = token.key in neededByOperators
+            val isRequired = token.key in required || (byOperators && token.key !in optional)
             var height by remember { mutableIntStateOf(0) }
             Box {
                 SearchWord(
                     text = token.text,
                     person = person,
                     tag = token.key in labelWords,
-                    required = looksRequired,
+                    required = isRequired,
                     onClick = { menuFor = index },
                     modifier =
                         Modifier
@@ -136,7 +137,7 @@ fun SearchWordsHeading(
                         onToggleRequired = {
                             menuFor = null
                             refocus = index
-                            onToggleRequired(token.key)
+                            onToggleRequired(token.key, byOperators)
                         },
                         onDismiss = {
                             menuFor = null

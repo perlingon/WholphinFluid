@@ -523,12 +523,14 @@ fun SearchPage(
                                 val people by viewModel.searchPeople.collectAsState()
                                 val phrases by viewModel.searchPhrases.collectAsState()
                                 val required by viewModel.requiredWords.collectAsState()
+                                val optional by viewModel.optionalWords.collectAsState()
                                 SearchWordsHeading(
                                     query = query,
                                     people = people,
                                     phrases = phrases,
                                     labelWords = labelWords,
                                     required = required,
+                                    optional = optional,
                                     onQueryChange = onQueryChange,
                                     onToggleRequired = viewModel::toggleRequired,
                                 )
