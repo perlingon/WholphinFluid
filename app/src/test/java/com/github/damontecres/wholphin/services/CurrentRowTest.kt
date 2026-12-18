@@ -285,7 +285,8 @@ class CurrentRowTest {
     @Test
     fun `the watchlist and today's pick take turns, never both`() {
         val candidates =
-            List(2) { candidate(CurrentRow.Kind.NEW_MOVIE) } +
+            List(2) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEW_MOVIE) } +
                 List(3) { candidate(CurrentRow.Kind.WATCHLIST) } +
                 List(3) { candidate(CurrentRow.Kind.DISCOVER) }
         val kinds =
@@ -296,7 +297,15 @@ class CurrentRowTest {
                         .items
                         .map { it.id }
                         .toSet()
-                val daily = candidates.filter { it.item.id in shown && it.kind != CurrentRow.Kind.NEW_MOVIE }
+                val daily =
+                    candidates.filter {
+                        it.item.id in shown &&
+                            it.kind in
+                            setOf(
+                                CurrentRow.Kind.WATCHLIST,
+                                CurrentRow.Kind.DISCOVER,
+                            )
+                    }
                 Assert.assertEquals(1, daily.size)
                 daily.single().kind
             }
