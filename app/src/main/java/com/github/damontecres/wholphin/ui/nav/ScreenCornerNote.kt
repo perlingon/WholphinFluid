@@ -1,20 +1,17 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.ColorUtils
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -48,7 +45,10 @@ fun KeepScreenCornerNote(itemId: UUID) {
     }
 }
 
-/** The note of [item] as a larger badge: on the accent colour if it says something is new, else white on black */
+/**
+ * The editorial badge: the note of [item] in the style of the Media Insights cards on detail pages,
+ * pill shaped like the page navigation buttons, its text the size of the home page's navigation
+ */
 @Composable
 fun ScreenCornerNoteBadge(
     item: BaseItem,
@@ -57,32 +57,20 @@ fun ScreenCornerNoteBadge(
     val res = item.cardNote ?: return
     val arg = item.cardNoteArg
     val text = arg?.let { stringResource(res, it) } ?: stringResource(res)
-    val accent = MaterialTheme.colorScheme.primary
-    val isNew = item.cardNoteAccent
-    val textColor =
-        remember(accent, isNew) {
-            if (!isNew || ColorUtils.calculateContrast(Color.White.toArgb(), accent.toArgb()) >= MIN_WHITE_CONTRAST) {
-                Color.White
-            } else {
-                Color.Black
-            }
-        }
     Text(
         text = text,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Medium,
-        color = textColor,
+        style = MaterialTheme.typography.titleMedium,
+        color = Color.White,
         modifier =
             modifier
-                .then(if (isNew) Modifier.shadow(2.dp, RoundedCornerShape(25)) else Modifier)
-                .background(
-                    (if (isNew) accent else Color.Black).copy(alpha = BACKGROUND_ALPHA),
-                    shape = RoundedCornerShape(25),
-                ).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                .background(BadgeBackground, CircleShape)
+                .border(1.dp, Color.White.copy(alpha = OUTLINE_ALPHA), CircleShape)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs),
     )
 }
 
-private const val MIN_WHITE_CONTRAST = 3.0
+// As the Media Insights cards on detail pages
+private val BadgeBackground = Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .48f), Color.Black.copy(alpha = .36f)))
 
-// A little see-through (tuning value)
-private const val BACKGROUND_ALPHA = 0.8f
+// White outline, 20 % see-through
+private const val OUTLINE_ALPHA = 0.8f
