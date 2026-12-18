@@ -10,11 +10,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -22,7 +24,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
@@ -50,6 +51,7 @@ fun <T> ItemRow(
     horizontalPadding: Dp = Spacing.card,
     showViewMore: Boolean = false,
     viewMoreCardContent: @Composable (Modifier) -> Unit = {},
+    focusStart: Int = 0,
 ) {
     val state = rememberLazyListState()
     val firstFocus = remember { FocusRequester() }
@@ -57,6 +59,15 @@ fun <T> ItemRow(
     var position by rememberInt()
 
     val currentOnClickItem by rememberUpdatedState(onClickItem)
+    // Each new value of focusStart moves focus to the first card, scrolled back to the start
+    LaunchedEffect(focusStart) {
+        if (focusStart > 0) {
+            position = 0
+            state.scrollToItem(0)
+            withFrameNanos { }
+            firstFocus.tryRequestFocus()
+        }
+    }
     val currentOnLongClickItem by rememberUpdatedState(onLongClickItem)
 
     Column(

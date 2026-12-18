@@ -13,12 +13,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -128,6 +136,8 @@ fun TabbedPage(
     modifier: Modifier = Modifier,
     showTabs: Boolean = true,
     buttonTabs: Boolean = false,
+    onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
+    startTab: Int? = null,
     viewModel: TabViewModel =
         hiltViewModel<TabViewModel, TabViewModel.Factory>(
             key = "$itemId-${tabs.size}",
@@ -136,6 +146,14 @@ fun TabbedPage(
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
     val selectedTabIndex by viewModel.state.collectAsState()
+    // Opens at startTab rather than the remembered tab
+    var startTabSet by remember { mutableStateOf(startTab == null) }
+    LaunchedEffect(selectedTabIndex) {
+        if (!startTabSet && selectedTabIndex != UNSET && startTab != null) {
+            startTabSet = true
+            if (selectedTabIndex != startTab) viewModel.updateSelectedTabIndex(startTab)
+        }
+    }
     val isShowClock by viewModel.isShowClock.collectAsState(true)
     TabbedPage(
         selectedTabIndex = selectedTabIndex,
@@ -145,12 +163,15 @@ fun TabbedPage(
         modifier = modifier,
         showTabs = showTabs,
         buttonTabs = buttonTabs,
+        onDownFromTabs = onDownFromTabs,
         tabContent = tabContent,
     )
 }
 
 /**
  * @param buttonTabs show the tabs as a row of buttons (see [NavButtonRow]) instead of a tab row
+ * @param onDownFromTabs called on down from the row of buttons, with the selected tab; true when it
+ * moved focus itself
  */
 @Composable
 fun TabbedPage(
@@ -161,8 +182,11 @@ fun TabbedPage(
     modifier: Modifier = Modifier,
     showTabs: Boolean = true,
     buttonTabs: Boolean = false,
+    onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
+    val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
+    val currentOnDownFromTabs by rememberUpdatedState(onDownFromTabs)
     val endPadding =
         remember(isShowClock) {
             if (isShowClock) {
@@ -193,6 +217,11 @@ fun TabbedPage(
                     onClick = updateSelectedTabIndex,
                     modifier =
                         Modifier
+                            .onPreviewKeyEvent { event ->
+                                event.type == KeyEventType.KeyDown &&
+                                    event.key == Key.DirectionDown &&
+                                    currentOnDownFromTabs?.invoke(currentSelectedTabIndex) == true
+                            }
                             // At the left, in line with the top menu's search button (the screen's
                             // left margin, less the page's own small indent)
                             .padding(

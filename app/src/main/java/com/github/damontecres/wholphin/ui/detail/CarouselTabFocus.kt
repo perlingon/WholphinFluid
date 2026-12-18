@@ -1,0 +1,82 @@
+package com.github.damontecres.wholphin.ui.detail
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import com.github.damontecres.wholphin.ui.components.TabDetails
+import com.github.damontecres.wholphin.ui.tryRequestFocus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * Focus between a library page's page navigation (its row of tab buttons) and the carousels of its
+ * first tab:
+ * - when the page opens, focus is on the page navigation, not the carousels
+ * - down from the page navigation goes to the first card of the first carousel
+ * - up from the first carousel goes to the active button of the page navigation
+ */
+@Stable
+class CarouselTabFocus internal constructor(
+    /** Whether the carousels take focus for themselves, as when coming back to the page */
+    val takeFocus: Boolean,
+    private val scope: CoroutineScope,
+) {
+    /** Each new value moves focus to the first card of the first carousel */
+    var focusFirstItem by mutableIntStateOf(0)
+        private set
+
+    /** The carousel with focus, or -1 */
+    var row by mutableIntStateOf(-1)
+
+    fun focusFirstCarousel(): Boolean {
+        focusFirstItem++
+        return true
+    }
+
+    /**
+     * For key events of the carousels: up from the first one shows the page navigation (with
+     * [showTabs]) and focuses [tab]'s button
+     */
+    fun onCarouselKey(
+        event: KeyEvent,
+        tab: TabDetails,
+        showTabs: () -> Unit,
+    ): Boolean {
+        if (event.key != Key.DirectionUp || row != 0) return false
+        if (event.type == KeyEventType.KeyDown) {
+            showTabs()
+            // The page navigation may only now be coming back into the layout
+            scope.launch {
+                repeat(10) {
+                    withFrameNanos { }
+                    if (tab.tabFocusRequester.tryRequestFocus()) return@launch
+                }
+            }
+        }
+        return true
+    }
+}
+
+@Composable
+fun rememberCarouselTabFocus(): CarouselTabFocus {
+    val scope = rememberCoroutineScope()
+    // Saved, so coming back to the page (where the carousels take focus again) is told apart from
+    // opening it
+    var opened by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { CarouselTabFocus(takeFocus = opened, scope = scope) }
+    LaunchedEffect(Unit) { opened = true }
+    return focus
+}

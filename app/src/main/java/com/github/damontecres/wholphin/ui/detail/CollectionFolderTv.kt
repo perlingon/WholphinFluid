@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.github.damontecres.wholphin.data.filter.DefaultTvFilterOptions
@@ -57,6 +58,7 @@ fun CollectionFolderTv(
         }
 
     var showHeader by rememberSaveable { mutableStateOf(true) }
+    val carouselFocus = rememberCarouselTabFocus()
 
     TabbedPage(
         itemId = destination.itemId.toString(),
@@ -64,6 +66,9 @@ fun CollectionFolderTv(
         modifier = modifier,
         showTabs = showHeader,
         buttonTabs = true,
+        onDownFromTabs = { selected -> selected == 0 && carouselFocus.focusFirstCarousel() },
+        // Opened from the top menu: the first tab, with focus on its button
+        startTab = if (carouselFocus.takeFocus) null else 0,
     ) { tabIndex, tabDetails ->
         when (tabIndex) {
             // Recommended
@@ -72,12 +77,18 @@ fun CollectionFolderTv(
                     preferences = preferences,
                     parentId = destination.itemId,
                     onFocusPosition = { pos ->
-                        showHeader = pos.row < 1
+                        carouselFocus.row = pos.row
+                        // The page navigation scrolls away while the carousels have focus
+                        showHeader = false
                     },
+                    takeFocus = carouselFocus.takeFocus,
+                    focusFirstItem = carouselFocus.focusFirstItem,
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .focusRequester(tabDetails.contentFocusRequester),
+                            .onPreviewKeyEvent { event ->
+                                carouselFocus.onCarouselKey(event, tabDetails) { showHeader = true }
+                            }.focusRequester(tabDetails.contentFocusRequester),
                 )
             }
 

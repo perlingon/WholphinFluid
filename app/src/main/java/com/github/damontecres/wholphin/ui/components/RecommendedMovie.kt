@@ -98,6 +98,8 @@ fun RecommendedMovie(
     parentId: UUID,
     onFocusPosition: (RowColumn) -> Unit,
     modifier: Modifier = Modifier,
+    takeFocus: Boolean = true,
+    focusFirstItem: Int = 0,
     viewModel: RecommendedViewModel =
         hiltViewModel<RecommendedViewModel, RecommendedViewModel.Factory>(
             creationCallback = {
@@ -114,6 +116,8 @@ fun RecommendedMovie(
         preferences = preferences,
         viewModel = viewModel,
         onFocusPosition = onFocusPosition,
+        takeFocus = takeFocus,
+        focusFirstItem = focusFirstItem,
         modifier = modifier,
     )
 }

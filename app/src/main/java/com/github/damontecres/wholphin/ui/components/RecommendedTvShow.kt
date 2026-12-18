@@ -117,6 +117,8 @@ fun RecommendedTvShow(
     parentId: UUID,
     onFocusPosition: (RowColumn) -> Unit,
     modifier: Modifier = Modifier,
+    takeFocus: Boolean = true,
+    focusFirstItem: Int = 0,
     viewModel: RecommendedViewModel =
         hiltViewModel<RecommendedViewModel, RecommendedViewModel.Factory>(
             creationCallback = {
@@ -137,6 +139,8 @@ fun RecommendedTvShow(
         preferences = preferences,
         viewModel = viewModel,
         onFocusPosition = onFocusPosition,
+        takeFocus = takeFocus,
+        focusFirstItem = focusFirstItem,
         modifier = modifier,
     )
 }

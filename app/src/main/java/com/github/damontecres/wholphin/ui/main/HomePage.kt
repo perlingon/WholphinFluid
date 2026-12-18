@@ -308,6 +308,7 @@ fun HomePageContent(
         )
     },
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit = { _, _ -> },
+    focusFirstItem: Int = 0,
 ) {
     // Before anything on the page has had focus (the nav drawer has it when the app starts), the
     // header and backdrop show the first item of the first row that has loaded
@@ -324,6 +325,14 @@ fun HomePageContent(
         }
 
     val rowFocusRequesters = remember(homeRows.size) { List(homeRows.size) { FocusRequester() } }
+    // Each new value of focusFirstItem moves focus to the first card of the first row with cards
+    val firstRowWithItems =
+        remember(homeRows) {
+            homeRows.indexOfFirst { it is HomeRowLoadingState.Success && it.items.isNotEmpty() }
+        }
+    LaunchedEffect(focusFirstItem) {
+        if (focusFirstItem > 0 && firstRowWithItems >= 0) listState.scrollToItem(firstRowWithItems)
+    }
     var firstFocused by remember { mutableStateOf(false) }
 
     val currentPosition by rememberUpdatedState(position)
@@ -500,6 +509,7 @@ fun HomePageContent(
                                                 )
                                             },
                                             showViewMore = showViewMore && row.showViewMore,
+                                            focusStart = if (rowIndex == firstRowWithItems) focusFirstItem else 0,
                                             viewMoreCardContent = { mod ->
                                                 HomePageViewMoreCard(
                                                     isEpisode = row.items.last()?.type == BaseItemKind.EPISODE,
