@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +29,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -211,16 +214,28 @@ fun TabbedPage(
             selectedIndex = selectedTabIndex,
             onSelect = updateSelectedTabIndex,
         )
+    val topMenuReveal = LocalTopMenuReveal.current
+    val density = LocalDensity.current
+    // Height of the row of buttons, which is hidden while the top menu is shown
+    var buttonRowHeight by remember { mutableIntStateOf(0) }
     Column(
-        modifier = modifier,
+        modifier =
+            modifier.graphicsLayer {
+                // While the top menu is shown, the page moves up into the hidden row's place, so
+                // the page's logo comes closer to the menu (keeping some room)
+                if (buttonTabs && showTabs && !tabsInDrawer) {
+                    val keep = with(density) { Spacing.lg.toPx() }
+                    translationY = -topMenuReveal() * (buttonRowHeight - keep).coerceAtLeast(0f)
+                }
+            },
     ) {
         AnimatedVisibility(
             showTabs && !tabsInDrawer,
             enter = expandVertically(),
             exit = shrinkVertically(),
+            modifier = Modifier.onSizeChanged { buttonRowHeight = it.height },
         ) {
             if (buttonTabs) {
-                val topMenuReveal = LocalTopMenuReveal.current
                 NavButtonRow(
                     selectedTabIndex = selectedTabIndex,
                     tabs = tabs,

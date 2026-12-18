@@ -766,8 +766,8 @@ val LocalTopMenuReveal = compositionLocalOf<() -> Float> { { 0f } }
 /** The dark fade over the page while the top menu is shown */
 private val TopMenuFade =
     Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = .1f),
-        1f to Color.Black.copy(alpha = .6f),
+        0f to Color.Black.copy(alpha = .18f),
+        1f to Color.Black.copy(alpha = .74f),
     )
 
 /**
