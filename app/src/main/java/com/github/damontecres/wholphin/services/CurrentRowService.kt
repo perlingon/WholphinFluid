@@ -769,8 +769,10 @@ object CurrentRow {
     }
 
     // Notes that say something is new, which stand out on the accent colour
-    // New movies and series show their note in the screen's corner instead of on the card
-    private val CORNER_NOTES = setOf(R.string.current_note_new_movie, R.string.current_note_new_series)
+    // New movies and series, and the next film of a series, show their note in the screen's corner
+    // instead of on the card
+    private val CORNER_NOTES =
+        setOf(R.string.current_note_new_movie, R.string.current_note_new_series, R.string.current_note_sequel)
 
     private val NEW_NOTES =
         setOf(
