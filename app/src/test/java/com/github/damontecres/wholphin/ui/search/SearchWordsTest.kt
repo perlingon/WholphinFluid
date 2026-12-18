@@ -111,4 +111,18 @@ class SearchWordsTest {
         assertEquals("drama och natur", q.without(2))
         assertEquals("drama natur rymden", q.withoutOperators())
     }
+
+    @Test
+    fun aRequiredWordInAnEllerGroupIsNeededOnItsOwn() {
+        val q = searchQuery("Examplesson eller Jane Example", setOf("examplesson", "jane example"))
+        assertEquals(
+            listOf(listOf("examplesson", "jane example"), listOf("examplesson")),
+            q.neededGroups(emptySet(), setOf("examplesson")).map { group -> group.map { it.key } },
+        )
+        val and = searchQuery("drama och natur", emptySet())
+        assertEquals(
+            listOf(listOf("drama")),
+            and.neededGroups(setOf("natur"), setOf("drama")).map { group -> group.map { it.key } },
+        )
+    }
 }

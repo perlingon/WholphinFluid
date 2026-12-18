@@ -842,7 +842,7 @@ class SearchViewModel
                 val mustMatch =
                     if (parsed.hasOperators) {
                         parsed
-                            .neededGroups(optionalWords.value)
+                            .neededGroups(optionalWords.value, required)
                             .map { group -> group.mapNotNull { t -> words.indexOfFirst { it.key == t.key }.takeIf { it >= 0 } } }
                             .filter { it.isNotEmpty() }
                     } else {
@@ -962,7 +962,7 @@ class SearchViewModel
             val parsed = searchQuery(query, people.keys, phrases)
             val groups =
                 if (parsed.hasOperators) {
-                    parsed.neededGroups(optionalWords.value)
+                    parsed.neededGroups(optionalWords.value, required)
                 } else {
                     parsed.tokens.filter { it.key in required }.map { listOf(it) }
                 }
@@ -1637,8 +1637,18 @@ internal data class SearchQuery(
             return groups.map { group -> group.distinctBy { it.key } }
         }
 
-    /** [groups] without the words made optional on their own ([optional], lower case) */
-    fun neededGroups(optional: Set<String>): List<List<SearchToken>> = groups.filterNot { it.size == 1 && it.first().key in optional }
+    /**
+     * [groups] without the words made optional on their own ([optional], lower case), plus each
+     * word made required ([required]) as a group of its own, also when "eller" joins it to others
+     */
+    fun neededGroups(
+        optional: Set<String>,
+        required: Set<String> = emptySet(),
+    ): List<List<SearchToken>> {
+        val kept = groups.filterNot { it.size == 1 && it.first().key in optional }
+        val alone = kept.filter { it.size == 1 }.mapTo(HashSet()) { it.first().key }
+        return kept + tokens.filter { it.key in required && it.key !in alone }.map { listOf(it) }
+    }
 
     /**
      * The search without its word at [index] (of [tokens]), and the "och" or "eller" that joined it:
