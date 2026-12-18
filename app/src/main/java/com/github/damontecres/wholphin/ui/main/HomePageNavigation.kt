@@ -61,8 +61,8 @@ fun HomePageNavigation(
         modifier =
             modifier.padding(
                 start = FluidLayout.rowStart(Spacing.card),
-                top = Spacing.xl,
-                bottom = Spacing.item + Spacing.md,
+                top = Spacing.md,
+                bottom = Spacing.xl,
             ),
     )
 }
