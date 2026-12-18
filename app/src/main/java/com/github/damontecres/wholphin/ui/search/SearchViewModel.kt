@@ -442,10 +442,33 @@ class SearchViewModel
                                                             ?.firstOrNull { it.word.equals(token.text, ignoreCase = true) }
                                                             ?.collections
                                                             ?: translated?.collections.takeIf { words.size == 1 }
-                                                    async { collectionsNamed(token.text, names.orEmpty()) }
+                                                    async { token.key to collectionsNamed(token.text, names.orEmpty()) }
                                                 }.awaitAll()
-                                                .flatten()
-                                        (found + byWord).distinctBy { it.id }
+                                                .toMap()
+                                        val all = (found + byWord.values.flatten()).distinctBy { it.id }
+                                        // Needed words (Måste, or och/eller) count here too: a
+                                        // collection is kept when its name meets every needed group.
+                                        // A group with a person can't be met by a name and is left out
+                                        val parsed = searchQuery(query, people.keys, phrases)
+                                        val groups =
+                                            (
+                                                if (parsed.hasOperators) {
+                                                    parsed.neededGroups(optionalWords.value, required)
+                                                } else {
+                                                    parsed.tokens.filter { it.key in required }.map { listOf(it) }
+                                                }
+                                            ).filter { group -> group.none { it.isPerson } }
+
+                                        fun names(
+                                            item: BaseItem,
+                                            token: SearchToken,
+                                        ): Boolean {
+                                            if (byWord[token.key].orEmpty().any { it.id == item.id }) return true
+                                            val whole = wholeWords(token.text)
+                                            return whole.containsMatchIn(item.data.name.orEmpty()) ||
+                                                whole.containsMatchIn(item.name.orEmpty())
+                                        }
+                                        all.filter { item -> groups.all { group -> group.any { names(item, it) } } }
                                     } else {
                                         found
                                     }
