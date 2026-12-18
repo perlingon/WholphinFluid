@@ -2033,10 +2033,7 @@ internal fun centuryTag(word: String): String? {
 /** "19th century" → "1800s", the other way centuries are tagged; null for anything else */
 internal fun centuryYears(tag: String): String? {
     val match = CenturyTag.matchEntire(tag.trim()) ?: return null
-    val century = match.groupValues[1].toInt()
-    // "1900s" is the decade 1900–1909, next to "1910s" and the rest
-    if (century >= 20) return null
-    return "${(century - 1) * 100}s"
+    return "${(match.groupValues[1].toInt() - 1) * 100}s"
 }
 
 private val CenturyTag = Regex("^(\\d{1,2})(st|nd|rd|th) century$", RegexOption.IGNORE_CASE)

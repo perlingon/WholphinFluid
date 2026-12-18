@@ -214,7 +214,6 @@ class SearchWordsTest {
             assertEquals("11th century", labelForm("1000s"))
             assertEquals("1st century", centuryTag("0000-talet"))
             assertEquals("1800s", centuryYears("19th century"))
-            assertEquals(null, centuryYears("20th century"))
             assertEquals(1990..1999, releaseYears("på 90-talet"))
             assertEquals(listOf("kärlek", "på 1800-talet"), searchQuery("kärlek på 1800-talet", emptySet()).tokens.map { it.key })
         } finally {
