@@ -8,10 +8,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -67,6 +69,7 @@ fun ScreenCornerNoteBadge(
         color = textColor,
         modifier =
             modifier
+                .shadow(2.dp, RoundedCornerShape(25))
                 .background(accent, shape = RoundedCornerShape(25))
                 .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
     )

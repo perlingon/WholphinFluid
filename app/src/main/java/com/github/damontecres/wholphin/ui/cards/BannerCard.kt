@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -261,6 +262,8 @@ fun BannerCard(
                         Box(
                             modifier =
                                 Modifier
+                                    // A new-thing note lifts a little off the picture
+                                    .then(if (accent) Modifier.shadow(2.dp, RoundedCornerShape(25)) else Modifier)
                                     .background(
                                         when {
                                             accent -> accentColor
