@@ -898,9 +898,9 @@
     <string name="current_note_season_premiere">Säsongspremiär</string>
     <string name="current_note_next_episode">Nästa avsnitt</string>
     <string name="current_note_new_season">Ny säsong</string>
-    <string name="current_note_new_series">Ny serie</string>
-    <string name="current_note_new_movie">Ny film</string>
-    <string name="current_note_sequel">Se uppföljaren!</string>
+    <string name="current_note_new_series">Ny serie!</string>
+    <string name="current_note_new_movie">Ny film!</string>
+    <string name="current_note_sequel">Se uppföljaren också!</string>
     <string name="current_note_watchlist">På din lista</string>
     <string name="current_note_daily_pick">Dagens tips</string>
     <string name="current_note_hidden_gem">Gömd pärla</string>
