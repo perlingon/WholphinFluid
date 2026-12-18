@@ -255,4 +255,19 @@ class CurrentRowTest {
             result.items.map { it.cardNote }.toSet(),
         )
     }
+
+    @Test
+    fun `today's pick always has a place`() {
+        val candidates =
+            List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
+                List(1) { candidate(CurrentRow.Kind.FILM_SERIES_NEXT) } +
+                List(3) { candidate(CurrentRow.Kind.NEW_MOVIE) } +
+                List(5) { candidate(CurrentRow.Kind.DISCOVER) }
+        val discover = candidates.filter { it.kind == CurrentRow.Kind.DISCOVER }.map { it.item.id }
+        val result = CurrentRow.choose(candidates, now)
+        Assert.assertEquals(8, result.items.size)
+        Assert.assertEquals(1, result.items.count { it.id in discover })
+        Assert.assertEquals(4, result.items.count { it.type == BaseItemKind.EPISODE })
+    }
 }

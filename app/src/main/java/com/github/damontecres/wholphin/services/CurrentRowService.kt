@@ -518,7 +518,11 @@ object CurrentRow {
         }
         // First at most half the row each for series and movies; then, if one side ran short, the
         // other fills the rest
+        // Today's pick always has a place (Per), on the movie side
+        val dailyPick = ordered.firstOrNull { it.kind == Kind.DISCOVER }
+        dailyPick?.let { pick(it, MAX_ITEMS / 2) }
         for (candidate in ordered) {
+            if (candidate === dailyPick) continue
             pick(candidate, MAX_ITEMS / 2)?.let { skipReasons[candidate] = it }
         }
         for (candidate in ordered) {
@@ -558,10 +562,11 @@ object CurrentRow {
         }
         if (notLogged > 0) log.append("\n  ($notLogged more watchlist/discover picks not listed)")
         // When one kind of row makes up most of it, the rest goes, for a clearer heading
-        val majority = majorityHeading(chosen.map { it.kind })
+        // (Today's pick stays whatever the rest is, and doesn't count for the heading)
+        val majority = majorityHeading(chosen.filter { it !== dailyPick }.map { it.kind })
         val shown =
             if (majority != null) {
-                chosen.filter { headingOf(it.kind) == majority }.also {
+                chosen.filter { headingOf(it.kind) == majority || it === dailyPick }.also {
                     if (it.size < chosen.size) {
                         log.append("\n  $majority is ${(MAJORITY * 100).toInt()} % or more: ${chosen.size - it.size} others dropped")
                     }
@@ -569,7 +574,7 @@ object CurrentRow {
             } else {
                 chosen
             }
-        val heading = headingFor(shown.map { it.kind })
+        val heading = headingFor(shown.filter { it !== dailyPick }.map { it.kind })
         log.append("\n  heading: $heading")
         // One line each, as logcat cuts long messages
         log.lines().forEach { Timber.tag(LOG_TAG).i(it) }
