@@ -390,16 +390,15 @@ class MediaInsightsService
             }
         }
 
-        /**
-         * The library genres and tags whose name or translation into the app's language holds
-         * [query] as whole words, plus each word's matches for a search of several words. Null
-         * when the plugin isn't there, has this turned off or fails
-         */
         // Recent label searches by query and language, shared by the rows of one search (each row
         // asks for the same one) and by searches typed again; kept for LABEL_SEARCH_KEEP_MS
         private val labelSearches = LinkedHashMap<String, Pair<Long, Deferred<LabelSearch?>>>()
 
-        /** Like [fetchLabels], once for each query for a while; a failed answer isn't kept */
+        /**
+         * The library genres and tags whose name or translation into the app's language holds
+         * [query] as whole words, plus each word's matches for a search of several words. Null
+         * when the plugin isn't there, has this turned off or fails. Asked once for each query for a while; a failed answer isn't kept
+         */
         suspend fun searchLabels(query: String): LabelSearch? {
             val key = Locale.getDefault().language + "|" + query.trim().lowercase()
             val now = System.currentTimeMillis()
