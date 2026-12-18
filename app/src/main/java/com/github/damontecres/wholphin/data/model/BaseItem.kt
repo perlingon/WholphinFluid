@@ -57,6 +57,8 @@ data class BaseItem(
     val cardNoteAccent: Boolean = false,
     /** The note is shown in the screen's top right corner while the card has focus, not on the card */
     val cardNoteInCorner: Boolean = false,
+    /** A wide card shows the episode's own still (with the logo) even where episode cards show their season */
+    val ownStillOnCard: Boolean = false,
 ) : CardGridItem {
     val id get() = data.id
 
@@ -108,6 +110,13 @@ data class BaseItem(
     val resumeMs get() = playbackPosition.inWholeMilliseconds
 
     val played get() = data.userData?.played ?: false
+
+    /**
+     * Where episode cards show their season's backdrop and the page the episode's picture, this
+     * episode's card shows its own still and the page its season's backdrop instead: partly
+     * watched or new episodes
+     */
+    val cardShowsOwnStill get() = ownStillOnCard || (playbackPosition > Duration.ZERO && !played)
 
     val favorite get() = data.userData?.isFavorite ?: false
 

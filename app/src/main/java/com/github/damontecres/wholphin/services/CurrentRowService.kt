@@ -737,6 +737,7 @@ object CurrentRow {
                     cardNoteArg = years,
                     cardNoteAccent = note in NEW_NOTES,
                     cardNoteInCorner = note != null && note !in CARD_NOTES,
+                    ownStillOnCard = it.kind == Kind.NEW_EPISODE,
                 )
             },
             heading,

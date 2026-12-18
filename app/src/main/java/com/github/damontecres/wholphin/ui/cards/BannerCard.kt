@@ -54,7 +54,6 @@ import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
-import kotlin.time.Duration
 
 /**
  * Displays an image as a card. If no image is available, the name will be shown instead
@@ -106,12 +105,12 @@ fun BannerCard(
             item.imageUrlOverride == null &&
             (imageType == ImageType.PRIMARY || imageType == ImageType.THUMB)
     // Where the page above shows the focused card's picture, an episode's card shows its season's
-    // backdrop instead (the series' when the season has none), unless it is partly watched
+    // backdrop instead (the series' when the season has none), unless it is partly watched or new
     val seasonPicture =
         item != null &&
             showsEpisodeImage &&
             LocalEpisodeCardsShowSeason.current &&
-            !(item.playbackPosition > Duration.ZERO && !item.played)
+            !item.cardShowsOwnStill
     // A wide movie or series card prefers the thumb; without one it shows the backdrop (see
     // ImageUrlService.getItemImageUrl), which gets the logo
     val wideTitleCard = item?.type == BaseItemKind.MOVIE || item?.type == BaseItemKind.SERIES
