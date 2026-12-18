@@ -12,12 +12,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,11 +53,15 @@ fun NavButtonRow(
     onHome: (() -> Unit)? = null,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
+    // The Start button only takes focus once the row has it (left from the first button), so
+    // focus coming into the row, eg when the page opens, lands on a button
+    var rowHasFocus by remember { mutableStateOf(false) }
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
+                .onFocusChanged { rowHasFocus = it.hasFocus }
                 .focusGroup()
                 .focusProperties {
                     onEnter = {
@@ -74,6 +82,7 @@ fun NavButtonRow(
                 icon = Icons.Default.Home,
                 text = stringResource(R.string.menu_start),
                 onClick = onHome,
+                modifier = Modifier.focusProperties { canFocus = rowHasFocus },
             )
         }
         // The page's name before the buttons: the buttons' size, weight and padding (none on the
