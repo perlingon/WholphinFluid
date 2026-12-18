@@ -102,6 +102,7 @@ import org.jellyfin.sdk.model.DateTime
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 @Composable
@@ -236,6 +237,20 @@ fun HomePage(
                 showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                 showViewMore = true,
                 onClickViewMore = onClickViewMore,
+                // Smaller cards in the first row and a lower logo, so the page navigation fits
+                // under the first row
+                firstRowCardScale = HOME_FIRST_ROW_SCALE,
+                headerComposable = { focusedItem ->
+                    HomePageHeader(
+                        item = focusedItem,
+                        showLogo = preferences.appPreferences.interfacePreferences.showLogos,
+                        logoMaxHeight = HOME_LOGO_MAX_HEIGHT,
+                        modifier =
+                            Modifier
+                                .padding(HeaderUtils.padding)
+                                .height(HeaderUtils.height - (72.dp - HOME_LOGO_MAX_HEIGHT)),
+                    )
+                },
                 belowFirstRow = {
                     HomePageNavigation(
                         libraries = libraries,
@@ -317,6 +332,7 @@ fun HomePageContent(
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit = { _, _ -> },
     focusFirstItem: Int = 0,
     belowFirstRow: (@Composable () -> Unit)? = null,
+    firstRowCardScale: Float = 1f,
 ) {
     // Before anything on the page has had focus (the nav drawer has it when the app starts), the
     // header and backdrop show the first item of the first row that has loaded
@@ -449,7 +465,16 @@ fun HomePageContent(
 
                                     is HomeRowLoadingState.Success -> {
                                         if (row.items.isNotEmpty()) {
-                                            val viewOptions = row.viewOptions
+                                            val viewOptions =
+                                                remember(row.viewOptions, rowIndex, firstRowWithItems, firstRowCardScale) {
+                                                    if (rowIndex == firstRowWithItems && firstRowCardScale != 1f) {
+                                                        row.viewOptions.copy(
+                                                            heightDp = (row.viewOptions.heightDp * firstRowCardScale).roundToInt(),
+                                                        )
+                                                    } else {
+                                                        row.viewOptions
+                                                    }
+                                                }
                                             ItemRow(
                                                 title = row.title.getString(),
                                                 items = row.items,
@@ -592,6 +617,7 @@ fun HomePageHeader(
     item: BaseItem?,
     showLogo: Boolean,
     modifier: Modifier = Modifier,
+    logoMaxHeight: Dp = 72.dp,
 ) {
     val isEpisode = item?.type == BaseItemKind.EPISODE
     val title =
@@ -625,6 +651,7 @@ fun HomePageHeader(
         endsAt = item?.data?.endDate,
         showLogo = showLogo,
         logoImageUrl = rememberLogoUrl(item),
+        logoMaxHeight = logoMaxHeight,
         modifier = modifier,
     )
 }
@@ -641,6 +668,7 @@ fun HomePageHeader(
     showLogo: Boolean,
     logoImageUrl: String?,
     modifier: Modifier = Modifier,
+    logoMaxHeight: Dp = 72.dp,
 ) {
     OnBackdropHeader {
         // Gap between the logo (or title) and the lines below it
@@ -656,7 +684,7 @@ fun HomePageHeader(
                 showLogo = showLogo,
                 // A little smaller than the detail pages' logo, so the rows fit below it
                 logoMaxWidth = 240.dp,
-                logoMaxHeight = 72.dp,
+                logoMaxHeight = logoMaxHeight,
                 modifier = Modifier.fillMaxWidth(),
             )
             Column(
@@ -828,5 +856,9 @@ fun HomePageViewMoreCard(
 // Tuning value: the home rows' cards at this share of the height set for the row, so the rows
 // fit on a wide (21:9) screen
 private const val HOME_CARD_SCALE = 0.88f
+
+// The home page's first row and logo, smaller so its page navigation fits (tuning values)
+private const val HOME_FIRST_ROW_SCALE = 0.8f
+private val HOME_LOGO_MAX_HEIGHT = 52.dp
 
 private fun HomeRowViewOptions.homeCardHeight() = (heightDp * HOME_CARD_SCALE).dp
