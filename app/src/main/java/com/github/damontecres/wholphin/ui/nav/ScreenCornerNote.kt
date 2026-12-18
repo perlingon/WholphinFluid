@@ -93,6 +93,8 @@ fun ScreenCornerNoteBadge(
 private val NoteIcons =
     mapOf(
         R.string.current_note_new_movie to R.drawable.ic_note_new_releases,
+        R.string.current_note_new_release to R.drawable.ic_note_new_releases,
+        R.string.current_note_new_in_library to R.drawable.ic_note_library_add,
         R.string.current_note_new_series to R.drawable.ic_note_new_releases,
         R.string.current_note_whole_series to R.drawable.ic_note_stacks,
         R.string.current_note_sequel to R.drawable.ic_note_double_arrow,

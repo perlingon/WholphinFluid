@@ -899,6 +899,8 @@
     <string name="current_note_new_season">Ny säsong</string>
     <string name="current_note_new_series">Ny serie</string>
     <string name="current_note_new_movie">Ny film</string>
+    <string name="current_note_new_release">Nysläppt</string>
+    <string name="current_note_new_in_library">Ny i biblioteket</string>
     <string name="current_note_whole_series">Hela serien tillagd</string>
     <string name="current_note_sequel">Se uppföljaren också</string>
     <string name="current_note_watchlist">På din lista</string>

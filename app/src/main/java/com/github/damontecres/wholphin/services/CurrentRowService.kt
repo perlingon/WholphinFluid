@@ -790,6 +790,8 @@ object CurrentRow {
             R.string.current_note_premiere,
             R.string.current_note_season_premiere,
             R.string.current_note_new_movie,
+            R.string.current_note_new_release,
+            R.string.current_note_new_in_library,
             R.string.current_note_new_season,
             R.string.current_note_new_series,
         )
@@ -802,6 +804,15 @@ object CurrentRow {
         episode: BaseItemDto,
         now: LocalDateTime,
     ): Boolean = episode.premiereDate?.isAfter(now.minusDays(NEW_EPISODE_AIRED_DAYS)) ?: true
+
+    /** Released this long ago or less, a new title counts as a new release rather than just new in the library */
+    const val NEW_RELEASE_DAYS = 137L
+
+    /** Premiered in the last [NEW_RELEASE_DAYS] days (about four and a half months); unknown counts as new */
+    fun isNewRelease(
+        item: BaseItemDto,
+        today: LocalDate,
+    ): Boolean = item.premiereDate?.toLocalDate()?.isAfter(today.minusDays(NEW_RELEASE_DAYS)) ?: true
 
     /** Why a candidate is in the row, shown on its card */
     @StringRes
@@ -832,14 +843,19 @@ object CurrentRow {
 
             Kind.NEW_SEASON -> {
                 if (candidate.item.type == BaseItemKind.SERIES || (candidate.item.data.parentIndexNumber ?: 1) <= 1) {
-                    R.string.current_note_new_series
+                    // A show that premiered lately, or an older one just added
+                    if (isNewRelease(candidate.item.data, today)) R.string.current_note_new_series else R.string.current_note_new_in_library
                 } else {
                     R.string.current_note_new_season
                 }
             }
 
             Kind.NEW_MOVIE -> {
-                if (candidate.wholeSeries) R.string.current_note_whole_series else R.string.current_note_new_movie
+                when {
+                    candidate.wholeSeries -> R.string.current_note_whole_series
+                    isNewRelease(candidate.item.data, today) -> R.string.current_note_new_release
+                    else -> R.string.current_note_new_in_library
+                }
             }
 
             Kind.FILM_SERIES_NEXT -> {

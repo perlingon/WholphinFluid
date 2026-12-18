@@ -269,6 +269,14 @@ class CurrentRowTest {
     }
 
     @Test
+    fun `a new movie is a new release for four and a half months, else new in the library`() {
+        fun note(premiere: LocalDateTime) =
+            CurrentRow.noteFor(candidate(CurrentRow.Kind.NEW_MOVIE, movie(daysAgo = 2, premiere = premiere)), now.toLocalDate())
+        Assert.assertEquals(R.string.current_note_new_release, note(now.minusDays(120)))
+        Assert.assertEquals(R.string.current_note_new_in_library, note(now.minusDays(160)))
+    }
+
+    @Test
     fun `today's pick always has a place`() {
         val candidates =
             List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
