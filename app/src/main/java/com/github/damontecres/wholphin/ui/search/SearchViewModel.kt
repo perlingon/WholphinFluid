@@ -72,6 +72,7 @@ import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
@@ -1865,6 +1866,8 @@ internal fun searchWords(query: String): List<String> {
     return if (words.size > 1) words.take(MAX_SEARCH_WORDS) else emptyList()
 }
 
+private val ShortYear = Regex("^'?(\\d{2})$")
+
 /** The words the search is read by, in English and the device's language */
 private val Words get() = SearchLanguage.active
 
@@ -1926,8 +1929,16 @@ internal fun releaseYears(text: String): IntRange? {
     return yearsOf(words.last())
 }
 
-/** "1994" → 1994..1994; a decade, short or in full ("90-talet", "1990s") → its ten years */
+/**
+ * "1994", or "94" / "'94" → 1994..1994 (two digits up to this year's are the 2000s); a decade,
+ * short or in full ("90-talet", "1990s") → its ten years
+ */
 private fun yearsOf(word: String): IntRange? {
+    ShortYear.matchEntire(word.trim())?.let { match ->
+        val digits = match.groupValues[1].toInt()
+        val year = digits + if (digits <= LocalDate.now().year % 100) 2000 else 1900
+        return year..year
+    }
     val match = Words.fullYears.matchEntire(decadeForm(word) ?: word.trim()) ?: return null
     val (digits, suffix) = match.destructured
     val year = digits.toInt()

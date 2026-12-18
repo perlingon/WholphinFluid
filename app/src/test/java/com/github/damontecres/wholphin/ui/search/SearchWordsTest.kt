@@ -158,6 +158,8 @@ class SearchWordsTest {
         assertEquals(2000..2009, releaseYears("gjorda på 2000-talet"))
         assertEquals(null, releaseYears("90-talet"))
         assertEquals(1982..1982, releaseYears("från 1982"))
+        assertEquals(1993..1993, releaseYears("Från 93"))
+        assertEquals(2004..2004, releaseYears("released in '04"))
         assertEquals(1980..1989, releaseYears("från 80-talet"))
         assertEquals(1990..1999, releaseYears("from the 90s"))
         assertEquals(1993..1993, releaseYears("released in 1993"))
