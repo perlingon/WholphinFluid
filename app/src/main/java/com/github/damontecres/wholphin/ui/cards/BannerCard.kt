@@ -241,6 +241,8 @@ fun BannerCard(
                         // A note that says something is new stands out on the accent colour, with
                         // white text where it reads well enough, else black, a little heavier
                         val accent = note != null && item?.cardNoteAccent == true
+                        // Other notes are the other way round: accent text on black
+                        val inverted = note != null && !accent
                         val accentColor = MaterialTheme.colorScheme.primary
                         val accentText =
                             remember(accentColor) {
@@ -254,15 +256,24 @@ fun BannerCard(
                             modifier =
                                 Modifier
                                     .background(
-                                        if (accent) accentColor else AppColors.TransparentBlack50,
+                                        when {
+                                            accent -> accentColor
+                                            inverted -> Color.Black
+                                            else -> AppColors.TransparentBlack50
+                                        },
                                         shape = RoundedCornerShape(25),
                                     ),
                         ) {
                             Text(
                                 text = text,
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (accent) FontWeight.Medium else null,
-                                color = if (accent) accentText else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (note != null) FontWeight.Medium else null,
+                                color =
+                                    when {
+                                        accent -> accentText
+                                        inverted -> accentColor
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
                                 modifier = Modifier.padding(Spacing.xs),
                             )
                         }
