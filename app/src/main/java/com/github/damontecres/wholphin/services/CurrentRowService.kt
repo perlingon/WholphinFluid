@@ -769,9 +769,11 @@ object CurrentRow {
     }
 
     // Notes that say something is new, which stand out on the accent colour
-    // Only episodes' notes are shown on the card; the rest go to the screen's corner
+    // Only these notes are shown on the card (unfinished titles and episodes); the rest go to the
+    // screen's corner
     private val CARD_NOTES =
         setOf(
+            R.string.current_note_resume,
             R.string.current_note_new_episode,
             R.string.current_note_premiere,
             R.string.current_note_season_premiere,
