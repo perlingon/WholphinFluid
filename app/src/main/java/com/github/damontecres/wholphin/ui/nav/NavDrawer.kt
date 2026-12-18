@@ -423,8 +423,7 @@ fun NavDrawer(
     fun openHome() {
         viewModel.setIndex(HOME_INDEX)
         if (destination is Destination.Home) {
-            viewModel.navigationManager.reloadHome()
-            onClearBackdrop.invoke()
+            // Already home: the menu just closes and focus goes back into the page
             scope.launch { enterPage() }
         } else {
             enterPageOnArrival = true
