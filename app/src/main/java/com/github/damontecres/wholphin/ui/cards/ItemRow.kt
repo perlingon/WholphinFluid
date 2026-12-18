@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.Dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -105,13 +106,14 @@ fun <T> ItemRow(
                     .focusRequester(focusRequester),
         ) {
             itemsIndexed(items) { index, item ->
+                // The last focused card is the one focus comes back to, also after it scrolled away
                 val cardModifier =
                     remember(index, position) {
                         if (index == position) {
                             Modifier.focusRequester(firstFocus)
                         } else {
                             Modifier
-                        }
+                        }.onFocusChanged { if (it.isFocused) position = index }
                     }
 
                 val onClick =

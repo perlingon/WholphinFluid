@@ -362,6 +362,7 @@ fun HomePageContent(
     var belowFirstRowFocused by remember { mutableStateOf(false) }
 
     val currentPosition by rememberUpdatedState(position)
+    val currentFirstRowWithItems by rememberUpdatedState(firstRowWithItems)
     val currentOnFocusPosition by rememberUpdatedState(onFocusPosition)
     val currentOnClickPlay by rememberUpdatedState(onClickPlay)
 
@@ -398,10 +399,14 @@ fun HomePageContent(
                 modifier =
                     Modifier
                         .focusProperties {
+                            // Coming in (e.g. down from the top menu): the active card, the one the
+                            // header shows; before anything had focus, the first row's first card
                             onEnter = {
-                                rowFocusRequesters.getOrNull(currentPosition.row)?.tryRequestFocus()
+                                val row = currentPosition.row.takeIf { it >= 0 } ?: currentFirstRowWithItems
+                                rowFocusRequesters.getOrNull(row)?.tryRequestFocus()
                             }
-                        }.fillMaxSize(),
+                        }.focusGroup()
+                        .fillMaxSize(),
             ) {
                 // Development switch, see BackdropDebug. Fading out keeps the space, so the rows stay put
                 Box(modifier = Modifier.alpha(if (BackdropDebug.hideInfo) 0f else 1f)) {
