@@ -583,33 +583,35 @@ class SearchViewModel
                         titleSearch(word, type, SURNAME_LOOKUP_LIMIT).any { whole.containsMatchIn(it.name.orEmpty()) }
                     }
                 if (inTitles) {
+                    Timber.d("Search: '%s' is in a title, not read as a surname", word)
                     null
                 } else {
-                    api.personApi
-                        .getPersons(searchTerm = word, limit = SURNAME_LOOKUP_LIMIT, fields = listOf(ItemFields.ITEM_COUNTS))
-                        .content.items
-                        .filter {
-                            it.name
-                                ?.trim()
-                                ?.substringAfterLast(' ')
-                                ?.equals(word, ignoreCase = true) == true
-                        }.map { it to (it.movieCount ?: 0) + (it.seriesCount ?: 0) }
-                        .filter { (_, titles) -> titles >= 2 }
-                        .maxByOrNull { (_, titles) -> titles }
-                        ?.first
-                        ?.let {
-                            SearchPerson(
-                                id = it.id,
-                                name = it.name.orEmpty(),
-                                imageUrl =
-                                    imageUrlService.getItemImageUrl(
-                                        itemId = it.id,
-                                        imageType = ImageType.PRIMARY,
-                                        fillHeight = PERSON_IMAGE_HEIGHT,
-                                        tag = it.imageTags?.get(ImageType.PRIMARY),
-                                    ),
-                            )
-                        }
+                    fun hasSurname(name: String?) = name?.trim()?.substringAfterLast(' ')?.equals(word, ignoreCase = true) == true
+                    // The people credited in two or more titles (Media Insights, or the app's own
+                    // list), most titles first; else the server's people with their title counts
+                    val frequent = frequentPeople(word).filter { hasSurname(it.name) }
+                    val person =
+                        frequent.maxByOrNull { it.libraryAppearances }?.let { it.id to it.name to it.data.imageTags }
+                            ?: api.personApi
+                                .getPersons(searchTerm = word, limit = SURNAME_LOOKUP_LIMIT, fields = listOf(ItemFields.ITEM_COUNTS))
+                                .content.items
+                                .filter { hasSurname(it.name) && (it.movieCount ?: 0) + (it.seriesCount ?: 0) >= 2 }
+                                .maxByOrNull { (it.movieCount ?: 0) + (it.seriesCount ?: 0) }
+                                ?.let { it.id to it.name to it.imageTags }
+                    person?.let { (idName, tags) ->
+                        val (id, name) = idName
+                        SearchPerson(
+                            id = id,
+                            name = name.orEmpty(),
+                            imageUrl =
+                                imageUrlService.getItemImageUrl(
+                                    itemId = id,
+                                    imageType = ImageType.PRIMARY,
+                                    fillHeight = PERSON_IMAGE_HEIGHT,
+                                    tag = tags?.get(ImageType.PRIMARY),
+                                ),
+                        )
+                    }
                 }
             } catch (ex: CancellationException) {
                 throw ex
