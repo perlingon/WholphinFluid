@@ -886,4 +886,9 @@
         <item quantity="other">\'%1$s\' %2$d sökträffar</item>
     </plurals>
     <string name="remove_recent_search">Ta bort från sökhistoriken</string>
+    <string name="watchlist_playlist">Watchlist-spellista</string>
+    <string name="current_row_continue">Fortsätt titta</string>
+    <string name="current_row_new_episodes">Nya avsnitt</string>
+    <string name="current_row_new_movies">Nytt i biblioteket</string>
+    <string name="current_row_mixed">Aktuellt just nu</string>
 </resources>

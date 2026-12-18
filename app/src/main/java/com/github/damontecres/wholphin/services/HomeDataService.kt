@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.data.model.createGenreDestination
 import com.github.damontecres.wholphin.data.model.createStudioDestination
 import com.github.damontecres.wholphin.preferences.HomePagePreferences
+import com.github.damontecres.wholphin.preferences.WATCHLIST_DEFAULT_NAME
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.HomeItemFields
 import com.github.damontecres.wholphin.ui.ProgramItemFields
@@ -79,6 +80,7 @@ class HomeDataService
         private val latestNextUpService: LatestNextUpService,
         private val imageUrlService: ImageUrlService,
         private val suggestionService: SuggestionService,
+        private val currentRowService: CurrentRowService,
     ) {
         /**
          * Fetch the data from the server for a given [HomeRowConfig]
@@ -157,6 +159,29 @@ class HomeDataService
                         viewOptions = row.viewOptions,
                         rowType = row,
                         showViewMore = combined.size >= limit,
+                    )
+                }
+
+                is HomeRowConfig.Current -> {
+                    val result =
+                        currentRowService.build(
+                            userId = userDto.id,
+                            watchlistName = prefs.watchlistPlaylist.ifBlank { WATCHLIST_DEFAULT_NAME },
+                        )
+                    Success(
+                        title =
+                            ResStringProvider(
+                                when (result.heading) {
+                                    CurrentRow.Heading.CONTINUE -> R.string.current_row_continue
+                                    CurrentRow.Heading.NEW_EPISODES -> R.string.current_row_new_episodes
+                                    CurrentRow.Heading.NEW_MOVIES -> R.string.current_row_new_movies
+                                    CurrentRow.Heading.MIXED -> R.string.current_row_mixed
+                                },
+                            ),
+                        items = result.items,
+                        viewOptions = row.viewOptions,
+                        rowType = row,
+                        showViewMore = false,
                     )
                 }
 

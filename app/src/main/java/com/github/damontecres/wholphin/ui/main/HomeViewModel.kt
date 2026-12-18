@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.main
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
@@ -13,6 +14,7 @@ import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.HomeDataService
 import com.github.damontecres.wholphin.services.HomePageResolvedSettings
+import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LatestNextUpService
@@ -33,6 +35,7 @@ import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.BackdropPrebaker
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.util.EmptyStringProvider
+import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
@@ -155,9 +158,21 @@ class HomeViewModel
 
         suspend fun loadHomeRows(
             userDto: ServerUserConfig,
-            settings: HomePageResolvedSettings,
+            resolvedSettings: HomePageResolvedSettings,
         ) {
             Timber.i("Starting loadHomeRows")
+            // The current row always comes first, whatever the home page settings hold
+            val settings =
+                resolvedSettings.copy(
+                    rows =
+                        listOf(
+                            HomeRowConfigDisplay(
+                                id = CURRENT_ROW_ID,
+                                title = ResStringProvider(R.string.current_row_mixed),
+                                config = HomeRowConfig.Current(),
+                            ),
+                        ) + resolvedSettings.rows.filterNot { it.config is HomeRowConfig.Current },
+                )
             try {
                 val preferences = userPreferencesService.getCurrent()
                 val prefs = preferences.appPreferences.homePagePreferences
@@ -437,6 +452,9 @@ class HomeViewModel
 
 // Longest the loading spinner waits for the first backdrop on the home page
 private const val FIRST_BACKDROP_WAIT_MS = 2000L
+
+// Id of the current row, apart from the ids of the rows in the home page settings
+private const val CURRENT_ROW_ID = -100
 
 data class HomeState(
     val loadingState: LoadingState,

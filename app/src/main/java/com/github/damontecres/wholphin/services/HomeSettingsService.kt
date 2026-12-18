@@ -568,6 +568,14 @@ class HomeSettingsService
                     )
                 }
 
+                is HomeRowConfig.Current -> {
+                    HomeRowConfigDisplay(
+                        id = id,
+                        title = ResStringProvider(R.string.current_row_mixed),
+                        config,
+                    )
+                }
+
                 is HomeRowConfig.CustomEndpoint -> {
                     HomeRowConfigDisplay(
                         id = id,

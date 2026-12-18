@@ -1,0 +1,481 @@
+package com.github.damontecres.wholphin.services
+
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.SlimItemFields
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.extensions.playlistApi
+import org.jellyfin.sdk.api.client.extensions.showApi
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.MediaType
+import org.jellyfin.sdk.model.api.SortOrder
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import org.jellyfin.sdk.model.api.request.GetNextUpRequest
+import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
+import org.jellyfin.sdk.model.api.request.GetResumeItemsRequest
+import timber.log.Timber
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.random.Random
+
+/**
+ * The home page's first row: a short list (at most [CurrentRow.MAX_ITEMS]) of what is most worth
+ * watching right now. Candidates are scored (see [CurrentRow]) and the best kept:
+ * - unfinished titles first (at most one movie and two episodes)
+ * - a new episode of a series still on the air, when it is the next one to watch
+ * - a new series or season: its first episode, with the season's backdrop
+ * - movies added lately and not seen; of a film series added together, only the first unseen part
+ * - one title from the watchlist playlist, and one good unseen movie, when there is room
+ */
+@Singleton
+class CurrentRowService
+    @Inject
+    constructor(
+        private val api: ApiClient,
+        private val franchiseService: FranchiseService,
+        private val playlistCreator: PlaylistCreator,
+        private val imageUrlService: ImageUrlService,
+    ) {
+        suspend fun build(
+            userId: UUID,
+            watchlistName: String,
+            now: LocalDateTime = LocalDateTime.now(),
+        ): CurrentRow.Result =
+            coroutineScope {
+                val resume = async { safely { resume(userId) } }
+                val nextUp = async { safely { newNextEpisodes(userId, now) } }
+                val seasons = async { safely { newSeasons(userId, now) } }
+                val movies = async { safely { newMovies(userId, now) } }
+                val watchlist = async { safely { watchlist(userId, watchlistName) } }
+                val discover = async { safely { discover(userId, now) } }
+                val candidates =
+                    resume.await() + nextUp.await() + seasons.await() + movies.await() +
+                        watchlist.await() + discover.await()
+                CurrentRow.choose(candidates, now)
+            }
+
+        private suspend fun safely(block: suspend () -> List<CurrentRow.Candidate>): List<CurrentRow.Candidate> =
+            try {
+                block()
+            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Current row: a part failed")
+                emptyList()
+            }
+
+        private suspend fun resume(userId: UUID): List<CurrentRow.Candidate> =
+            api.libraryApi
+                .getResumeItems(
+                    GetResumeItemsRequest(
+                        userId = userId,
+                        fields = Fields,
+                        limit = 12,
+                        mediaTypes = listOf(MediaType.VIDEO),
+                        enableTotalRecordCount = false,
+                    ),
+                ).content.items
+                .mapNotNull { dto ->
+                    val kind =
+                        when (dto.type) {
+                            BaseItemKind.MOVIE -> CurrentRow.Kind.RESUME_MOVIE
+                            BaseItemKind.EPISODE -> CurrentRow.Kind.RESUME_EPISODE
+                            else -> return@mapNotNull null
+                        }
+                    CurrentRow.Candidate(BaseItem(dto), kind, dto.userData?.lastPlayedDate)
+                }
+
+        /** Next episodes (all earlier ones seen) added lately, of series still on the air */
+        private suspend fun newNextEpisodes(
+            userId: UUID,
+            now: LocalDateTime,
+        ): List<CurrentRow.Candidate> {
+            val since = now.minusDays(CurrentRow.NEW_EPISODE_DAYS)
+            val episodes =
+                api.showApi
+                    .getNextUp(
+                        GetNextUpRequest(
+                            userId = userId,
+                            fields = Fields,
+                            limit = 50,
+                            enableResumable = false,
+                            enableRewatching = false,
+                            enableUserData = true,
+                            enableTotalRecordCount = false,
+                        ),
+                    ).content.items
+                    .filter { it.dateCreated?.isAfter(since) == true }
+            if (episodes.isEmpty()) return emptyList()
+            val airing = airingSeries(userId, episodes.mapNotNull { it.seriesId }.distinct())
+            return episodes
+                .filter { it.seriesId in airing }
+                .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.NEW_EPISODE, it.dateCreated) }
+        }
+
+        private suspend fun airingSeries(
+            userId: UUID,
+            ids: List<UUID>,
+        ): Set<UUID> =
+            api.libraryApi
+                .getItems(GetItemsRequest(userId = userId, ids = ids, enableImages = false, enableUserData = false))
+                .content.items
+                .filter { it.status.equals("Continuing", ignoreCase = true) }
+                .map { it.id }
+                .toSet()
+
+        /** New series and new seasons: the season's first episode, added lately and not seen */
+        private suspend fun newSeasons(
+            userId: UUID,
+            now: LocalDateTime,
+        ): List<CurrentRow.Candidate> {
+            val episodes =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            userId = userId,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            recursive = true,
+                            isPlayed = false,
+                            minDateCreated = now.minusDays(CurrentRow.NEW_SEASON_DAYS),
+                            sortBy = listOf(ItemSortBy.DATE_CREATED),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            fields = Fields,
+                            limit = 300,
+                            enableTotalRecordCount = false,
+                        ),
+                    ).content.items
+            return CurrentRow
+                .seasonStarts(episodes)
+                .map { dto ->
+                    val item = BaseItem(dto)
+                    // The season's backdrop (or the series' backdrop for that season)
+                    val backdrop = imageUrlService.getItemImageUrl(item, ImageType.BACKDROP)
+                    CurrentRow.Candidate(item.copy(imageUrlOverride = backdrop), CurrentRow.Kind.NEW_SEASON, dto.dateCreated)
+                }
+        }
+
+        private suspend fun newMovies(
+            userId: UUID,
+            now: LocalDateTime,
+        ): List<CurrentRow.Candidate> {
+            val movies =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            userId = userId,
+                            includeItemTypes = listOf(BaseItemKind.MOVIE),
+                            recursive = true,
+                            isPlayed = false,
+                            minDateCreated = now.minusDays(CurrentRow.NEW_MOVIE_THIS_YEAR_DAYS),
+                            sortBy = listOf(ItemSortBy.DATE_CREATED),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            fields = Fields + ItemFields.PROVIDER_IDS,
+                            limit = 50,
+                            enableTotalRecordCount = false,
+                        ),
+                    ).content.items
+                    .filter { CurrentRow.isNewMovie(it, now) }
+            // A film series added together shows only its first unseen part
+            val (together, alone) = CurrentRow.splitFilmSeries(movies)
+            val firstParts =
+                together.mapNotNull { group ->
+                    val newest = group.maxBy { it.dateCreated ?: LocalDateTime.MIN }
+                    val franchise = franchiseService.franchiseOf(BaseItem(newest))
+                    val first =
+                        franchise?.movies?.firstOrNull { it.data.userData?.played != true }
+                            ?: BaseItem(group.minBy { it.productionYear ?: Int.MAX_VALUE })
+                    CurrentRow.Candidate(first, CurrentRow.Kind.NEW_MOVIE, newest.dateCreated)
+                }
+            return alone.map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.NEW_MOVIE, it.dateCreated) } + firstParts
+        }
+
+        /** Unseen titles of the watchlist playlist, the oldest saved first */
+        private suspend fun watchlist(
+            userId: UUID,
+            name: String,
+        ): List<CurrentRow.Candidate> {
+            val playlist =
+                playlistCreator
+                    .getServerPlaylists(name, null)
+                    .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return emptyList()
+            return api.playlistApi
+                .getPlaylistItems(GetPlaylistItemsRequest(playlistId = playlist.id, userId = userId, fields = Fields))
+                .content.items
+                .filter { it.userData?.played != true }
+                .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.WATCHLIST, null) }
+        }
+
+        /** Good unseen movies: high ratings, a hidden gem, or released around this time of year */
+        private suspend fun discover(
+            userId: UUID,
+            now: LocalDateTime,
+        ): List<CurrentRow.Candidate> =
+            api.libraryApi
+                .getItems(
+                    GetItemsRequest(
+                        userId = userId,
+                        includeItemTypes = listOf(BaseItemKind.MOVIE),
+                        recursive = true,
+                        isPlayed = false,
+                        sortBy = listOf(ItemSortBy.COMMUNITY_RATING),
+                        sortOrder = listOf(SortOrder.DESCENDING),
+                        fields = Fields + ItemFields.TAGS,
+                        limit = 400,
+                        enableTotalRecordCount = false,
+                    ),
+                ).content.items
+                .filter { CurrentRow.isWorthDiscovering(it, now.toLocalDate()) }
+                .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.DISCOVER, null) }
+
+        private companion object {
+            val Fields = SlimItemFields + ItemFields.DATE_CREATED + ItemFields.PRIMARY_IMAGE_ASPECT_RATIO
+        }
+    }
+
+/**
+ * The rules of the home page's first row, apart from the server (see [CurrentRowService])
+ */
+object CurrentRow {
+    const val MAX_ITEMS = 8
+
+    // How long things count as new (tuning values)
+    const val NEW_EPISODE_DAYS = 21L
+    const val NEW_SEASON_DAYS = 21L
+    const val NEW_MOVIE_DAYS = 14L
+
+    // A movie released this year stays a little longer
+    const val NEW_MOVIE_THIS_YEAR_DAYS = 30L
+
+    // Movies of one film series added within this many days count as added together
+    const val FILM_SERIES_DAYS = 7L
+
+    enum class Kind(
+        /** Base score: higher comes first */
+        val base: Double,
+        /** At most this many in the row */
+        val max: Int,
+    ) {
+        RESUME_MOVIE(1000.0, 1),
+        RESUME_EPISODE(1000.0, 2),
+        NEW_EPISODE(800.0, 3),
+        NEW_SEASON(750.0, 2),
+        NEW_MOVIE(700.0, 3),
+        WATCHLIST(400.0, 1),
+        DISCOVER(300.0, 1),
+        ;
+
+        val isResume get() = this == RESUME_MOVIE || this == RESUME_EPISODE
+        val isEpisode get() = this == NEW_EPISODE || this == NEW_SEASON
+    }
+
+    data class Candidate(
+        val item: BaseItem,
+        val kind: Kind,
+        /** When it was played (unfinished titles) or added (new ones) */
+        val date: LocalDateTime?,
+    )
+
+    /** What the row shows, and what its heading says */
+    enum class Heading { CONTINUE, NEW_EPISODES, NEW_MOVIES, MIXED }
+
+    data class Result(
+        val items: List<BaseItem>,
+        val heading: Heading,
+    )
+
+    /** The score of a candidate: its kind, less a little for each day since it was played or added */
+    fun score(
+        candidate: Candidate,
+        now: LocalDateTime,
+    ): Double {
+        val days = candidate.date?.let { ChronoUnit.HOURS.between(it, now) / 24.0 }?.coerceAtLeast(0.0) ?: 0.0
+        val perDay =
+            when (candidate.kind) {
+                Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> 1.0
+                Kind.NEW_EPISODE, Kind.NEW_SEASON -> 5.0
+                Kind.NEW_MOVIE -> 10.0
+                Kind.WATCHLIST, Kind.DISCOVER -> 0.0
+            }
+        val thisYear =
+            if (candidate.kind == Kind.NEW_MOVIE && candidate.item.data.productionYear == now.year) 50.0 else 0.0
+        return candidate.kind.base - days * perDay + thisYear
+    }
+
+    /**
+     * The row: the best candidates, each kind at most [Kind.max] times, each title and series
+     * once, at most [MAX_ITEMS]. The watchlist and discover picks change once a day
+     */
+    fun choose(
+        candidates: List<Candidate>,
+        now: LocalDateTime,
+    ): Result {
+        val random = Random(now.toLocalDate().toEpochDay())
+        val daily =
+            candidates
+                .filter { it.kind == Kind.WATCHLIST || it.kind == Kind.DISCOVER }
+                .groupBy { it.kind }
+                .mapValues { (_, list) -> list.shuffled(random) }
+                .values
+                .flatten()
+        val ordered =
+            (candidates.filter { it.kind != Kind.WATCHLIST && it.kind != Kind.DISCOVER } + daily)
+                .sortedByDescending { score(it, now) }
+        val chosen = mutableListOf<Candidate>()
+        val ids = mutableSetOf<UUID>()
+        val series = mutableSetOf<UUID>()
+        val perKind = mutableMapOf<Kind, Int>()
+        val log = StringBuilder("Current row, ${candidates.size} candidates (score, kind, title, added/played: result)")
+        for (candidate in ordered) {
+            val id = candidate.item.id
+            val seriesId = candidate.item.data.seriesId ?: candidate.item.id.takeIf { candidate.item.type == BaseItemKind.SERIES }
+            val skipped =
+                when {
+                    chosen.size >= MAX_ITEMS -> "row full"
+                    id in ids -> "already in the row"
+                    seriesId != null && seriesId in series -> "series already in the row"
+                    (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
+                    else -> null
+                }
+            log
+                .append("\n  ")
+                .append("%.1f".format(java.util.Locale.ROOT, score(candidate, now)))
+                .append(", ${candidate.kind}, ${describe(candidate.item)}, ${candidate.date?.toLocalDate() ?: "-"}: ")
+                .append(skipped ?: "SHOWN #${chosen.size + 1}")
+            if (skipped != null) continue
+            chosen.add(candidate)
+            ids.add(id)
+            seriesId?.let { series.add(it) }
+            perKind[candidate.kind] = (perKind[candidate.kind] ?: 0) + 1
+        }
+        // When one kind of row makes up most of it, the rest goes, for a clearer heading
+        val majority = majorityHeading(chosen.map { it.kind })
+        val shown =
+            if (majority != null) {
+                chosen.filter { headingOf(it.kind) == majority }.also {
+                    if (it.size < chosen.size) {
+                        log.append("\n  $majority is ${(MAJORITY * 100).toInt()} % or more: ${chosen.size - it.size} others dropped")
+                    }
+                }
+            } else {
+                chosen
+            }
+        val heading = headingFor(shown.map { it.kind })
+        log.append("\n  heading: $heading")
+        // One line each, as logcat cuts long messages
+        log.lines().forEach { Timber.tag(LOG_TAG).i(it) }
+        return Result(shown.map { it.item }, heading)
+    }
+
+    // The share of one kind of row (see headingOf) above which the others are dropped (tuning value)
+    const val MAJORITY = 0.7
+
+    /** The heading a kind would give the row on its own; null for kinds that don't make one */
+    fun headingOf(kind: Kind): Heading? =
+        when {
+            kind.isResume -> Heading.CONTINUE
+            kind.isEpisode -> Heading.NEW_EPISODES
+            kind == Kind.NEW_MOVIE -> Heading.NEW_MOVIES
+            else -> null
+        }
+
+    /** The heading that makes up at least [MAJORITY] of the row, if any */
+    fun majorityHeading(kinds: List<Kind>): Heading? {
+        if (kinds.isEmpty()) return null
+        return kinds
+            .mapNotNull { headingOf(it) }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .firstOrNull { it.value >= kinds.size * MAJORITY }
+            ?.key
+    }
+
+    private fun describe(item: BaseItem): String =
+        if (item.type == BaseItemKind.EPISODE) {
+            "${item.data.seriesName} S${item.data.parentIndexNumber}E${item.data.indexNumber}"
+        } else {
+            "${item.name} (${item.data.productionYear ?: "?"})"
+        }
+
+    /** Logcat tag of the row's choices: adb logcat -s CurrentRow */
+    const val LOG_TAG = "CurrentRow"
+
+    fun headingFor(kinds: List<Kind>): Heading =
+        when {
+            kinds.isNotEmpty() && kinds.all { it.isResume } -> Heading.CONTINUE
+            kinds.isNotEmpty() && kinds.all { it.isEpisode } -> Heading.NEW_EPISODES
+            kinds.isNotEmpty() && kinds.all { it == Kind.NEW_MOVIE } -> Heading.NEW_MOVIES
+            else -> Heading.MIXED
+        }
+
+    /** Added in the last [NEW_MOVIE_DAYS] days, or [NEW_MOVIE_THIS_YEAR_DAYS] for this year's movies */
+    fun isNewMovie(
+        movie: BaseItemDto,
+        now: LocalDateTime,
+    ): Boolean {
+        val added = movie.dateCreated ?: return false
+        val days = if (movie.productionYear == now.year) NEW_MOVIE_THIS_YEAR_DAYS else NEW_MOVIE_DAYS
+        return added.isAfter(now.minusDays(days))
+    }
+
+    /**
+     * Splits new movies into film series added together (two or more parts of one TMDb collection
+     * added within [FILM_SERIES_DAYS] days of each other) and the rest
+     */
+    fun splitFilmSeries(movies: List<BaseItemDto>): Pair<List<List<BaseItemDto>>, List<BaseItemDto>> {
+        val byCollection = movies.groupBy { it.providerIds?.get(TMDB_COLLECTION) }
+        val together = mutableListOf<List<BaseItemDto>>()
+        val alone = mutableListOf<BaseItemDto>()
+        byCollection.forEach { (collection, group) ->
+            val dates = group.mapNotNull { it.dateCreated }
+            val addedTogether =
+                collection != null &&
+                    group.size >= 2 &&
+                    dates.size == group.size &&
+                    ChronoUnit.DAYS.between(dates.min(), dates.max()) <= FILM_SERIES_DAYS
+            if (addedTogether) together.add(group) else alone.addAll(group)
+        }
+        return together to alone
+    }
+
+    /**
+     * Of unseen episodes added lately, the first episode of each season that is new: its first
+     * episode is among them (a new series counts as a new season 1). Specials are left out
+     */
+    fun seasonStarts(episodes: List<BaseItemDto>): List<BaseItemDto> =
+        episodes
+            .filter { (it.parentIndexNumber ?: 0) > 0 }
+            .groupBy { it.seasonId ?: it.parentId }
+            .mapNotNull { (_, season) -> season.minByOrNull { it.indexNumber ?: Int.MAX_VALUE } }
+            .filter { (it.indexNumber ?: Int.MAX_VALUE) <= 1 }
+
+    /**
+     * A good movie to suggest: high critic or audience ratings, a hidden gem (Media Insights'
+     * "Underseen" tag), or a decent one released around this time of year
+     */
+    fun isWorthDiscovering(
+        movie: BaseItemDto,
+        today: LocalDate,
+    ): Boolean {
+        val critic = movie.criticRating ?: 0f
+        val audience = movie.communityRating ?: 0f
+        if (critic >= 80f || audience >= 7.5f) return true
+        if (movie.tags.orEmpty().any { it.equals("Underseen", ignoreCase = true) }) return true
+        val premiere = movie.premiereDate?.toLocalDate() ?: return false
+        val thisYears = premiere.withYear(today.year)
+        val daysApart = kotlin.math.abs(ChronoUnit.DAYS.between(thisYears, today))
+        return daysApart <= 14 && (critic >= 65f || audience >= 6.5f)
+    }
+
+    private const val TMDB_COLLECTION = "TmdbCollection"
+}

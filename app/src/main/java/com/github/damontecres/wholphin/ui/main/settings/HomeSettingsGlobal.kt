@@ -98,6 +98,18 @@ fun HomeSettingsGlobal(
                     modifier = Modifier,
                 )
             }
+            item {
+                ComposablePreference(
+                    preference = AppPreference.WatchlistPlaylist,
+                    value = AppPreference.WatchlistPlaylist.getter.invoke(preferences),
+                    onValueChange = {
+                        val newPrefs = AppPreference.WatchlistPlaylist.setter.invoke(preferences, it)
+                        onPreferenceChange.invoke(newPrefs)
+                    },
+                    onNavigate = {},
+                    modifier = Modifier,
+                )
+            }
             item { HorizontalDivider() }
             item {
                 HomeSettingsListItem(
