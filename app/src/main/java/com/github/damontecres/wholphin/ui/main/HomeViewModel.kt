@@ -85,7 +85,7 @@ class HomeViewModel
         val state: StateFlow<HomeState> = _state
 
         /** The user's libraries, for the home page's page navigation */
-        val libraries = navDrawerService.state.map { it.allLibraries }
+        val libraries by lazy { navDrawerService.state.map { it.allLibraries } }
 
         private var dataLoadingJob: Job? = null
 
