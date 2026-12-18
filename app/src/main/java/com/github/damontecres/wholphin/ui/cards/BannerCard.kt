@@ -254,10 +254,10 @@ fun BannerCard(
                             modifier =
                                 Modifier
                                     .background(
-                                        if (isNote) Color.Black else AppColors.TransparentBlack50,
+                                        if (isNote) Color.Black.copy(alpha = NOTE_BACKGROUND_ALPHA) else AppColors.TransparentBlack50,
                                         shape = RoundedCornerShape(25),
                                     )
-                                    // A faint white outline around a note
+                                    // A white outline around a note
                                     .then(
                                         if (isNote) {
                                             Modifier.border(1.dp, Color.White.copy(alpha = NOTE_OUTLINE_ALPHA), RoundedCornerShape(25))
@@ -433,7 +433,8 @@ object OpenedFromHeaderRow {
 // Cards at least this wide for their height count as wide (16:9 is about 1.78)
 private const val WIDE_CARD_RATIO = 1.5f
 
-// The note's white outline, mostly see-through (tuning value)
-private const val NOTE_OUTLINE_ALPHA = 0.1f
+// The note's white outline and black background, a little see-through
+private const val NOTE_OUTLINE_ALPHA = 0.9f
+private const val NOTE_BACKGROUND_ALPHA = 0.92f
 
 // White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
