@@ -1,11 +1,18 @@
 package com.github.damontecres.wholphin.ui.search
 
+import com.github.damontecres.wholphin.ui.search.words.SearchLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class SearchWordsTest {
+    @Before
+    fun swedishAndEnglish() {
+        SearchLanguage.languageOverride = "sv"
+    }
+
     @Test
     fun splitsAtSpacesAndCommas() {
         assertEquals(listOf("snow", "western", "train"), searchWords(" snow, western  train "))

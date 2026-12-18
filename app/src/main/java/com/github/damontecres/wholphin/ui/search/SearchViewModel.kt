@@ -37,6 +37,7 @@ import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.search.words.SearchLanguage
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.toBaseItems
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -1800,7 +1801,7 @@ internal fun searchQuery(
             (MAX_PHRASE_WORDS downTo 2).firstOrNull { n ->
                 if (i + n > words.size) return@firstOrNull false
                 val run = words.subList(i, i + n).joinToString(" ").lowercase()
-                run in people || run in phrases || run in GenreShortForms
+                run in people || run in phrases || run in Words.shortForms
             }
         if (n != null) {
             val run = words.subList(i, i + n).joinToString(" ")
@@ -1809,10 +1810,10 @@ internal fun searchQuery(
         } else {
             val word = words[i].lowercase()
             when {
-                word in AndWords || word in OrWords -> {
+                word in Words.joinWords -> {
                     // Only between words; two in a row count as the last one
                     if (parts.lastOrNull() is SearchPart.Operator) parts.removeAt(parts.lastIndex)
-                    if (parts.isNotEmpty()) parts.add(SearchPart.Operator(words[i], isOr = word in OrWords))
+                    if (parts.isNotEmpty()) parts.add(SearchPart.Operator(words[i], isOr = word in Words.or))
                 }
 
                 else -> {
@@ -1842,7 +1843,7 @@ internal fun surnameWords(query: String): List<String> =
         .take(MAX_SEARCH_WORDS * 2)
         .map { it.lowercase() }
         .filter {
-            it.length >= 3 && it.all { c -> c.isLetter() || c == '-' || c == '\'' } && it !in JoinWords && it !in ReleaseVerbWords
+            it.length >= 3 && it.all { c -> c.isLetter() || c == '-' || c == '\'' } && it !in Words.joinWords && it !in Words.phraseWords
         }.distinct()
 
 /** Every run of two or three words in a search (lower case): the places a person's name could be */
@@ -1859,66 +1860,13 @@ internal fun searchWords(query: String): List<String> {
         query
             .trim()
             .split(Regex("[\\s,]+"))
-            .filter { it.isNotEmpty() && it.lowercase() !in JoinWords }
+            .filter { it.isNotEmpty() && it.lowercase() !in Words.joinWords }
             .distinctBy { it.lowercase() }
     return if (words.size > 1) words.take(MAX_SEARCH_WORDS) else emptyList()
 }
 
-/** Words that join others: "drama och komedi", "natur eller rymden" (see [searchQuery]) */
-private val AndWords = setOf("och", "and", "&")
-
-private val OrWords = setOf("eller", "or")
-
-private val JoinWords = AndWords + OrWords
-
-private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNORE_CASE)
-
-// Ways of saying a title came out, each a run of words (lower case)
-private val ReleaseVerbs =
-    listOf(
-        "gjord",
-        "gjorda",
-        "släppt",
-        "släppta",
-        "utgiven",
-        "utgivna",
-        "inspelad",
-        "inspelade",
-        "kom ut",
-        "kommit ut",
-        "premiär",
-        "hade premiär",
-        "från",
-        "made",
-        "released",
-        "filmed",
-        "shot",
-        "came out",
-        "premiered",
-        "from",
-    ).map { it.split(" ") }
-
-// Ways of saying when a story is set, each a run of words (lower case)
-private val SettingVerbs =
-    listOf(
-        "utspelar sig",
-        "utspelas",
-        "som utspelar sig",
-        "som utspelas",
-        "utspelade sig",
-        "som utspelade sig",
-        "handlingen utspelar sig",
-        "set",
-        "takes place",
-        "taking place",
-        "that takes place",
-        "happens",
-    ).map { it.split(" ") }
-
-// Single words of these, never read as a surname
-private val ReleaseVerbWords = (ReleaseVerbs + SettingVerbs).flatten().toSet()
-private val ReleasePrepositions = setOf("på", "i", "in", "under", "during")
-private val FullYears = Regex("^(\\d{4})(s|-tal|-talet)?$", RegexOption.IGNORE_CASE)
+/** The words the search is read by, in English and the device's language */
+private val Words get() = SearchLanguage.active
 
 /**
  * The number of words of a release phrase starting at [start] of [words] ("gjord på 90-talet",
@@ -1927,7 +1875,7 @@ private val FullYears = Regex("^(\\d{4})(s|-tal|-talet)?$", RegexOption.IGNORE_C
 internal fun releaseRun(
     words: List<String>,
     start: Int,
-): Int? = phraseRun(words, start, ReleaseVerbs) { yearsOf(it) != null }
+): Int? = phraseRun(words, start, Words.releaseRuns) { yearsOf(it) != null }
 
 /**
  * The number of words of a setting phrase starting at [start] of [words] ("utspelar sig på
@@ -1936,7 +1884,7 @@ internal fun releaseRun(
 internal fun settingRun(
     words: List<String>,
     start: Int,
-): Int? = phraseRun(words, start, SettingVerbs) { settingDecadeOf(it) != null }
+): Int? = phraseRun(words, start, Words.settingRuns) { settingDecadeOf(it) != null }
 
 /** The decade tag a setting phrase stands for ("set in the 80s": "1980s"), or null */
 internal fun settingDecade(text: String): String? {
@@ -1948,7 +1896,7 @@ internal fun settingDecade(text: String): String? {
 /** A decade, short or in full, in full: "80s" → "1980s", "1940-talet" stays */
 private fun settingDecadeOf(word: String): String? {
     val full = decadeForm(word) ?: word.trim()
-    val match = FullYears.matchEntire(full) ?: return null
+    val match = Words.fullYears.matchEntire(full) ?: return null
     val (digits, suffix) = match.destructured
     return full.takeIf { suffix.isNotEmpty() && digits.toInt() % 10 == 0 }
 }
@@ -1965,8 +1913,8 @@ private fun phraseRun(
             .filter { verb -> verb.indices.all { words.getOrNull(start + it)?.lowercase() == verb[it] } }
             .maxByOrNull { it.size } ?: return null
     var i = start + verb.size
-    if (words.getOrNull(i)?.lowercase() in ReleasePrepositions) i++
-    if (words.getOrNull(i)?.lowercase() == "the") i++
+    if (words.getOrNull(i)?.lowercase() in Words.prepositions) i++
+    if (words.getOrNull(i)?.lowercase() in Words.articles) i++
     val word = words.getOrNull(i) ?: return null
     return if (last(word)) i - start + 1 else null
 }
@@ -1980,7 +1928,7 @@ internal fun releaseYears(text: String): IntRange? {
 
 /** "1994" → 1994..1994; a decade, short or in full ("90-talet", "1990s") → its ten years */
 private fun yearsOf(word: String): IntRange? {
-    val match = FullYears.matchEntire(decadeForm(word) ?: word.trim()) ?: return null
+    val match = Words.fullYears.matchEntire(decadeForm(word) ?: word.trim()) ?: return null
     val (digits, suffix) = match.destructured
     val year = digits.toInt()
     return when {
@@ -1994,17 +1942,7 @@ private fun yearsOf(word: String): IntRange? {
  * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and
  * common short forms of a genre or tag as it is written ("scifi" as "Science Fiction")
  */
-internal fun labelForm(word: String): String = settingDecade(word) ?: decadeForm(word) ?: GenreShortForms[word.trim().lowercase()] ?: word
-
-private val GenreShortForms =
-    mapOf(
-        "scifi" to "Science Fiction",
-        "sci-fi" to "Science Fiction",
-        "syfy" to "Science Fiction",
-        "romkom" to "romcom",
-        // Two words: read as one by searchQuery
-        "sci fi" to "Science Fiction",
-    )
+internal fun labelForm(word: String): String = settingDecade(word) ?: decadeForm(word) ?: Words.shortForms[word.trim().lowercase()] ?: word
 
 /**
  * A decade written with two digits, in full, the way decade tags are written: "80-talet" →
@@ -2012,11 +1950,11 @@ private val GenreShortForms =
  * rest the 1900s. Null for anything else, a full decade like "1970s" included
  */
 internal fun decadeForm(word: String): String? {
-    val match = ShortDecade.matchEntire(word.trim()) ?: return null
+    val words = Words
+    val match = words.shortDecade.matchEntire(word.trim()) ?: return null
     val (digits, suffix) = match.destructured
     val century = if (digits.toInt() <= 20) "20" else "19"
-    val ending = if (suffix.lowercase() == "s") "s" else "-talet"
-    return century + digits + ending
+    return century + digits + (words.decadeEndings[suffix.lowercase()] ?: suffix)
 }
 
 /** Finds [text] as whole words only, any case: "christmas" in "Christmas Eve", not "chri" */
