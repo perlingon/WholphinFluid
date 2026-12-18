@@ -1311,5 +1311,6 @@
     <string name="current_note_daily_pick">Today\'s pick</string>
     <string name="current_note_hidden_gem">Hidden gem</string>
     <string name="current_note_anniversary">Turns %1$d</string>
-    <string name="current_note_acclaimed">Acclaimed</string>
+    <string name="current_note_critics">Acclaimed by critics</string>
+    <string name="current_note_audience">Audience favourite</string>
 </resources>

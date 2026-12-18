@@ -850,7 +850,8 @@ object CurrentRow {
                 when (discoverReason(candidate.item.data, today)) {
                     DiscoverReason.HIDDEN_GEM -> R.string.current_note_hidden_gem
                     DiscoverReason.ANNIVERSARY -> R.string.current_note_anniversary
-                    DiscoverReason.CRITICS, DiscoverReason.AUDIENCE -> R.string.current_note_acclaimed
+                    DiscoverReason.CRITICS -> R.string.current_note_critics
+                    DiscoverReason.AUDIENCE -> R.string.current_note_audience
                     null -> R.string.current_note_daily_pick
                 }
             }

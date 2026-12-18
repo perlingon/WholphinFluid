@@ -905,5 +905,6 @@
     <string name="current_note_daily_pick">Dagens tips</string>
     <string name="current_note_hidden_gem">Gömd pärla</string>
     <string name="current_note_anniversary">Fyller %1$d år</string>
-    <string name="current_note_acclaimed">Hyllad</string>
+    <string name="current_note_critics">Hyllad av kritiker</string>
+    <string name="current_note_audience">Publikfavorit</string>
 </resources>
