@@ -320,7 +320,7 @@ class CurrentRowService
                     val first =
                         franchise?.movies?.firstOrNull { it.data.userData?.played != true }
                             ?: BaseItem(group.minBy { it.productionYear ?: Int.MAX_VALUE })
-                    CurrentRow.Candidate(first, CurrentRow.Kind.NEW_MOVIE, newest.dateCreated)
+                    CurrentRow.Candidate(first, CurrentRow.Kind.NEW_MOVIE, newest.dateCreated, wholeSeries = true)
                 }
             return alone.map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.NEW_MOVIE, it.dateCreated) } + firstParts
         }
@@ -458,6 +458,8 @@ object CurrentRow {
         val seriesWatched: LocalDateTime? = null,
         /** A new episode that is its season's last */
         val finale: Boolean = false,
+        /** A new movie whose film series was added together with it */
+        val wholeSeries: Boolean = false,
     )
 
     /** What the row shows, and what its heading says */
@@ -782,6 +784,7 @@ object CurrentRow {
     // Notes that say something is new
     private val NEW_NOTES =
         setOf(
+            R.string.current_note_whole_series,
             R.string.current_note_new_episode,
             R.string.current_note_season_finale,
             R.string.current_note_premiere,
@@ -836,7 +839,7 @@ object CurrentRow {
             }
 
             Kind.NEW_MOVIE -> {
-                R.string.current_note_new_movie
+                if (candidate.wholeSeries) R.string.current_note_whole_series else R.string.current_note_new_movie
             }
 
             Kind.FILM_SERIES_NEXT -> {
