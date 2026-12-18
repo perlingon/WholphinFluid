@@ -523,8 +523,13 @@ object CurrentRow {
         }
         for (candidate in ordered) {
             if (skipReasons[candidate]?.startsWith("half the row") == true) {
+                // A full row keeps the first reason: it was the half-row limit that left it out
                 val reason = pick(candidate, MAX_ITEMS)
-                if (reason == null) skipReasons.remove(candidate) else skipReasons[candidate] = reason
+                if (reason == null) {
+                    skipReasons.remove(candidate)
+                } else if (reason != "row full") {
+                    skipReasons[candidate] = reason
+                }
             }
         }
         // Shown in score order (the second round can add lower ones after higher ones)
