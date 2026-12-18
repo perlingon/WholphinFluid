@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -248,22 +249,40 @@ fun BannerCard(
                             null
                         }
                     if (text != null) {
-                        // A note (why the card is in the row): white on black, a little heavier
+                        // A note (why the card is in the row): white on black, a little heavier; one
+                        // that says something is new is black on white with a small shadow
                         val isNote = note != null
+                        val isNew = isNote && item?.cardNoteAccent == true
+                        val noteShape = RoundedCornerShape(if (isNote) 35 else 25)
                         Box(
                             modifier =
                                 Modifier
+                                    .then(if (isNew) Modifier.shadow(2.dp, noteShape) else Modifier)
                                     .background(
-                                        if (isNote) Color.Black.copy(alpha = NOTE_BACKGROUND_ALPHA) else AppColors.TransparentBlack50,
-                                        shape = RoundedCornerShape(25),
+                                        when {
+                                            isNew -> Color.White
+                                            isNote -> Color.Black.copy(alpha = NOTE_BACKGROUND_ALPHA)
+                                            else -> AppColors.TransparentBlack50
+                                        },
+                                        shape = noteShape,
                                     ),
                         ) {
                             Text(
                                 text = text,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (note != null) FontWeight.Medium else null,
-                                color = if (isNote) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(Spacing.xs),
+                                color =
+                                    when {
+                                        isNew -> Color.Black
+                                        isNote -> Color.White
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                modifier =
+                                    if (isNote) {
+                                        Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                                    } else {
+                                        Modifier.padding(Spacing.xs)
+                                    },
                             )
                         }
                     }
