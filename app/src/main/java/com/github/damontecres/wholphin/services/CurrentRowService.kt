@@ -213,19 +213,20 @@ class CurrentRowService
                     // Newest first; the request can't ask for a date
                     .filter { it.dateCreated?.isAfter(now.minusDays(CurrentRow.NEW_SEASON_DAYS)) == true }
             val starts = CurrentRow.seasonStarts(episodes)
-            // A new series (its first season) is shown as the series itself
-            val newSeriesIds = starts.filter { (it.parentIndexNumber ?: 1) <= 1 }.mapNotNull { it.seriesId }
-            val newSeries =
-                if (newSeriesIds.isEmpty()) {
+            // A series not seen at all is shown as the series itself, not an episode of it
+            val seriesIds = starts.mapNotNull { it.seriesId }.distinct()
+            val unseenSeries =
+                if (seriesIds.isEmpty()) {
                     emptyMap()
                 } else {
                     api.libraryApi
-                        .getItems(GetItemsRequest(userId = userId, ids = newSeriesIds, fields = Fields))
+                        .getItems(GetItemsRequest(userId = userId, ids = seriesIds, fields = Fields))
                         .content.items
+                        .filter { CurrentRow.isUnseen(it) }
                         .associateBy { it.id }
                 }
             return starts.map { dto ->
-                val series = dto.seriesId?.takeIf { (dto.parentIndexNumber ?: 1) <= 1 }?.let { newSeries[it] }
+                val series = dto.seriesId?.let { unseenSeries[it] }
                 if (series != null) {
                     CurrentRow.Candidate(BaseItem(series), CurrentRow.Kind.NEW_SEASON, dto.dateCreated)
                 } else {
@@ -635,6 +636,12 @@ object CurrentRow {
                 R.string.current_note_daily_pick
             }
         }
+
+    /** A series none of whose episodes has been watched */
+    fun isUnseen(series: BaseItemDto): Boolean {
+        val data = series.userData ?: return true
+        return data.lastPlayedDate == null && (data.playedPercentage ?: 0.0) <= 0.0 && !data.played
+    }
 
     private fun seriesIdOf(candidate: Candidate): UUID? =
         candidate.item.data.seriesId ?: candidate.item.id.takeIf { candidate.item.type == BaseItemKind.SERIES }
