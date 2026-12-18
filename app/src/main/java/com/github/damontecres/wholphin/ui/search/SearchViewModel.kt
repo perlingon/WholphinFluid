@@ -1888,12 +1888,14 @@ private val ReleaseVerbs =
         "kommit ut",
         "premiär",
         "hade premiär",
+        "från",
         "made",
         "released",
         "filmed",
         "shot",
         "came out",
         "premiered",
+        "from",
     ).map { it.split(" ") }
 
 // Single words of these, never read as a surname
