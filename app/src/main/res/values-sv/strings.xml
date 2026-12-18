@@ -894,6 +894,8 @@
     <string name="current_note_resume">Fortsätt</string>
     <string name="current_note_new_episode">Nytt avsnitt</string>
     <string name="current_note_season_finale">Säsongsfinal</string>
+    <string name="current_note_premiere">Premiär</string>
+    <string name="current_note_season_premiere">Säsongspremiär</string>
     <string name="current_note_next_episode">Nästa avsnitt</string>
     <string name="current_note_new_season">Ny säsong</string>
     <string name="current_note_new_series">Ny serie</string>

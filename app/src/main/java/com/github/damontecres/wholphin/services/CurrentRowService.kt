@@ -595,15 +595,33 @@ object CurrentRow {
                 }
             val skipped =
                 when {
-                    chosen.size >= MAX_ITEMS -> "row full"
-                    id in ids -> "already in the row"
-                    seriesId != null && seriesId in series -> "series already in the row"
-                    (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
+                    chosen.size >= MAX_ITEMS -> {
+                        "row full"
+                    }
+
+                    id in ids -> {
+                        "already in the row"
+                    }
+
+                    seriesId != null && seriesId in series -> {
+                        "series already in the row"
+                    }
+
+                    (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> {
+                        "max ${candidate.kind.max} of this kind"
+                    }
+
                     candidate.kind !in GAP_FREE && scoreOf(candidate) < (best[tv] ?: 0.0) - MAX_GAP -> {
                         "more than ${MAX_GAP.toInt()} below the best ${if (tv) "series" else "movie"}"
                     }
-                    (perSide[tv] ?: 0) >= sideCap -> if (tv) "series' share of the row full" else "movies' share of the row full"
-                    else -> null
+
+                    (perSide[tv] ?: 0) >= sideCap -> {
+                        if (tv) "series' share of the row full" else "movies' share of the row full"
+                    }
+
+                    else -> {
+                        null
+                    }
                 }
             if (skipped == null) {
                 chosen.add(candidate)
@@ -733,6 +751,8 @@ object CurrentRow {
         setOf(
             R.string.current_note_new_episode,
             R.string.current_note_season_finale,
+            R.string.current_note_premiere,
+            R.string.current_note_season_premiere,
             R.string.current_note_new_movie,
             R.string.current_note_new_season,
             R.string.current_note_new_series,
@@ -756,7 +776,13 @@ object CurrentRow {
             }
 
             Kind.NEW_EPISODE -> {
-                if (candidate.finale) R.string.current_note_season_finale else R.string.current_note_new_episode
+                val episode = candidate.item.data
+                when {
+                    candidate.finale -> R.string.current_note_season_finale
+                    episode.indexNumber == 1 && episode.parentIndexNumber == 1 -> R.string.current_note_premiere
+                    episode.indexNumber == 1 -> R.string.current_note_season_premiere
+                    else -> R.string.current_note_new_episode
+                }
             }
 
             Kind.NEXT_UP -> {
