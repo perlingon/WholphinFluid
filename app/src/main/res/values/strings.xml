@@ -1309,4 +1309,8 @@
     <string name="current_note_sequel">Sequel</string>
     <string name="current_note_watchlist">On your list</string>
     <string name="current_note_daily_pick">Today\'s pick</string>
+    <string name="current_note_hidden_gem">Hidden gem</string>
+    <string name="current_note_anniversary">Turns %1$d</string>
+    <string name="current_note_critics_pick">Critics\' pick</string>
+    <string name="current_note_audience_favourite">Audience favourite</string>
 </resources>

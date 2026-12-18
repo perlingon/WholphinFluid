@@ -51,6 +51,8 @@ data class BaseItem(
     val destinationOverride: Destination? = null,
     /** A short note shown on the card instead of the episode number, e.g. why it is in a row */
     @param:StringRes val cardNote: Int? = null,
+    /** A number filled into [cardNote], e.g. how many years */
+    val cardNoteArg: Int? = null,
     /** The note says something is new: shown on the accent colour */
     val cardNoteAccent: Boolean = false,
 ) : CardGridItem {

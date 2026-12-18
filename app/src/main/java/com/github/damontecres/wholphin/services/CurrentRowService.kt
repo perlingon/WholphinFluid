@@ -730,8 +730,9 @@ object CurrentRow {
             ).joinToString(";")
         return Result(
             shown.map {
-                val note = noteFor(it)
-                it.item.copy(cardNote = note, cardNoteAccent = note in NEW_NOTES)
+                val note = noteFor(it, now.toLocalDate())
+                val years = if (note == R.string.current_note_anniversary) anniversaryYears(it.item.data, now.toLocalDate()) else null
+                it.item.copy(cardNote = note, cardNoteArg = years, cardNoteAccent = note in NEW_NOTES)
             },
             heading,
             summary,
@@ -785,7 +786,10 @@ object CurrentRow {
 
     /** Why a candidate is in the row, shown on its card */
     @StringRes
-    fun noteFor(candidate: Candidate): Int =
+    fun noteFor(
+        candidate: Candidate,
+        today: LocalDate,
+    ): Int =
         when (candidate.kind) {
             Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> {
                 R.string.current_note_resume
@@ -826,7 +830,13 @@ object CurrentRow {
             }
 
             Kind.DISCOVER -> {
-                R.string.current_note_daily_pick
+                when (discoverReason(candidate.item.data, today)) {
+                    DiscoverReason.HIDDEN_GEM -> R.string.current_note_hidden_gem
+                    DiscoverReason.ANNIVERSARY -> R.string.current_note_anniversary
+                    DiscoverReason.CRITICS -> R.string.current_note_critics_pick
+                    DiscoverReason.AUDIENCE -> R.string.current_note_audience_favourite
+                    null -> R.string.current_note_daily_pick
+                }
             }
         }
 
@@ -939,15 +949,34 @@ object CurrentRow {
     fun isWorthDiscovering(
         movie: BaseItemDto,
         today: LocalDate,
-    ): Boolean {
+    ): Boolean = discoverReason(movie, today) != null
+
+    /** Why a movie is worth discovering, the most telling reason first; null if it isn't */
+    enum class DiscoverReason { HIDDEN_GEM, ANNIVERSARY, CRITICS, AUDIENCE }
+
+    fun discoverReason(
+        movie: BaseItemDto,
+        today: LocalDate,
+    ): DiscoverReason? {
         val critic = movie.criticRating ?: 0f
         val audience = movie.communityRating ?: 0f
-        if (critic >= 80f || audience >= 7.5f) return true
-        if (movie.tags.orEmpty().any { it.equals("Underseen", ignoreCase = true) }) return true
-        val premiere = movie.premiereDate?.toLocalDate() ?: return false
+        if (movie.tags.orEmpty().any { it.equals("Underseen", ignoreCase = true) }) return DiscoverReason.HIDDEN_GEM
+        if (anniversaryYears(movie, today) != null && (critic >= 65f || audience >= 6.5f)) return DiscoverReason.ANNIVERSARY
+        if (critic >= 80f) return DiscoverReason.CRITICS
+        if (audience >= 7.5f) return DiscoverReason.AUDIENCE
+        return null
+    }
+
+    /** How many years ago a movie premiered, when its premiere day is within two weeks of today */
+    fun anniversaryYears(
+        movie: BaseItemDto,
+        today: LocalDate,
+    ): Int? {
+        val premiere = movie.premiereDate?.toLocalDate() ?: return null
         val thisYears = premiere.withYear(today.year)
         val daysApart = kotlin.math.abs(ChronoUnit.DAYS.between(thisYears, today))
-        return daysApart <= 14 && (critic >= 65f || audience >= 6.5f)
+        val years = today.year - premiere.year
+        return years.takeIf { daysApart <= 14 && it >= 1 }
     }
 
     private const val TMDB_COLLECTION = "TmdbCollection"

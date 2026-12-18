@@ -157,6 +157,18 @@ class CurrentRowTest {
     }
 
     @Test
+    fun `today's pick says why it was picked`() {
+        val today = LocalDate.of(2026, 12, 18)
+        val gem = movie(critic = 90f).copy(tags = listOf("Underseen"))
+        val birthday = movie(critic = 90f, premiere = LocalDateTime.of(1996, 12, 20, 0, 0))
+        Assert.assertEquals(CurrentRow.DiscoverReason.HIDDEN_GEM, CurrentRow.discoverReason(gem, today))
+        Assert.assertEquals(CurrentRow.DiscoverReason.ANNIVERSARY, CurrentRow.discoverReason(birthday, today))
+        Assert.assertEquals(30, CurrentRow.anniversaryYears(birthday, today))
+        Assert.assertEquals(CurrentRow.DiscoverReason.CRITICS, CurrentRow.discoverReason(movie(critic = 85f), today))
+        Assert.assertEquals(CurrentRow.DiscoverReason.AUDIENCE, CurrentRow.discoverReason(movie(audience = 7.8f), today))
+    }
+
+    @Test
     fun `a 70 percent majority drops the rest`() {
         val result =
             CurrentRow.choose(
