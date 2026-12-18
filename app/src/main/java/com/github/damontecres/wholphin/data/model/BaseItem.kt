@@ -55,6 +55,8 @@ data class BaseItem(
     val cardNoteArg: Int? = null,
     /** The note says something is new: shown on the accent colour */
     val cardNoteAccent: Boolean = false,
+    /** The note is shown in the screen's top right corner while the card has focus, not on the card */
+    val cardNoteInCorner: Boolean = false,
 ) : CardGridItem {
     val id get() = data.id
 

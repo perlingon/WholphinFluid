@@ -732,7 +732,12 @@ object CurrentRow {
             shown.map {
                 val note = noteFor(it, now.toLocalDate())
                 val years = if (note == R.string.current_note_anniversary) anniversaryYears(it.item.data, now.toLocalDate()) else null
-                it.item.copy(cardNote = note, cardNoteArg = years, cardNoteAccent = note in NEW_NOTES)
+                it.item.copy(
+                    cardNote = note,
+                    cardNoteArg = years,
+                    cardNoteAccent = note in NEW_NOTES,
+                    cardNoteInCorner = note in CORNER_NOTES,
+                )
             },
             heading,
             summary,
@@ -764,6 +769,9 @@ object CurrentRow {
     }
 
     // Notes that say something is new, which stand out on the accent colour
+    // New movies and series show their note in the screen's corner instead of on the card
+    private val CORNER_NOTES = setOf(R.string.current_note_new_movie, R.string.current_note_new_series)
+
     private val NEW_NOTES =
         setOf(
             R.string.current_note_new_episode,

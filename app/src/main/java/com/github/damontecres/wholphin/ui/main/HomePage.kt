@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,6 +89,7 @@ import com.github.damontecres.wholphin.ui.nav.BackdropDebug
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.nav.LocalNavDrawerOpen
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
+import com.github.damontecres.wholphin.ui.nav.ScreenCornerNote
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.playback.scale
@@ -416,6 +418,14 @@ fun HomePageContent(
     }
     LaunchedEffect(onUpdateBackdrop, focusedItem) {
         focusedItem?.let { onUpdateBackdrop.invoke(it) }
+    }
+    // A new movie or series says so in the screen's corner, where the clock is
+    val cornerItem = focusedItem?.takeIf { it.cardNoteInCorner }
+    DisposableEffect(cornerItem) {
+        ScreenCornerNote.item.value = cornerItem
+        onDispose {
+            if (ScreenCornerNote.item.value === cornerItem) ScreenCornerNote.item.value = null
+        }
     }
     Box(modifier = modifier) {
         CompositionLocalProvider(LocalEpisodeCardsShowSeason provides true) {

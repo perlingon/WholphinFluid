@@ -551,7 +551,19 @@ fun NavDrawer(
                         .onSizeChanged { menuHeight = it.height },
             )
         }
-        if (!hidden && preferences.appPreferences.interfacePreferences.showClock) {
+        val cornerNoteItem by ScreenCornerNote.item
+        val cornerNote = cornerNoteItem
+        if (!hidden && cornerNote != null) {
+            // In the clock's place, hidden like it while the menu is shown
+            ScreenCornerNoteBadge(
+                item = cornerNote,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(vertical = Spacing.md, horizontal = Spacing.lg)
+                        .graphicsLayer { alpha = 1f - menuReveal },
+            )
+        } else if (!hidden && preferences.appPreferences.interfacePreferences.showClock) {
             // Dark on a light backdrop. Hidden while the menu is shown, where Settings is
             TimeDisplay(
                 color = BackdropContrast.clockText(),
