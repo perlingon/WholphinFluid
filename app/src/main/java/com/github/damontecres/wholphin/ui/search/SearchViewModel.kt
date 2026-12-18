@@ -2078,14 +2078,20 @@ internal fun bareYear(text: String): Int? =
 internal var EarliestRelease: Int? = null
 
 /**
- * A release phrase whose years end before the library's first title ("på 1800-talet"): the
- * decade or century tag of when a story is set, or null
+ * A release phrase whose years end before the library's first title ("på 1800-talet"), or a
+ * century after just a preposition ("på 1900-talet"): the decade or century tag of when a story is
+ * set, or null
  */
 private fun tooEarlyTag(text: String): String? {
-    val earliest = EarliestRelease ?: return null
     val words = queryWords(text)
     if (words.isEmpty()) return null
-    val years = (releasePhrase(words, 0) ?: yearsAfterPreposition(words, 0))?.takeIf { it.first == words.size }?.second
+    val release = releasePhrase(words, 0)?.takeIf { it.first == words.size }?.second
+    // "på 1900-talet": a century after just a preposition is when a story is set
+    if (release == null && yearsAfterPreposition(words, 0)?.takeIf { it.first == words.size } != null) {
+        centuryTag(words.last())?.let { return it }
+    }
+    val earliest = EarliestRelease ?: return null
+    val years = release ?: yearsAfterPreposition(words, 0)?.takeIf { it.first == words.size }?.second
     if (years == null || years.last >= earliest) return null
     return settingDecadeOf(words.last())
 }
@@ -2095,8 +2101,10 @@ internal fun releaseYears(text: String): IntRange? {
     val words = queryWords(text)
     if (words.isEmpty()) return null
     val years = (releasePhrase(words, 0) ?: yearsAfterPreposition(words, 0))?.takeIf { it.first == words.size }?.second
-    // Before the library's first title ("kärlek på 1800-talet"): when the story is set, see [labelForm]
-    return years?.takeUnless { EarliestRelease?.let { earliest -> it.last < earliest } == true }
+    // Before the library's first title ("kärlek på 1800-talet"), or a whole century after "på"
+    // ("kärlek på 1900-talet"): when the story is set, see [labelForm]
+    if (years != null && tooEarlyTag(text) != null) return null
+    return years
 }
 
 /**

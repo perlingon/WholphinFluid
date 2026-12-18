@@ -203,7 +203,9 @@ class SearchWordsTest {
 
     @Test
     fun yearsBeforeTheLibraryAreWhenAStoryIsSet() {
-        assertEquals(1800..1899, releaseYears("på 1800-talet"))
+        assertEquals(null, releaseYears("på 1900-talet"))
+        assertEquals("20th century", labelForm("på 1900-talet"))
+        assertEquals(1900..1999, releaseYears("gjord på 1900-talet"))
         EarliestRelease = 1920
         try {
             assertEquals(null, releaseYears("på 1800-talet"))
