@@ -34,6 +34,7 @@ import kotlin.random.Random
  * - unfinished titles first (at most one movie and two episodes)
  * - a new episode of a series still on the air, when it is the next one to watch
  * - the next episode of a series watched lately (dated by when it was watched)
+ * - the next part of a film series whose earlier part was seen lately
  * - a new series or season: its first episode, with the season's backdrop
  * - movies added lately and not seen; of a film series added together, only the first unseen part
  * - one title from the watchlist playlist, and one good unseen movie, when there is room
@@ -57,11 +58,12 @@ class CurrentRowService
                 val nextUp = async { safely { nextEpisodes(userId, now) } }
                 val seasons = async { safely { newSeasons(userId, now) } }
                 val movies = async { safely { newMovies(userId, now) } }
+                val filmSeries = async { safely { filmSeriesNext(userId, now) } }
                 val watchlist = async { safely { watchlist(userId, watchlistName) } }
                 val discover = async { safely { discover(userId, now) } }
                 val candidates =
                     resume.await() + nextUp.await() + seasons.await() + movies.await() +
-                        watchlist.await() + discover.await()
+                        filmSeries.await() + watchlist.await() + discover.await()
                 CurrentRow.choose(candidates, now)
             }
 
@@ -137,8 +139,7 @@ class CurrentRowService
                     val added = episode.dateCreated
                     when {
                         added != null && added.isAfter(newSince) && episode.seriesId in airingIds -> {
-                            val date = listOfNotNull(added, watched).max()
-                            CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEW_EPISODE, date)
+                            CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEW_EPISODE, added, seriesWatched = watched)
                         }
 
                         watched != null && watched.isAfter(watchedSince) -> {
@@ -253,6 +254,39 @@ class CurrentRowService
             return alone.map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.NEW_MOVIE, it.dateCreated) } + firstParts
         }
 
+        /** The next unseen part of a film series whose earlier part was seen lately */
+        private suspend fun filmSeriesNext(
+            userId: UUID,
+            now: LocalDateTime,
+        ): List<CurrentRow.Candidate> {
+            val since = now.minusDays(CurrentRow.FILM_SERIES_NEXT_DAYS)
+            val seen =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            userId = userId,
+                            includeItemTypes = listOf(BaseItemKind.MOVIE),
+                            recursive = true,
+                            isPlayed = true,
+                            sortBy = listOf(ItemSortBy.DATE_PLAYED),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            fields = Fields + ItemFields.PROVIDER_IDS,
+                            limit = 10,
+                            enableTotalRecordCount = false,
+                        ),
+                    ).content.items
+                    .filter { it.userData?.lastPlayedDate?.isAfter(since) == true }
+                    .distinctBy { it.providerIds?.get("TmdbCollection") ?: it.id.toString() }
+            return seen.mapNotNull { movie ->
+                val parts = franchiseService.franchiseOf(BaseItem(movie))?.movies ?: return@mapNotNull null
+                val at = parts.indexOfFirst { it.id == movie.id }
+                val next =
+                    parts.drop(at + 1).firstOrNull { it.data.userData?.played != true }
+                        ?: return@mapNotNull null
+                CurrentRow.Candidate(next, CurrentRow.Kind.FILM_SERIES_NEXT, movie.userData?.lastPlayedDate)
+            }
+        }
+
         /** Unseen titles of the watchlist playlist, the oldest saved first */
         private suspend fun watchlist(
             userId: UUID,
@@ -310,6 +344,9 @@ object CurrentRow {
     const val NEW_SEASON_DAYS = 21L
     const val NEW_MOVIE_DAYS = 14L
 
+    // The next part of a film series whose earlier part was seen within this many days
+    const val FILM_SERIES_NEXT_DAYS = 14L
+
     // The next episode of a series watched within this many days
     const val NEXT_UP_DAYS = 30L
 
@@ -328,6 +365,7 @@ object CurrentRow {
         RESUME_MOVIE(1000.0, 1),
         RESUME_EPISODE(1000.0, 2),
         NEW_EPISODE(800.0, 3),
+        FILM_SERIES_NEXT(780.0, 1),
         NEXT_UP(760.0, 2),
         NEW_SEASON(750.0, 2),
         NEW_MOVIE(700.0, 3),
@@ -336,7 +374,7 @@ object CurrentRow {
         ;
 
         /** Continues something already being watched */
-        val isResume get() = this == RESUME_MOVIE || this == RESUME_EPISODE || this == NEXT_UP
+        val isResume get() = this == RESUME_MOVIE || this == RESUME_EPISODE || this == NEXT_UP || this == FILM_SERIES_NEXT
         val isEpisode get() = this == NEW_EPISODE || this == NEW_SEASON
     }
 
@@ -345,6 +383,8 @@ object CurrentRow {
         val kind: Kind,
         /** When it was played (unfinished titles) or added (new ones) */
         val date: LocalDateTime?,
+        /** For a new episode: when its series was last watched */
+        val seriesWatched: LocalDateTime? = null,
     )
 
     /** What the row shows, and what its heading says */
@@ -360,18 +400,44 @@ object CurrentRow {
         candidate: Candidate,
         now: LocalDateTime,
     ): Double {
-        val days = candidate.date?.let { ChronoUnit.HOURS.between(it, now) / 24.0 }?.coerceAtLeast(0.0) ?: 0.0
-        val perDay =
+        val days = daysSince(candidate.date, now) ?: 0.0
+        val age =
             when (candidate.kind) {
-                Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> 1.0
-                Kind.NEW_EPISODE, Kind.NEW_SEASON, Kind.NEXT_UP -> 5.0
-                Kind.NEW_MOVIE -> 10.0
+                // An unfinished title left alone for a long time sinks faster, so forgotten ones
+                // don't take the room
+                Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> {
+                    minOf(days, STALE_RESUME_DAYS) * 1.0 + (days - STALE_RESUME_DAYS).coerceAtLeast(0.0) * 10.0
+                }
+
+                Kind.NEW_EPISODE, Kind.NEW_SEASON, Kind.NEXT_UP, Kind.FILM_SERIES_NEXT -> days * 5.0
+                Kind.NEW_MOVIE -> days * 10.0
                 Kind.WATCHLIST, Kind.DISCOVER -> 0.0
             }
         val thisYear =
             if (candidate.kind == Kind.NEW_MOVIE && candidate.item.data.productionYear == now.year) 50.0 else 0.0
-        return candidate.kind.base - days * perDay + thisYear
+        // A new episode of a series being watched now comes before one of a series left long ago
+        val watching =
+            if (candidate.kind == Kind.NEW_EPISODE) {
+                val watched = daysSince(candidate.seriesWatched, now)
+                when {
+                    watched == null -> -60.0
+                    watched <= 14 -> 30.0
+                    watched <= 60 -> 0.0
+                    else -> -60.0
+                }
+            } else {
+                0.0
+            }
+        return candidate.kind.base - age + thisYear + watching
     }
+
+    private fun daysSince(
+        date: LocalDateTime?,
+        now: LocalDateTime,
+    ): Double? = date?.let { ChronoUnit.HOURS.between(it, now) / 24.0 }?.coerceAtLeast(0.0)
+
+    // After this many days an unfinished title sinks faster (tuning value)
+    const val STALE_RESUME_DAYS = 30.0
 
     /**
      * The row: the best candidates, each kind at most [Kind.max] times, each title and series
@@ -411,7 +477,9 @@ object CurrentRow {
             log
                 .append("\n  ")
                 .append("%.1f".format(java.util.Locale.ROOT, score(candidate, now)))
-                .append(", ${candidate.kind}, ${describe(candidate.item)}, ${candidate.date?.toLocalDate() ?: "-"}: ")
+                .append(", ${candidate.kind}, ${describe(candidate.item)}, ${candidate.date?.toLocalDate() ?: "-"}")
+                .append(candidate.seriesWatched?.let { " (series watched ${it.toLocalDate()})" } ?: "")
+                .append(": ")
                 .append(skipped ?: "SHOWN #${chosen.size + 1}")
             if (skipped != null) continue
             chosen.add(candidate)

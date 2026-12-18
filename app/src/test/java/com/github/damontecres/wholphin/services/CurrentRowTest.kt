@@ -175,4 +175,26 @@ class CurrentRowTest {
         val newSeason = candidate(CurrentRow.Kind.NEW_SEASON, episode(UUID.randomUUID(), 1, 1), daysAgo = 3)
         Assert.assertTrue(CurrentRow.score(nextUp, now) > CurrentRow.score(newSeason, now))
     }
+
+    @Test
+    fun `an unfinished title left alone long sinks faster`() {
+        val week = candidate(CurrentRow.Kind.RESUME_MOVIE, daysAgo = 7)
+        val month = candidate(CurrentRow.Kind.RESUME_MOVIE, daysAgo = 30)
+        val months = candidate(CurrentRow.Kind.RESUME_MOVIE, daysAgo = 60)
+        Assert.assertEquals(23.0, CurrentRow.score(week, now) - CurrentRow.score(month, now), 0.01)
+        Assert.assertEquals(300.0, CurrentRow.score(month, now) - CurrentRow.score(months, now), 0.01)
+    }
+
+    @Test
+    fun `a new episode of a series watched lately comes first`() {
+        fun newEpisode(watchedDaysAgo: Long?) =
+            CurrentRow.Candidate(
+                BaseItem(episode(UUID.randomUUID(), 3, 2)),
+                CurrentRow.Kind.NEW_EPISODE,
+                now.minusDays(2),
+                seriesWatched = watchedDaysAgo?.let { now.minusDays(it) },
+            )
+        Assert.assertTrue(CurrentRow.score(newEpisode(7), now) > CurrentRow.score(newEpisode(180), now))
+        Assert.assertTrue(CurrentRow.score(newEpisode(30), now) > CurrentRow.score(newEpisode(null), now))
+    }
 }
