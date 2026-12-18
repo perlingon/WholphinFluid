@@ -276,7 +276,9 @@ class CurrentRowTest {
         val candidates =
             List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
                 List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
-                List(6) { candidate(CurrentRow.Kind.NEW_MOVIE, movie(daysAgo = 2)) }
+                List(6) { candidate(CurrentRow.Kind.NEW_MOVIE, movie(daysAgo = 2)) } +
+                candidate(CurrentRow.Kind.FILM_SERIES_NEXT) +
+                candidate(CurrentRow.Kind.DISCOVER)
         val result = CurrentRow.choose(candidates, now)
         Assert.assertEquals(8, result.items.size)
         Assert.assertEquals(3, result.items.count { it.type == BaseItemKind.EPISODE })
