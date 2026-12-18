@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.cards
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -255,6 +256,14 @@ fun BannerCard(
                                     .background(
                                         if (isNote) Color.Black else AppColors.TransparentBlack50,
                                         shape = RoundedCornerShape(25),
+                                    )
+                                    // A faint white outline around a note
+                                    .then(
+                                        if (isNote) {
+                                            Modifier.border(1.dp, Color.White.copy(alpha = NOTE_OUTLINE_ALPHA), RoundedCornerShape(25))
+                                        } else {
+                                            Modifier
+                                        },
                                     ),
                         ) {
                             Text(
@@ -423,5 +432,8 @@ object OpenedFromHeaderRow {
 
 // Cards at least this wide for their height count as wide (16:9 is about 1.78)
 private const val WIDE_CARD_RATIO = 1.5f
+
+// The note's white outline, mostly see-through (tuning value)
+private const val NOTE_OUTLINE_ALPHA = 0.1f
 
 // White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
