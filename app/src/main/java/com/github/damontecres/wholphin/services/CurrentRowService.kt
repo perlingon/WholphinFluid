@@ -100,9 +100,9 @@ class CurrentRowService
 
         /**
          * Next episodes (all earlier ones seen): a new one of a series still on the air, or the next
-         * one of a series watched lately. Their date is when the series was last watched (or, for a
-         * new episode, when it was added, if later), so a series watched yesterday comes before
-         * one added three days ago
+         * one of a series watched lately. The next one's date is when the series was last watched,
+         * so a series watched yesterday comes before one added three days ago; a new one is dated
+         * when it was added, and scores more when its series is being watched now
          */
         private suspend fun nextEpisodes(
             userId: UUID,
@@ -409,9 +409,17 @@ object CurrentRow {
                     minOf(days, STALE_RESUME_DAYS) * 1.0 + (days - STALE_RESUME_DAYS).coerceAtLeast(0.0) * 10.0
                 }
 
-                Kind.NEW_EPISODE, Kind.NEW_SEASON, Kind.NEXT_UP, Kind.FILM_SERIES_NEXT -> days * 5.0
-                Kind.NEW_MOVIE -> days * 10.0
-                Kind.WATCHLIST, Kind.DISCOVER -> 0.0
+                Kind.NEW_EPISODE, Kind.NEW_SEASON, Kind.NEXT_UP, Kind.FILM_SERIES_NEXT -> {
+                    days * 5.0
+                }
+
+                Kind.NEW_MOVIE -> {
+                    days * 10.0
+                }
+
+                Kind.WATCHLIST, Kind.DISCOVER -> {
+                    0.0
+                }
             }
         val thisYear =
             if (candidate.kind == Kind.NEW_MOVIE && candidate.item.data.productionYear == now.year) 50.0 else 0.0
