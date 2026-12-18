@@ -7,10 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -45,8 +44,8 @@ fun KeepScreenCornerNote(itemId: UUID) {
 }
 
 /**
- * The editorial badge: the note of [item], black on white, pill shaped like the page navigation
- * buttons, its text the size of the home page's navigation
+ * The editorial badge: the note of [item], looking like the selected (not focused) button of the
+ * home page's navigation
  */
 @Composable
 fun ScreenCornerNoteBadge(
@@ -59,11 +58,14 @@ fun ScreenCornerNoteBadge(
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        color = Color.Black,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier =
             modifier
-                .shadow(2.dp, CircleShape)
-                .background(Color.White, CircleShape)
+                .background(Color.White.copy(alpha = SELECTED_ALPHA), CircleShape)
                 .padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs),
     )
 }
+
+// As the selected navigation button (NavButtonRow)
+private const val SELECTED_ALPHA = .24f

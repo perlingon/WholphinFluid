@@ -250,13 +250,12 @@ fun BannerCard(
                     if (text != null) {
                         // A note (why the card is in the row): white on black, a little heavier
                         val isNote = note != null
-                        val noteShape = RoundedCornerShape(if (isNote) 35 else 25)
                         Box(
                             modifier =
                                 Modifier
                                     .background(
                                         if (isNote) Color.Black.copy(alpha = NOTE_BACKGROUND_ALPHA) else AppColors.TransparentBlack50,
-                                        shape = noteShape,
+                                        shape = RoundedCornerShape(25),
                                     ),
                         ) {
                             Text(
@@ -264,12 +263,7 @@ fun BannerCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (note != null) FontWeight.Medium else null,
                                 color = if (isNote) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier =
-                                    if (isNote) {
-                                        Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
-                                    } else {
-                                        Modifier.padding(Spacing.xs)
-                                    },
+                                modifier = Modifier.padding(Spacing.xs),
                             )
                         }
                     }
