@@ -197,4 +197,44 @@ class CurrentRowTest {
         Assert.assertTrue(CurrentRow.score(newEpisode(7), now) > CurrentRow.score(newEpisode(180), now))
         Assert.assertTrue(CurrentRow.score(newEpisode(30), now) > CurrentRow.score(newEpisode(null), now))
     }
+
+    @Test
+    fun `half the row is series and half movies while both have enough`() {
+        val candidates =
+            List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEW_SEASON, episode(UUID.randomUUID(), 2, 1)) } +
+                List(3) { candidate(CurrentRow.Kind.NEW_MOVIE) } +
+                List(1) { candidate(CurrentRow.Kind.WATCHLIST) }
+        val result = CurrentRow.choose(candidates, now)
+        Assert.assertEquals(8, result.items.size)
+        Assert.assertEquals(4, result.items.count { it.type == BaseItemKind.EPISODE })
+    }
+
+    @Test
+    fun `series fill the row when there are too few movies`() {
+        val candidates =
+            List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
+                List(2) { candidate(CurrentRow.Kind.NEW_SEASON, episode(UUID.randomUUID(), 2, 1)) } +
+                List(1) { candidate(CurrentRow.Kind.NEW_MOVIE) }
+        val result = CurrentRow.choose(candidates, now)
+        Assert.assertEquals(8, result.items.size)
+        Assert.assertEquals(7, result.items.count { it.type == BaseItemKind.EPISODE })
+    }
+
+    @Test
+    fun `a whole series added at once is one new season, its first`() {
+        val series = UUID.randomUUID()
+        val first = episode(UUID.randomUUID(), 1, 1, series)
+        val starts =
+            CurrentRow.seasonStarts(
+                listOf(
+                    episode(UUID.randomUUID(), 3, 1, series),
+                    first,
+                    episode(UUID.randomUUID(), 2, 1, series),
+                ),
+            )
+        Assert.assertEquals(listOf(first), starts)
+    }
 }

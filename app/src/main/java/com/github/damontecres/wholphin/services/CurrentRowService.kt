@@ -470,31 +470,70 @@ object CurrentRow {
         val ids = mutableSetOf<UUID>()
         val series = mutableSetOf<UUID>()
         val perKind = mutableMapOf<Kind, Int>()
-        val log = StringBuilder("Current row, ${candidates.size} candidates (score, kind, title, added/played: result)")
-        for (candidate in ordered) {
+        val perSide = mutableMapOf<Boolean, Int>()
+        val skipReasons = mutableMapOf<Candidate, String>()
+
+        fun pick(
+            candidate: Candidate,
+            sideCap: Int,
+        ): String? {
             val id = candidate.item.id
-            val seriesId = candidate.item.data.seriesId ?: candidate.item.id.takeIf { candidate.item.type == BaseItemKind.SERIES }
+            val seriesId = seriesIdOf(candidate)
+            val tv = isTv(candidate)
             val skipped =
                 when {
                     chosen.size >= MAX_ITEMS -> "row full"
                     id in ids -> "already in the row"
                     seriesId != null && seriesId in series -> "series already in the row"
                     (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
+                    (perSide[tv] ?: 0) >= sideCap -> if (tv) "half the row is series" else "half the row is movies"
                     else -> null
                 }
+            if (skipped == null) {
+                chosen.add(candidate)
+                ids.add(id)
+                seriesId?.let { series.add(it) }
+                perKind[candidate.kind] = (perKind[candidate.kind] ?: 0) + 1
+                perSide[tv] = (perSide[tv] ?: 0) + 1
+            }
+            return skipped
+        }
+        // First at most half the row each for series and movies; then, if one side ran short, the
+        // other fills the rest
+        for (candidate in ordered) {
+            pick(candidate, MAX_ITEMS / 2)?.let { skipReasons[candidate] = it }
+        }
+        for (candidate in ordered) {
+            if (skipReasons[candidate]?.startsWith("half the row") == true) {
+                val reason = pick(candidate, MAX_ITEMS)
+                if (reason == null) skipReasons.remove(candidate) else skipReasons[candidate] = reason
+            }
+        }
+        // Shown in score order (the second round can add lower ones after higher ones)
+        chosen.sortByDescending { score(it, now) }
+        val log = StringBuilder("Current row, ${candidates.size} candidates (score, kind, title, added/played: result)")
+        // The long tail of daily picks (watchlist, discover) that didn't make it is only counted
+        val dailyLogged = mutableMapOf<Kind, Int>()
+        var notLogged = 0
+        for (candidate in ordered) {
+            val skipped = skipReasons[candidate]
+            if (skipped != null && candidate.kind in DAILY_KINDS) {
+                val count = (dailyLogged[candidate.kind] ?: 0) + 1
+                dailyLogged[candidate.kind] = count
+                if (count > LOGGED_DAILY_PICKS) {
+                    notLogged++
+                    continue
+                }
+            }
             log
                 .append("\n  ")
                 .append("%.1f".format(java.util.Locale.ROOT, score(candidate, now)))
                 .append(", ${candidate.kind}, ${describe(candidate.item)}, ${candidate.date?.toLocalDate() ?: "-"}")
                 .append(candidate.seriesWatched?.let { " (series watched ${it.toLocalDate()})" } ?: "")
                 .append(": ")
-                .append(skipped ?: "SHOWN #${chosen.size + 1}")
-            if (skipped != null) continue
-            chosen.add(candidate)
-            ids.add(id)
-            seriesId?.let { series.add(it) }
-            perKind[candidate.kind] = (perKind[candidate.kind] ?: 0) + 1
+                .append(skipped ?: "SHOWN #${chosen.indexOf(candidate) + 1}")
         }
+        if (notLogged > 0) log.append("\n  ($notLogged more watchlist/discover picks not listed)")
         // When one kind of row makes up most of it, the rest goes, for a clearer heading
         val majority = majorityHeading(chosen.map { it.kind })
         val shown =
@@ -538,11 +577,25 @@ object CurrentRow {
             ?.key
     }
 
+    private fun seriesIdOf(candidate: Candidate): UUID? =
+        candidate.item.data.seriesId ?: candidate.item.id.takeIf { candidate.item.type == BaseItemKind.SERIES }
+
+    // Series side of the row (episodes), else movie side
+    private fun isTv(candidate: Candidate): Boolean =
+        candidate.item.type == BaseItemKind.EPISODE || candidate.item.type == BaseItemKind.SERIES
+
+    private val DAILY_KINDS = setOf(Kind.WATCHLIST, Kind.DISCOVER)
+
+    // Watchlist and discover picks listed in the log, each, when they didn't make the row
+    private const val LOGGED_DAILY_PICKS = 10
+
     private fun describe(item: BaseItem): String =
         if (item.type == BaseItemKind.EPISODE) {
             "${item.data.seriesName} S${item.data.parentIndexNumber}E${item.data.indexNumber}"
         } else {
-            "${item.name} (${item.data.productionYear ?: "?"})"
+            // Some names already end with the year
+            val year = "(${item.data.productionYear ?: "?"})"
+            if (item.name?.endsWith(year) == true) item.name.orEmpty() else "${item.name} $year"
         }
 
     /** Logcat tag of the row's choices: adb logcat -s CurrentRow */
@@ -588,7 +641,8 @@ object CurrentRow {
 
     /**
      * Of unseen episodes added lately, the first episode of each season that is new: its first
-     * episode is among them (a new series counts as a new season 1). Specials are left out
+     * episode is among them (a new series counts as a new season 1). Only the earliest new season
+     * of each series counts, so a whole series added at once is one start. Specials are left out
      */
     fun seasonStarts(episodes: List<BaseItemDto>): List<BaseItemDto> =
         episodes
@@ -596,6 +650,8 @@ object CurrentRow {
             .groupBy { it.seasonId ?: it.parentId }
             .mapNotNull { (_, season) -> season.minByOrNull { it.indexNumber ?: Int.MAX_VALUE } }
             .filter { (it.indexNumber ?: Int.MAX_VALUE) <= 1 }
+            .groupBy { it.seriesId ?: it.seasonId ?: it.id }
+            .mapNotNull { (_, starts) -> starts.minByOrNull { it.parentIndexNumber ?: Int.MAX_VALUE } }
 
     /**
      * A good movie to suggest: high critic or audience ratings, a hidden gem (Media Insights'
