@@ -68,6 +68,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -457,7 +458,7 @@ class SearchViewModel
                                                 } else {
                                                     parsed.tokens.filter { it.key in required }.map { listOf(it) }
                                                 }
-                                            ).filter { group -> group.none { it.isPerson } }
+                                            ).filter { group -> group.none { it.isPerson || releaseYears(it.text) != null } }
 
                                         fun names(
                                             item: BaseItem,
@@ -757,7 +758,8 @@ class SearchViewModel
                 val needed = if (parsed.hasOperators) tokens.mapTo(HashSet()) { it.key } else required
                 // One word on its own (and nothing required) is looked up as the whole search only;
                 // a person on their own still brings the movies and shows they are in
-                val oneWord = tokens.size <= 1 && needed.isEmpty() && tokens.none { it.isPerson }
+                val oneWord =
+                    tokens.size <= 1 && needed.isEmpty() && tokens.none { it.isPerson || releaseYears(it.text) != null }
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
                 // Decades written short are looked up in full: "80-talet" as "1980-talet", "70s" as "1970s"
@@ -774,6 +776,7 @@ class SearchViewModel
                         words
                             .filter { !it.isPerson }
                             .filter { token ->
+                                if (releaseYears(token.text) != null) return@filter true
                                 val text = labelForm(token.text)
                                 val word = translated?.words?.firstOrNull { it.word.equals(text, ignoreCase = true) }
                                 val labels = matching(text, localNow, word?.genres, word?.tags)
@@ -798,6 +801,11 @@ class SearchViewModel
                             val limit = if (token.key in needed) REQUIRED_LIMIT else SEARCH_LIMIT
                             val person = if (token.isPerson) people[token.key] else null
                             val byPerson = person?.let { async { withPerson(it.id, type, limit) } }
+                            // Release years: the movies or shows of those years, like a tag
+                            val years = releaseYears(token.text)
+                            if (years != null) {
+                                return@async Triple(emptyList(), released(years, type, maxOf(limit, LABEL_LIMIT)), emptyList())
+                            }
                             // A full name is only the person. A single word read as a surname is
                             // still searched as a word too, so a common word that is also someone's
                             // surname loses nothing
@@ -1027,8 +1035,15 @@ class SearchViewModel
                         val ids = withPerson(person.id, BaseItemKind.EPISODE, REQUIRED_LIMIT).mapTo(HashSet()) { it.id }
                         kept.filter { it.id in ids }.mapTo(matching) { it.id }
                     } else {
-                        val whole = wholeWords(token.text)
-                        kept.filter { whole.containsMatchIn(it.name.orEmpty()) }.mapTo(matching) { it.id }
+                        val years = releaseYears(token.text)
+                        if (years != null) {
+                            kept
+                                .filter { (it.data.productionYear ?: it.data.premiereDate?.year) in years }
+                                .mapTo(matching) { it.id }
+                        } else {
+                            val whole = wholeWords(token.text)
+                            kept.filter { whole.containsMatchIn(it.name.orEmpty()) }.mapTo(matching) { it.id }
+                        }
                     }
                 }
                 kept = kept.filter { it.id in matching }
@@ -1151,6 +1166,26 @@ class SearchViewModel
                 genres = (local?.genres.orEmpty().filter { whole.containsMatchIn(it) } + genres.orEmpty()).distinct(),
             )
         }
+
+        /** The movies or shows (by [type]) released in [years], newest first */
+        private suspend fun released(
+            years: IntRange,
+            type: BaseItemKind,
+            limit: Int,
+        ): List<BaseItem> =
+            api.libraryApi
+                .getItems(
+                    GetItemsRequest(
+                        recursive = true,
+                        includeItemTypes = listOf(type),
+                        years = years.toList(),
+                        fields = SlimItemFields,
+                        sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.SORT_NAME),
+                        sortOrder = listOf(SortOrder.DESCENDING, SortOrder.ASCENDING),
+                        limit = limit,
+                        enableTotalRecordCount = false,
+                    ),
+                ).toBaseItems(api, false)
 
         /** Movies or shows with one of these tags or genres */
         private suspend fun byLabels(
@@ -1754,6 +1789,13 @@ internal fun searchQuery(
     val parts = ArrayList<SearchPart>()
     var i = 0
     while (i < words.size) {
+        // "gjord på 90-talet", "made in 1994": the release years, one word of the search
+        val release = releaseRun(words, i)
+        if (release != null) {
+            parts.add(SearchPart.Word(SearchToken(words.subList(i, i + release).joinToString(" "), isPerson = false)))
+            i += release
+            continue
+        }
         val n =
             (MAX_PHRASE_WORDS downTo 2).firstOrNull { n ->
                 if (i + n > words.size) return@firstOrNull false
@@ -1799,8 +1841,9 @@ internal fun surnameWords(query: String): List<String> =
     queryWords(query)
         .take(MAX_SEARCH_WORDS * 2)
         .map { it.lowercase() }
-        .filter { it.length >= 3 && it.all { c -> c.isLetter() || c == '-' || c == '\'' } && it !in JoinWords }
-        .distinct()
+        .filter {
+            it.length >= 3 && it.all { c -> c.isLetter() || c == '-' || c == '\'' } && it !in JoinWords && it !in ReleaseVerbWords
+        }.distinct()
 
 /** Every run of two or three words in a search (lower case): the places a person's name could be */
 internal fun nameRuns(query: String): List<String> {
@@ -1829,6 +1872,72 @@ private val OrWords = setOf("eller", "or")
 private val JoinWords = AndWords + OrWords
 
 private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNORE_CASE)
+
+// Ways of saying a title came out, each a run of words (lower case)
+private val ReleaseVerbs =
+    listOf(
+        "gjord",
+        "gjorda",
+        "släppt",
+        "släppta",
+        "utgiven",
+        "utgivna",
+        "inspelad",
+        "inspelade",
+        "kom ut",
+        "kommit ut",
+        "premiär",
+        "hade premiär",
+        "made",
+        "released",
+        "filmed",
+        "shot",
+        "came out",
+        "premiered",
+    ).map { it.split(" ") }
+
+// Single words of these, never read as a surname
+private val ReleaseVerbWords = ReleaseVerbs.flatten().toSet()
+private val ReleasePrepositions = setOf("på", "i", "in", "under", "during")
+private val FullYears = Regex("^(\\d{4})(s|-tal|-talet)?$", RegexOption.IGNORE_CASE)
+
+/**
+ * The number of words of a release phrase starting at [start] of [words] ("gjord på 90-talet",
+ * "made in the 90s", "släppt 1994"), or null when there is none there
+ */
+internal fun releaseRun(
+    words: List<String>,
+    start: Int,
+): Int? {
+    val verb =
+        ReleaseVerbs
+            .filter { verb -> verb.indices.all { words.getOrNull(start + it)?.lowercase() == verb[it] } }
+            .maxByOrNull { it.size } ?: return null
+    var i = start + verb.size
+    if (words.getOrNull(i)?.lowercase() in ReleasePrepositions) i++
+    if (words.getOrNull(i)?.lowercase() == "the") i++
+    val last = words.getOrNull(i) ?: return null
+    return if (yearsOf(last) != null) i - start + 1 else null
+}
+
+/** The release years a word of the search stands for ("gjord på 90-talet": 1990..1999), or null */
+internal fun releaseYears(text: String): IntRange? {
+    val words = queryWords(text)
+    if (words.isEmpty() || releaseRun(words, 0) != words.size) return null
+    return yearsOf(words.last())
+}
+
+/** "1994" → 1994..1994; a decade, short or in full ("90-talet", "1990s") → its ten years */
+private fun yearsOf(word: String): IntRange? {
+    val match = FullYears.matchEntire(decadeForm(word) ?: word.trim()) ?: return null
+    val (digits, suffix) = match.destructured
+    val year = digits.toInt()
+    return when {
+        suffix.isEmpty() -> year..year
+        year % 10 == 0 -> year..year + 9
+        else -> null
+    }
+}
 
 /**
  * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and

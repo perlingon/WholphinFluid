@@ -138,4 +138,18 @@ class SearchWordsTest {
         assertEquals("1980-talet", labelForm("80-talet"))
         assertEquals("drama", labelForm("drama"))
     }
+
+    @Test
+    fun releasePhrasesAreYearsNotTags() {
+        val q = searchQuery("drama gjord på 90-talet och natur", emptySet())
+        assertEquals(listOf("drama", "gjord på 90-talet", "natur"), q.tokens.map { it.key })
+        assertEquals(1990..1999, releaseYears("gjord på 90-talet"))
+        assertEquals(1990..1999, releaseYears("made in the 90s"))
+        assertEquals(1994..1994, releaseYears("släppt 1994"))
+        assertEquals(1990..1999, releaseYears("kom ut på 90-talet"))
+        assertEquals(1980..1989, releaseYears("came out in the 80s"))
+        assertEquals(2000..2009, releaseYears("gjorda på 2000-talet"))
+        assertEquals(null, releaseYears("90-talet"))
+        assertEquals(listOf("gjord", "drama"), searchQuery("gjord drama", emptySet()).tokens.map { it.key })
+    }
 }
