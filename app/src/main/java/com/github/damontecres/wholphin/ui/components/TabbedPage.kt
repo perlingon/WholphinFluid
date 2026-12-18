@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,6 +16,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -218,6 +220,12 @@ fun TabbedPage(
     val density = LocalDensity.current
     // Height of the row of buttons, which is hidden while the top menu is shown
     var buttonRowHeight by remember { mutableIntStateOf(0) }
+    val topMenuShown by remember { derivedStateOf { topMenuReveal() > 0.01f } }
+    val buttonRowAlpha by animateFloatAsState(
+        targetValue = if (topMenuShown) 0f else 1f,
+        animationSpec = tween(ButtonRowFadeMillis),
+        label = "buttonRowAlpha",
+    )
     Column(
         modifier =
             modifier.graphicsLayer {
@@ -244,8 +252,8 @@ fun TabbedPage(
                     onHome = onHome,
                     modifier =
                         Modifier
-                            // Hidden while the top menu is shown
-                            .graphicsLayer { alpha = 1f - topMenuReveal() }
+                            // Hidden while the top menu is shown, with a quick fade
+                            .graphicsLayer { alpha = buttonRowAlpha }
                             .onPreviewKeyEvent { event ->
                                 event.type == KeyEventType.KeyDown &&
                                     event.key == Key.DirectionDown &&
@@ -341,3 +349,5 @@ fun <T> KeyedTabbedPage(
         }
     }
 }
+
+private const val ButtonRowFadeMillis = 90
