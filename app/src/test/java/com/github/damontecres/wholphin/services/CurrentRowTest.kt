@@ -161,7 +161,7 @@ class CurrentRowTest {
         val result =
             CurrentRow.choose(
                 List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
-                    candidate(CurrentRow.Kind.RESUME_EPISODE, episode(UUID.randomUUID(), 1, 5)),
+                    candidate(CurrentRow.Kind.NEW_MOVIE),
                 now,
             )
         // 3 of 4 are new episodes: 75 %
@@ -261,7 +261,6 @@ class CurrentRowTest {
         val candidates =
             List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
                 List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
-                List(1) { candidate(CurrentRow.Kind.FILM_SERIES_NEXT) } +
                 List(3) { candidate(CurrentRow.Kind.NEW_MOVIE) } +
                 List(5) { candidate(CurrentRow.Kind.DISCOVER) }
         val discover = candidates.filter { it.kind == CurrentRow.Kind.DISCOVER }.map { it.item.id }
@@ -277,7 +276,7 @@ class CurrentRowTest {
             List(3) { candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2)) } +
                 List(2) { candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2)) } +
                 List(6) { candidate(CurrentRow.Kind.NEW_MOVIE, movie(daysAgo = 2)) } +
-                candidate(CurrentRow.Kind.FILM_SERIES_NEXT) +
+                candidate(CurrentRow.Kind.RESUME_MOVIE) +
                 candidate(CurrentRow.Kind.DISCOVER)
         val result = CurrentRow.choose(candidates, now)
         Assert.assertEquals(8, result.items.size)
@@ -293,5 +292,19 @@ class CurrentRowTest {
         val nextUp = candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2), daysAgo = 1)
         val ids = CurrentRow.choose(listOf(second, nextUp, first), now).items.map { it.id }
         Assert.assertEquals(listOf(first.item.id, nextUp.item.id, second.item.id), ids)
+    }
+
+    @Test
+    fun `cards far below the best of their side are left out, the best card stays`() {
+        val fresh = candidate(CurrentRow.Kind.NEW_EPISODE, episode(UUID.randomUUID(), 1, 2), daysAgo = 1)
+        val staleNextUp = candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 1, 2), daysAgo = 25)
+        val movies = List(3) { candidate(CurrentRow.Kind.NEW_MOVIE, movie(daysAgo = 2)) }
+        val result = CurrentRow.choose(listOf(fresh, staleNextUp) + movies, now)
+        val ids = result.items.map { it.id }
+        // The old next episode is too far below the new one; the new movies are 75 % but the
+        // new episode, the best card, stays
+        Assert.assertFalse(staleNextUp.item.id in ids)
+        Assert.assertTrue(fresh.item.id in ids)
+        Assert.assertEquals(4, ids.size)
     }
 }

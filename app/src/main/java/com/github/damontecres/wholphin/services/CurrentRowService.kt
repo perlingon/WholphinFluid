@@ -502,6 +502,14 @@ object CurrentRow {
             candidates.count { it.kind == Kind.NEW_MOVIE && it.date?.isAfter(now.minusDays(FRESH_DAYS)) == true }
         val seriesPlaces = if (freshMovies >= MANY_NEW_MOVIES) MAX_ITEMS / 2 - 1 else MAX_ITEMS / 2
 
+        // Each side only keeps what is close to its best (unfinished titles and today's pick aside),
+        // so the row is shorter when one thing stands out
+        val best =
+            candidates
+                .filter { it.kind !in GAP_FREE }
+                .groupBy { isTv(it) }
+                .mapValues { (_, side) -> side.maxOf { scoreOf(it) } }
+
         fun pick(
             candidate: Candidate,
             firstRound: Boolean,
@@ -523,6 +531,9 @@ object CurrentRow {
                     id in ids -> "already in the row"
                     seriesId != null && seriesId in series -> "series already in the row"
                     (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
+                    candidate.kind !in GAP_FREE && scoreOf(candidate) < (best[tv] ?: 0.0) - MAX_GAP -> {
+                        "more than ${MAX_GAP.toInt()} below the best ${if (tv) "series" else "movie"}"
+                    }
                     (perSide[tv] ?: 0) >= sideCap -> if (tv) "series' share of the row full" else "movies' share of the row full"
                     else -> null
                 }
@@ -589,7 +600,8 @@ object CurrentRow {
         val majority = majorityHeading(chosen.filter { it !== dailyPick }.map { it.kind })
         val shown =
             if (majority != null) {
-                chosen.filter { headingOf(it.kind) == majority }.also {
+                // The row's best card always stays, whatever the majority
+                chosen.filter { headingOf(it.kind) == majority || it === chosen.first() }.also {
                     if (it.size < chosen.size) {
                         log.append("\n  $majority is ${(MAJORITY * 100).toInt()} % or more: ${chosen.size - it.size} others dropped")
                     }
@@ -699,6 +711,13 @@ object CurrentRow {
         candidate.item.type == BaseItemKind.EPISODE || candidate.item.type == BaseItemKind.SERIES
 
     private val DAILY_KINDS = setOf(Kind.WATCHLIST, Kind.DISCOVER)
+
+    // A card more than this far below the best of its side (series or movies) is left out
+    // (tuning value)
+    const val MAX_GAP = 80.0
+
+    // Not held to MAX_GAP: unfinished titles, the watchlist pick and today's pick
+    private val GAP_FREE = setOf(Kind.RESUME_MOVIE, Kind.RESUME_EPISODE, Kind.WATCHLIST, Kind.DISCOVER)
 
     // Lifts the freshest new series above next episodes (tuning value)
     private const val NEW_SERIES_BONUS = 40.0
