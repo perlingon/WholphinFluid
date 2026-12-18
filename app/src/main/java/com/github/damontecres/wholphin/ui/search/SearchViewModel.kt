@@ -2074,9 +2074,12 @@ private fun yearsOf(word: String): IntRange? {
     val year = digits.toInt()
     return when {
         suffix.isEmpty() -> year..year
+
         // "1800-talet", "1900s": a century ("2000-talet" is read as the 2000s)
         year % 100 == 0 && year <= 1900 -> year..year + 99
+
         year % 10 == 0 -> year..year + 9
+
         else -> null
     }
 }
