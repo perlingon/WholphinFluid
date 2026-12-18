@@ -37,8 +37,13 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -379,6 +384,17 @@ fun HomePageContent(
     LaunchedEffect(focusFirstItem) {
         if (focusFirstItem > 0 && firstRowWithItems >= 0) listState.scrollToItem(firstRowWithItems)
     }
+    // Up from the row under the page navigation skips the navigation, back to the first row
+    val rowUnderNavigation =
+        remember(homeRows, firstRowWithItems) {
+            if (firstRowWithItems < 0) {
+                -1
+            } else {
+                (firstRowWithItems + 1 until homeRows.size).firstOrNull {
+                    (homeRows[it] as? HomeRowLoadingState.Success)?.items?.isNotEmpty() == true
+                } ?: -1
+            }
+        }
     var firstFocused by remember { mutableStateOf(false) }
     var belowFirstRowFocused by remember { mutableStateOf(false) }
     // Focus on the page navigation under the first row (e.g. up from the row below it) shows the
@@ -549,7 +565,25 @@ fun HomePageContent(
                                                     modifier =
                                                         rowModifier
                                                             .fillMaxWidth()
-                                                            .focusGroup()
+                                                            .then(
+                                                                if (rowIndex == rowUnderNavigation && belowFirstRow != null) {
+                                                                    Modifier.onPreviewKeyEvent { event ->
+                                                                        if (event.type == KeyEventType.KeyDown &&
+                                                                            event.key == Key.DirectionUp
+                                                                        ) {
+                                                                            rowFocusRequesters
+                                                                                .getOrNull(
+                                                                                    firstRowWithItems,
+                                                                                )?.tryRequestFocus()
+                                                                            true
+                                                                        } else {
+                                                                            false
+                                                                        }
+                                                                    }
+                                                                } else {
+                                                                    Modifier
+                                                                },
+                                                            ).focusGroup()
                                                             .focusRequester(rowFocusRequesters[rowIndex]),
                                                     horizontalPadding = viewOptions.spacing.dp,
                                                     cardContent = { index, item, cardModifier, onClick, onLongClick ->
