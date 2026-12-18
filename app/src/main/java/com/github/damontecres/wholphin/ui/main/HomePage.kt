@@ -869,7 +869,7 @@ fun HomePageViewMoreCard(
 private const val HOME_CARD_SCALE = 0.88f
 
 // The home page's first row and logo, smaller so its page navigation fits (tuning values)
-private const val HOME_FIRST_ROW_SCALE = 0.8f
+private const val HOME_FIRST_ROW_SCALE = 0.7f
 private val HOME_LOGO_MAX_HEIGHT = 52.dp
 
 private fun HomeRowViewOptions.homeCardHeight() = (heightDp * HOME_CARD_SCALE).dp
