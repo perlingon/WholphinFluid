@@ -761,7 +761,9 @@ class SearchViewModel
                 // One word on its own (and nothing required) is looked up as the whole search only;
                 // a person on their own still brings the movies and shows they are in
                 val oneWord =
-                    tokens.size <= 1 && needed.isEmpty() && tokens.none { it.isPerson || releaseYears(it.text) != null }
+                    tokens.size <= 1 &&
+                        needed.isEmpty() &&
+                        tokens.none { it.isPerson || releaseYears(it.text) != null || bareYear(it.text) != null }
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
                 // Decades written short are looked up in full: "80-talet" as "1980-talet", "70s" as "1970s"
@@ -826,8 +828,11 @@ class SearchViewModel
                                         type,
                                         maxOf(limit, LABEL_LIMIT),
                                     )
+                                // A year on its own is also the titles released that year
+                                val year = bareYear(token.text)
+                                val byYear = if (year != null) released(year..year, type, maxOf(limit, LABEL_LIMIT)) else emptyList()
                                 // A collection named by the word counts like a tag
-                                Triple(titles, labels + collected.await(), byPerson?.await().orEmpty())
+                                Triple(titles, labels + collected.await() + byYear, byPerson?.await().orEmpty())
                             }
                         }
                     }
@@ -1044,7 +1049,12 @@ class SearchViewModel
                                 .mapTo(matching) { it.id }
                         } else {
                             val whole = wholeWords(token.text)
-                            kept.filter { whole.containsMatchIn(it.name.orEmpty()) }.mapTo(matching) { it.id }
+                            val year = bareYear(token.text)
+                            kept
+                                .filter {
+                                    whole.containsMatchIn(it.name.orEmpty()) ||
+                                        (year != null && (it.data.productionYear ?: it.data.premiereDate?.year) == year)
+                                }.mapTo(matching) { it.id }
                         }
                     }
                 }
@@ -1921,6 +1931,14 @@ private fun phraseRun(
     val word = words.getOrNull(i) ?: return null
     return if (last(word)) i - start + 1 else null
 }
+
+/** A year written on its own ("2024", from 1900 to next year), also read as a release year */
+internal fun bareYear(text: String): Int? =
+    text
+        .trim()
+        .takeIf { it.length == 4 && it.all(Char::isDigit) }
+        ?.toInt()
+        ?.takeIf { it in 1900..LocalDate.now().year + 1 }
 
 /** The release years a word of the search stands for ("gjord på 90-talet": 1990..1999), or null */
 internal fun releaseYears(text: String): IntRange? {
