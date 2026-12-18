@@ -1805,10 +1805,10 @@ internal fun searchQuery(
     var i = 0
     while (i < words.size) {
         // "gjord på 90-talet", "made in 1994": the release years, one word of the search
-        // After a person, "på 90-talet" / "in 1994" are the years their titles came out, and both
-        // are needed: joined by an "och" that isn't written
-        val afterPerson = (parts.lastOrNull() as? SearchPart.Word)?.token?.isPerson == true
-        val personYears = if (afterPerson) yearsAfterPreposition(words, i)?.first else null
+        // After a word, "på 90-talet" / "in 1994" are the years its titles came out, and both are
+        // needed: joined by an "och" that isn't written ("drama på 90-talet")
+        val afterWord = parts.lastOrNull() is SearchPart.Word
+        val personYears = if (afterWord) yearsAfterPreposition(words, i)?.first else null
         if (personYears != null) {
             parts.add(SearchPart.Operator("", isOr = false))
             parts.add(SearchPart.Word(SearchToken(words.subList(i, i + personYears).joinToString(" "), isPerson = false)))
@@ -1957,7 +1957,7 @@ private fun yearSpan(
 
 /**
  * "på 90-talet", "in 1994", "i 2024 till 2026" at [start]: a preposition, then years; its number
- * of words and its years. Only read so after a person (see [searchQuery])
+ * of words and its years. Only read so after a word (see [searchQuery])
  */
 private fun yearsAfterPreposition(
     words: List<String>,

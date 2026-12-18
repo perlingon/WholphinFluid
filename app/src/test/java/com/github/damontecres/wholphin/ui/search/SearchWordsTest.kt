@@ -196,7 +196,8 @@ class SearchWordsTest {
         assertEquals(1990..1999, releaseYears("på 90-talet"))
         assertEquals("Examplesson på 90-talet", q.text())
         assertEquals("på 90-talet", q.without(0))
-        // Without a person before it, "på 90-talet" stays as written
-        assertEquals(listOf("drama", "på", "90-talet"), searchQuery("drama på 90-talet", emptySet()).tokens.map { it.key })
+        // After any word, and at the start stays as written
+        assertEquals(listOf("drama", "på 90-talet"), searchQuery("drama på 90-talet", emptySet()).tokens.map { it.key })
+        assertEquals(listOf("på", "90-talet"), searchQuery("på 90-talet", emptySet()).tokens.map { it.key })
     }
 }
