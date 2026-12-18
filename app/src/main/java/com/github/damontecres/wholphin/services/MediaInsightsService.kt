@@ -395,7 +395,30 @@ class MediaInsightsService
          * [query] as whole words, plus each word's matches for a search of several words. Null
          * when the plugin isn't there, has this turned off or fails
          */
+        // Recent label searches by query and language, shared by the rows of one search (each row
+        // asks for the same one) and by searches typed again; kept for LABEL_SEARCH_KEEP_MS
+        private val labelSearches = LinkedHashMap<String, Pair<Long, Deferred<LabelSearch?>>>()
+
+        /** Like [fetchLabels], once for each query for a while; a failed answer isn't kept */
         suspend fun searchLabels(query: String): LabelSearch? {
+            val key = Locale.getDefault().language + "|" + query.trim().lowercase()
+            val now = System.currentTimeMillis()
+            val deferred =
+                synchronized(labelSearches) {
+                    labelSearches[key]
+                        ?.takeIf { (at, _) -> now - at < LABEL_SEARCH_KEEP_MS }
+                        ?.second
+                        ?: prefetchScope.async { fetchLabels(query) }.also {
+                            labelSearches[key] = now to it
+                            while (labelSearches.size > LABEL_SEARCH_CACHE_SIZE) labelSearches.remove(labelSearches.keys.first())
+                        }
+                }
+            val answer = deferred.await()
+            if (answer == null) synchronized(labelSearches) { if (labelSearches[key]?.second === deferred) labelSearches.remove(key) }
+            return answer
+        }
+
+        private suspend fun fetchLabels(query: String): LabelSearch? {
             if (settings().disabled) return null
             val base = api.baseUrl ?: return null
             val url =
@@ -776,3 +799,6 @@ private data class ServerPlugin(
     @kotlinx.serialization.SerialName("Version") val version: String? = null,
     @kotlinx.serialization.SerialName("Status") val status: String? = null,
 )
+
+private const val LABEL_SEARCH_KEEP_MS = 10 * 60 * 1000L
+private const val LABEL_SEARCH_CACHE_SIZE = 50

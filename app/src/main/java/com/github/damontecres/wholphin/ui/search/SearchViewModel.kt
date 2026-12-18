@@ -743,6 +743,24 @@ class SearchViewModel
                 val byTitle = async { titleSearch(query.trim(), type) }
                 val local = async { localLabels() }
                 val translated = plugin.await()
+                // Words that are tags, genres or collections show as such right away, before their
+                // movies and shows have been fetched
+                if (currentQuery == query) {
+                    val localNow = local.await()
+                    val named =
+                        words
+                            .filter { !it.isPerson }
+                            .filter { token ->
+                                val text = labelForm(token.text)
+                                val word = translated?.words?.firstOrNull { it.word.equals(text, ignoreCase = true) }
+                                val labels = matching(text, localNow, word?.genres, word?.tags)
+                                labels.tags.isNotEmpty() ||
+                                    labels.genres.isNotEmpty() ||
+                                    word?.collections.orEmpty().isNotEmpty() ||
+                                    CollectionNames.libraryNamesShowing(wholeWords(token.text)).isNotEmpty()
+                            }.map { it.key }
+                    if (named.isNotEmpty()) labelWords.update { it + named }
+                }
                 val byLabel =
                     async {
                         byLabels(
@@ -1279,6 +1297,8 @@ class SearchViewModel
             addCloseable(voiceInputManager)
             // Collections shown with their names in the app's language
             mediaInsightsService.refreshCollectionNames()
+            // The library's tags and genres, so the first search doesn't wait for them
+            viewModelScope.launch { localLabels() }
         }
 
         override fun navigateTo(destination: Destination) {
