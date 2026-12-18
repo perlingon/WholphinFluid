@@ -522,9 +522,14 @@ object CurrentRow {
             } else {
                 0.0
             }
-        // A (season) premiere stands out among new episodes
+        // A (season) premiere stands out among new episodes, a finale a little
         val premiere =
-            if (candidate.kind == Kind.NEW_EPISODE && candidate.item.data.indexNumber == 1) PREMIERE_BONUS else 0.0
+            when {
+                candidate.kind != Kind.NEW_EPISODE -> 0.0
+                candidate.item.data.indexNumber == 1 -> PREMIERE_BONUS
+                candidate.finale -> FINALE_BONUS
+                else -> 0.0
+            }
         return candidate.kind.base - age + thisYear + watching + premiere
     }
 
@@ -841,6 +846,9 @@ object CurrentRow {
 
     // Lifts a new episode 1 (series or season premiere) above other new episodes (tuning value)
     const val PREMIERE_BONUS = 25.0
+
+    // A season finale gets a little lift too (tuning value)
+    const val FINALE_BONUS = 10.0
 
     // Lifts the freshest new series above next episodes (tuning value)
     private const val NEW_SERIES_BONUS = 40.0
