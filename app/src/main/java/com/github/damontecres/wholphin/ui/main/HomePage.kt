@@ -358,6 +358,7 @@ fun HomePageContent(
         if (focusFirstItem > 0 && firstRowWithItems >= 0) listState.scrollToItem(firstRowWithItems)
     }
     var firstFocused by remember { mutableStateOf(false) }
+    var belowFirstRowFocused by remember { mutableStateOf(false) }
 
     val currentPosition by rememberUpdatedState(position)
     val currentOnFocusPosition by rememberUpdatedState(onFocusPosition)
@@ -415,7 +416,10 @@ fun HomePageContent(
                 }
             val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
             CompositionLocalProvider(
-                LocalBringIntoViewSpec provides ScrollToTopBringIntoViewSpec(spaceAbovePx),
+                // Focus moving onto the part under the first row (the page navigation) doesn't
+                // scroll the page while it's already in view
+                LocalBringIntoViewSpec provides
+                    ScrollToTopBringIntoViewSpec(spaceAbovePx, stayIfVisible = { belowFirstRowFocused }),
             ) {
                 LazyColumn(
                     state = listState,
@@ -585,7 +589,11 @@ fun HomePageContent(
                                         }
                                     }
                                 }
-                                if (rowIndex == firstRowWithItems) belowFirstRow?.invoke()
+                                if (rowIndex == firstRowWithItems && belowFirstRow != null) {
+                                    Box(modifier = Modifier.onFocusChanged { belowFirstRowFocused = it.hasFocus }) {
+                                        belowFirstRow()
+                                    }
+                                }
                             }
                         }
                     }
