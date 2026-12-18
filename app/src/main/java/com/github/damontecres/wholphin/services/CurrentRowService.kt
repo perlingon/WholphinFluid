@@ -736,7 +736,7 @@ object CurrentRow {
                     cardNote = note,
                     cardNoteArg = years,
                     cardNoteAccent = note in NEW_NOTES,
-                    cardNoteInCorner = note !in CARD_NOTES,
+                    cardNoteInCorner = note != null && note !in CARD_NOTES,
                 )
             },
             heading,
@@ -769,11 +769,10 @@ object CurrentRow {
     }
 
     // Notes that say something is new, which stand out on the accent colour
-    // Only these notes are shown on the card (unfinished titles and episodes); the rest go to the
+    // Only these notes (episodes') are shown on the card; the rest go to the
     // screen's corner
     private val CARD_NOTES =
         setOf(
-            R.string.current_note_resume,
             R.string.current_note_new_episode,
             R.string.current_note_premiere,
             R.string.current_note_season_premiere,
@@ -806,10 +805,12 @@ object CurrentRow {
     fun noteFor(
         candidate: Candidate,
         today: LocalDate,
-    ): Int =
+    ): Int? =
         when (candidate.kind) {
+            // Unfinished titles need no note: the progress bar says so, and an episode keeps its
+            // episode number
             Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> {
-                R.string.current_note_resume
+                null
             }
 
             Kind.NEW_EPISODE -> {
