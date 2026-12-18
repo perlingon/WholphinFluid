@@ -66,6 +66,11 @@ fun SearchWordsHeading(
 ) {
     val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
     val tokens = parsed.tokens
+    // With "och"/"eller", a word that isn't in an "eller" group is needed and looks required
+    val neededByOperators =
+        remember(parsed) {
+            if (parsed.hasOperators) parsed.groups.filter { it.size == 1 }.mapTo(HashSet()) { it.first().key } else emptySet()
+        }
     val requesters = remember(tokens.size) { List(tokens.size) { FocusRequester() } }
     // After removing a word, the place to focus once the words have updated
     var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
@@ -104,13 +109,14 @@ fun SearchWordsHeading(
             val index = tokens.indexOfFirst { it.key == token.key }
             val person = if (token.isPerson) people[token.key] else null
             val isRequired = token.key in required
+            val looksRequired = isRequired || token.key in neededByOperators
             var height by remember { mutableIntStateOf(0) }
             Box {
                 SearchWord(
                     text = token.text,
                     person = person,
                     tag = token.key in labelWords,
-                    required = isRequired,
+                    required = looksRequired,
                     onClick = { menuFor = index },
                     modifier =
                         Modifier
