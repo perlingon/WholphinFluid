@@ -510,14 +510,15 @@ object CurrentRow {
                 } else {
                     MAX_ITEMS - seriesPlaces
                 }
-            when {
-                chosen.size >= MAX_ITEMS -> "row full"
-                id in ids -> "already in the row"
-                seriesId != null && seriesId in series -> "series already in the row"
-                (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
-                (perSide[tv] ?: 0) >= sideCap -> if (tv) "series' share of the row full" else "movies' share of the row full"
-                else -> null
-            }
+            val skipped =
+                when {
+                    chosen.size >= MAX_ITEMS -> "row full"
+                    id in ids -> "already in the row"
+                    seriesId != null && seriesId in series -> "series already in the row"
+                    (perKind[candidate.kind] ?: 0) >= candidate.kind.max -> "max ${candidate.kind.max} of this kind"
+                    (perSide[tv] ?: 0) >= sideCap -> if (tv) "series' share of the row full" else "movies' share of the row full"
+                    else -> null
+                }
             if (skipped == null) {
                 chosen.add(candidate)
                 ids.add(id)
