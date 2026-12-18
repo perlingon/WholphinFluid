@@ -279,7 +279,7 @@ fun BannerCard(
                                     },
                                 modifier =
                                     if (isNote) {
-                                        Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                                        Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
                                     } else {
                                         Modifier.padding(Spacing.xs)
                                     },
