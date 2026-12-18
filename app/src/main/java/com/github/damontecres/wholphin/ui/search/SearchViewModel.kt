@@ -583,7 +583,7 @@ class SearchViewModel
                         titleSearch(word, type, SURNAME_LOOKUP_LIMIT).any { whole.containsMatchIn(it.name.orEmpty()) }
                     }
                 if (inTitles) {
-                    Timber.d("Search: '%s' is in a title, not read as a surname", word)
+                    Timber.i("Search: '%s' is in a title, not read as a surname", word)
                     null
                 } else {
                     fun hasSurname(name: String?) = name?.trim()?.substringAfterLast(' ')?.equals(word, ignoreCase = true) == true
@@ -598,6 +598,7 @@ class SearchViewModel
                                 .filter { hasSurname(it.name) && (it.movieCount ?: 0) + (it.seriesCount ?: 0) >= 2 }
                                 .maxByOrNull { (it.movieCount ?: 0) + (it.seriesCount ?: 0) }
                                 ?.let { it.id to it.name to it.imageTags }
+                    Timber.i("Search: surname '%s' -> %s (%d frequent with that surname)", word, person?.first?.second, frequent.size)
                     person?.let { (idName, tags) ->
                         val (id, name) = idName
                         SearchPerson(
