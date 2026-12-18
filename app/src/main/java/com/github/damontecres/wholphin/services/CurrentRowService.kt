@@ -33,6 +33,7 @@ import kotlin.random.Random
  * watching right now. Candidates are scored (see [CurrentRow]) and the best kept:
  * - unfinished titles first (at most one movie and two episodes)
  * - a new episode of a series still on the air, when it is the next one to watch
+ * - the next episode of a series watched lately (dated by when it was watched)
  * - a new series or season: its first episode, with the season's backdrop
  * - movies added lately and not seen; of a film series added together, only the first unseen part
  * - one title from the watchlist playlist, and one good unseen movie, when there is room
@@ -53,7 +54,7 @@ class CurrentRowService
         ): CurrentRow.Result =
             coroutineScope {
                 val resume = async { safely { resume(userId) } }
-                val nextUp = async { safely { newNextEpisodes(userId, now) } }
+                val nextUp = async { safely { nextEpisodes(userId, now) } }
                 val seasons = async { safely { newSeasons(userId, now) } }
                 val movies = async { safely { newMovies(userId, now) } }
                 val watchlist = async { safely { watchlist(userId, watchlistName) } }
@@ -95,32 +96,85 @@ class CurrentRowService
                     CurrentRow.Candidate(BaseItem(dto), kind, dto.userData?.lastPlayedDate)
                 }
 
-        /** Next episodes (all earlier ones seen) added lately, of series still on the air */
-        private suspend fun newNextEpisodes(
+        /**
+         * Next episodes (all earlier ones seen): a new one of a series still on the air, or the next
+         * one of a series watched lately. Their date is when the series was last watched (or, for a
+         * new episode, when it was added, if later), so a series watched yesterday comes before
+         * one added three days ago
+         */
+        private suspend fun nextEpisodes(
             userId: UUID,
             now: LocalDateTime,
-        ): List<CurrentRow.Candidate> {
-            val since = now.minusDays(CurrentRow.NEW_EPISODE_DAYS)
-            val episodes =
-                api.showApi
-                    .getNextUp(
-                        GetNextUpRequest(
-                            userId = userId,
-                            fields = Fields,
-                            limit = 50,
-                            enableResumable = false,
-                            enableRewatching = false,
-                            enableUserData = true,
-                            enableTotalRecordCount = false,
-                        ),
-                    ).content.items
-                    .filter { it.dateCreated?.isAfter(since) == true }
-            if (episodes.isEmpty()) return emptyList()
-            val airing = airingSeries(userId, episodes.mapNotNull { it.seriesId }.distinct())
-            return episodes
-                .filter { it.seriesId in airing }
-                .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.NEW_EPISODE, it.dateCreated) }
-        }
+        ): List<CurrentRow.Candidate> =
+            coroutineScope {
+                val newSince = now.minusDays(CurrentRow.NEW_EPISODE_DAYS)
+                val watchedSince = now.minusDays(CurrentRow.NEXT_UP_DAYS)
+                // In order of when each series was last watched
+                val episodes =
+                    api.showApi
+                        .getNextUp(
+                            GetNextUpRequest(
+                                userId = userId,
+                                fields = Fields,
+                                limit = NEXT_UP_LOOKED_AT,
+                                enableResumable = false,
+                                enableRewatching = false,
+                                enableUserData = true,
+                                enableTotalRecordCount = false,
+                            ),
+                        ).content.items
+                if (episodes.isEmpty()) return@coroutineScope emptyList()
+                val seriesIds = episodes.mapNotNull { it.seriesId }.distinct()
+                val airing = async { airingSeries(userId, seriesIds) }
+                val lastWatched =
+                    seriesIds
+                        .map { id -> async { id to lastWatched(userId, id) } }
+                        .map { it.await() }
+                        .toMap()
+                val airingIds = airing.await()
+                episodes.mapNotNull { episode ->
+                    val watched = lastWatched[episode.seriesId]
+                    val added = episode.dateCreated
+                    when {
+                        added != null && added.isAfter(newSince) && episode.seriesId in airingIds -> {
+                            val date = listOfNotNull(added, watched).max()
+                            CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEW_EPISODE, date)
+                        }
+
+                        watched != null && watched.isAfter(watchedSince) -> {
+                            CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEXT_UP, watched)
+                        }
+
+                        else -> {
+                            null
+                        }
+                    }
+                }
+            }
+
+        /** When an episode of the series was last watched */
+        private suspend fun lastWatched(
+            userId: UUID,
+            seriesId: UUID,
+        ): LocalDateTime? =
+            api.libraryApi
+                .getItems(
+                    GetItemsRequest(
+                        userId = userId,
+                        parentId = seriesId,
+                        includeItemTypes = listOf(BaseItemKind.EPISODE),
+                        recursive = true,
+                        isPlayed = true,
+                        sortBy = listOf(ItemSortBy.DATE_PLAYED),
+                        sortOrder = listOf(SortOrder.DESCENDING),
+                        limit = 1,
+                        enableImages = false,
+                        enableTotalRecordCount = false,
+                    ),
+                ).content.items
+                .firstOrNull()
+                ?.userData
+                ?.lastPlayedDate
 
         private suspend fun airingSeries(
             userId: UUID,
@@ -238,6 +292,9 @@ class CurrentRowService
                 .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.DISCOVER, null) }
 
         private companion object {
+            // How many series' next episodes are looked at, the most recently watched first
+            const val NEXT_UP_LOOKED_AT = 12
+
             val Fields = SlimItemFields + ItemFields.DATE_CREATED + ItemFields.PRIMARY_IMAGE_ASPECT_RATIO
         }
     }
@@ -252,6 +309,9 @@ object CurrentRow {
     const val NEW_EPISODE_DAYS = 21L
     const val NEW_SEASON_DAYS = 21L
     const val NEW_MOVIE_DAYS = 14L
+
+    // The next episode of a series watched within this many days
+    const val NEXT_UP_DAYS = 30L
 
     // A movie released this year stays a little longer
     const val NEW_MOVIE_THIS_YEAR_DAYS = 30L
@@ -268,13 +328,15 @@ object CurrentRow {
         RESUME_MOVIE(1000.0, 1),
         RESUME_EPISODE(1000.0, 2),
         NEW_EPISODE(800.0, 3),
+        NEXT_UP(760.0, 2),
         NEW_SEASON(750.0, 2),
         NEW_MOVIE(700.0, 3),
         WATCHLIST(400.0, 1),
         DISCOVER(300.0, 1),
         ;
 
-        val isResume get() = this == RESUME_MOVIE || this == RESUME_EPISODE
+        /** Continues something already being watched */
+        val isResume get() = this == RESUME_MOVIE || this == RESUME_EPISODE || this == NEXT_UP
         val isEpisode get() = this == NEW_EPISODE || this == NEW_SEASON
     }
 
@@ -302,7 +364,7 @@ object CurrentRow {
         val perDay =
             when (candidate.kind) {
                 Kind.RESUME_MOVIE, Kind.RESUME_EPISODE -> 1.0
-                Kind.NEW_EPISODE, Kind.NEW_SEASON -> 5.0
+                Kind.NEW_EPISODE, Kind.NEW_SEASON, Kind.NEXT_UP -> 5.0
                 Kind.NEW_MOVIE -> 10.0
                 Kind.WATCHLIST, Kind.DISCOVER -> 0.0
             }

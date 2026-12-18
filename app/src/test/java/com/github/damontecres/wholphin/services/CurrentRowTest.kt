@@ -168,4 +168,11 @@ class CurrentRowTest {
         Assert.assertEquals(CurrentRow.Heading.NEW_EPISODES, result.heading)
         Assert.assertNull(CurrentRow.majorityHeading(listOf(CurrentRow.Kind.NEW_MOVIE, CurrentRow.Kind.NEW_EPISODE)))
     }
+
+    @Test
+    fun `a series watched yesterday comes before a series added three days ago`() {
+        val nextUp = candidate(CurrentRow.Kind.NEXT_UP, episode(UUID.randomUUID(), 2, 4), daysAgo = 1)
+        val newSeason = candidate(CurrentRow.Kind.NEW_SEASON, episode(UUID.randomUUID(), 1, 1), daysAgo = 3)
+        Assert.assertTrue(CurrentRow.score(nextUp, now) > CurrentRow.score(newSeason, now))
+    }
 }
