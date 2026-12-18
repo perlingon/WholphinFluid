@@ -148,7 +148,13 @@ class CurrentRowService
                             added.isAfter(newSince) &&
                             CurrentRow.airedLately(episode, now) &&
                             airingIds[episode.seriesId]?.let { seasonStillAiring(it, episode) } == true -> {
-                            CurrentRow.Candidate(BaseItem(episode), CurrentRow.Kind.NEW_EPISODE, added, seriesWatched = watched)
+                            CurrentRow.Candidate(
+                                BaseItem(episode),
+                                CurrentRow.Kind.NEW_EPISODE,
+                                added,
+                                seriesWatched = watched,
+                                finale = airingIds[episode.seriesId]?.let { isFinale(it, episode) } == true,
+                            )
                         }
 
                         watched != null && watched.isAfter(watchedSince) -> {
@@ -210,15 +216,26 @@ class CurrentRowService
         private suspend fun seasonStillAiring(
             series: BaseItemDto,
             episode: BaseItemDto,
+        ): Boolean = isFinale(series, episode) || seasonHasMore(series, episode)
+
+        /** Whether the episode is its season's last (TMDB) */
+        private suspend fun isFinale(
+            series: BaseItemDto,
+            episode: BaseItemDto,
+        ): Boolean {
+            val season = episode.parentIndexNumber ?: return false
+            val number = episode.indexNumber ?: return false
+            val episodes = tmdbService.seasonEpisodes(BaseItem(series), season)
+            return !episodes.isNullOrEmpty() && number >= episodes.maxOf { it.episodeNumber }
+        }
+
+        private suspend fun seasonHasMore(
+            series: BaseItemDto,
+            episode: BaseItemDto,
         ): Boolean {
             val season = episode.parentIndexNumber ?: return true
             val item = BaseItem(series)
             val episodes = tmdbService.seasonEpisodes(item, season)
-            // The season's last episode (its finale) is new too, though nothing comes after it
-            val number = episode.indexNumber
-            if (episodes != null && episodes.isNotEmpty() && number != null && number >= episodes.maxOf { it.episodeNumber }) {
-                return true
-            }
             val next = tmdbService.nextEpisode(item)
             if (next != null) return next.seasonNumber == season
             episodes ?: return true
@@ -439,6 +456,8 @@ object CurrentRow {
         val date: LocalDateTime?,
         /** For a new episode: when its series was last watched */
         val seriesWatched: LocalDateTime? = null,
+        /** A new episode that is its season's last */
+        val finale: Boolean = false,
     )
 
     /** What the row shows, and what its heading says */
@@ -713,6 +732,7 @@ object CurrentRow {
     private val NEW_NOTES =
         setOf(
             R.string.current_note_new_episode,
+            R.string.current_note_season_finale,
             R.string.current_note_new_movie,
             R.string.current_note_new_season,
             R.string.current_note_new_series,
@@ -736,7 +756,7 @@ object CurrentRow {
             }
 
             Kind.NEW_EPISODE -> {
-                R.string.current_note_new_episode
+                if (candidate.finale) R.string.current_note_season_finale else R.string.current_note_new_episode
             }
 
             Kind.NEXT_UP -> {
