@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.detail
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,11 +17,19 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.nav.LocalNavDrawerOpen
 import com.github.damontecres.wholphin.ui.tryRequestFocus
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
 
 /**
  * Focus between a library page's page navigation (its row of tab buttons) and the carousels of its
@@ -105,4 +114,29 @@ fun FocusPageNavigationOnOpen(
             }
         }
     }
+}
+
+/** A library's name as the server has it, first letter in upper case */
+@HiltViewModel
+class LibraryNameViewModel
+    @Inject
+    constructor(
+        private val navDrawerService: NavDrawerService,
+    ) : ViewModel() {
+        fun name(libraryId: UUID): Flow<String?> =
+            navDrawerService.state.map { state ->
+                state.allLibraries
+                    .firstOrNull { it.itemId == libraryId }
+                    ?.name
+                    ?.replaceFirstChar { it.uppercase() }
+            }
+    }
+
+@Composable
+fun rememberLibraryName(
+    libraryId: UUID,
+    viewModel: LibraryNameViewModel = hiltViewModel(),
+): String? {
+    val flow = remember(libraryId) { viewModel.name(libraryId) }
+    return flow.collectAsState(null).value
 }

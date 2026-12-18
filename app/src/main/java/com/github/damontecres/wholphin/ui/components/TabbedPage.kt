@@ -138,6 +138,7 @@ fun TabbedPage(
     buttonTabs: Boolean = false,
     onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
     startTab: Int? = null,
+    pageLabel: String? = null,
     viewModel: TabViewModel =
         hiltViewModel<TabViewModel, TabViewModel.Factory>(
             key = "$itemId-${tabs.size}",
@@ -164,6 +165,7 @@ fun TabbedPage(
         showTabs = showTabs,
         buttonTabs = buttonTabs,
         onDownFromTabs = onDownFromTabs,
+        pageLabel = pageLabel,
         tabContent = tabContent,
     )
 }
@@ -183,6 +185,7 @@ fun TabbedPage(
     showTabs: Boolean = true,
     buttonTabs: Boolean = false,
     onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
+    pageLabel: String? = null,
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
@@ -215,6 +218,7 @@ fun TabbedPage(
                     selectedTabIndex = selectedTabIndex,
                     tabs = tabs,
                     onClick = updateSelectedTabIndex,
+                    label = pageLabel,
                     modifier =
                         Modifier
                             .onPreviewKeyEvent { event ->

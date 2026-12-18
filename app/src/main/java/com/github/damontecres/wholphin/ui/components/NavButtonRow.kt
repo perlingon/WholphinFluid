@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ fun NavButtonRow(
     onClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     large: Boolean = false,
+    label: String? = null,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
     Row(
@@ -55,6 +57,16 @@ fun NavButtonRow(
                     }
                 },
     ) {
+        // The page's name before the buttons: thin, the buttons' size and padding, not focusable
+        if (label != null) {
+            Text(
+                text = label,
+                style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Light,
+                maxLines = 1,
+                modifier = Modifier.padding(navButtonPadding(large)),
+            )
+        }
         tabs.forEachIndexed { index, tab ->
             NavButton(
                 text = tab.title.getString(),
@@ -96,15 +108,17 @@ private fun NavButton(
             style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
-            modifier =
-                if (large) {
-                    Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs)
-                } else {
-                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                },
+            modifier = Modifier.padding(navButtonPadding(large)),
         )
     }
 }
+
+private fun navButtonPadding(large: Boolean) =
+    if (large) {
+        PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs)
+    } else {
+        PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm)
+    }
 
 private const val NavButtonAlpha = .08f
 private const val NavButtonSelectedAlpha = .24f
