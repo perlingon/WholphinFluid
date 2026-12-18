@@ -518,7 +518,7 @@ object CurrentRow {
         }
         // First at most half the row each for series and movies; then, if one side ran short, the
         // other fills the rest
-        // Today's pick always has a place (Per), on the movie side
+        // Today's pick always has a place, on the movie side
         val dailyPick = ordered.firstOrNull { it.kind == Kind.DISCOVER }
         dailyPick?.let { pick(it, MAX_ITEMS / 2) }
         for (candidate in ordered) {
@@ -562,7 +562,7 @@ object CurrentRow {
         }
         if (notLogged > 0) log.append("\n  ($notLogged more watchlist/discover picks not listed)")
         // When one kind of row makes up most of it, the rest goes, for a clearer heading
-        // (Today's pick doesn't count here or for the heading, but goes with the rest - Per)
+        // (Today's pick doesn't count here or for the heading, but goes with the rest)
         val majority = majorityHeading(chosen.filter { it !== dailyPick }.map { it.kind })
         val shown =
             if (majority != null) {
