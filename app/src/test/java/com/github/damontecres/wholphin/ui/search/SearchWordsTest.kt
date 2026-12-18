@@ -130,6 +130,7 @@ class SearchWordsTest {
     fun scifiIsScienceFiction() {
         assertEquals("Science Fiction", labelForm("Scifi"))
         assertEquals("Science Fiction", labelForm("sci-fi"))
+        assertEquals("Science Fiction", labelForm("Syfy"))
         assertEquals("1980-talet", labelForm("80-talet"))
         assertEquals("drama", labelForm("drama"))
     }

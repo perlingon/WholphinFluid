@@ -1777,12 +1777,6 @@ private val JoinWords = AndWords + OrWords
 private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNORE_CASE)
 
 /**
- * A decade written with two digits, in full, the way decade tags are written: "80-talet" →
- * "1980-talet", "70s" or "'70s" → "1970s". 00 and 10 are the 2000s and 2010s, 20 the 2020s, the
- * rest the 1900s. Null for anything else, a full decade like "1970s" included
- */
-
-/**
  * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and
  * common short forms of a genre as the genre ("scifi" as "Science Fiction")
  */
@@ -1792,8 +1786,14 @@ private val GenreShortForms =
     mapOf(
         "scifi" to "Science Fiction",
         "sci-fi" to "Science Fiction",
+        "syfy" to "Science Fiction",
     )
 
+/**
+ * A decade written with two digits, in full, the way decade tags are written: "80-talet" →
+ * "1980-talet", "70s" or "'70s" → "1970s". 00 and 10 are the 2000s and 2010s, 20 the 2020s, the
+ * rest the 1900s. Null for anything else, a full decade like "1970s" included
+ */
 internal fun decadeForm(word: String): String? {
     val match = ShortDecade.matchEntire(word.trim()) ?: return null
     val (digits, suffix) = match.destructured
