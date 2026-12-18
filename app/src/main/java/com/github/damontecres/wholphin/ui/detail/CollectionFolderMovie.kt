@@ -41,6 +41,7 @@ fun CollectionFolderMovie(
 
     var showHeader by rememberSaveable { mutableStateOf(true) }
     val carouselFocus = rememberCarouselTabFocus()
+    FocusPageNavigationOnOpen(carouselFocus, tabs[0])
 
     TabbedPage(
         itemId = destination.itemId.toString(),

@@ -120,6 +120,7 @@ fun HomePage(
     val loading = state.loadingState
     val refreshing = state.refreshState
     val homeRows = state.homeRows
+    val libraries by viewModel.libraries.collectAsState(emptyList())
 
     when (val state = loading) {
         is LoadingState.Error -> {
@@ -235,6 +236,12 @@ fun HomePage(
                 showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                 showViewMore = true,
                 onClickViewMore = onClickViewMore,
+                belowFirstRow = {
+                    HomePageNavigation(
+                        libraries = libraries,
+                        navigateTo = viewModel.navigationManager::navigateTo,
+                    )
+                },
                 modifier = modifier,
             )
             overviewDialog?.let { info ->
@@ -309,6 +316,7 @@ fun HomePageContent(
     },
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit = { _, _ -> },
     focusFirstItem: Int = 0,
+    belowFirstRow: (@Composable () -> Unit)? = null,
 ) {
     // Before anything on the page has had focus (the nav drawer has it when the app starts), the
     // header and backdrop show the first item of the first row that has loaded
@@ -408,144 +416,151 @@ fun HomePageContent(
                     itemsIndexed(homeRows) { rowIndex, row ->
                         val rowModifier =
                             Modifier
-                                .animateItem(placementSpec = null)
                                 // Together with the rows' own top and bottom padding, the gap between rows
                                 .padding(bottom = Spacing.item)
                         CompositionLocalProvider(
                             LocalBringIntoViewSpec provides defaultBringIntoViewSpec,
                         ) {
-                            when (val r = row) {
-                                is HomeRowLoadingState.Loading,
-                                is HomeRowLoadingState.Pending,
-                                -> {
-                                    FocusableItemRow(
-                                        title = r.title.getString(),
-                                        subtitle = stringResource(R.string.loading),
-                                        modifier = rowModifier,
-                                    )
-                                }
-
-                                is HomeRowLoadingState.Error -> {
-                                    FocusableItemRow(
-                                        title = r.title.getString(),
-                                        subtitle = r.localizedMessage,
-                                        isError = true,
-                                        modifier = rowModifier,
-                                    )
-                                }
-
-                                is HomeRowLoadingState.Success -> {
-                                    if (row.items.isNotEmpty()) {
-                                        val viewOptions = row.viewOptions
-                                        ItemRow(
-                                            title = row.title.getString(),
-                                            items = row.items,
-                                            onClickItem =
-                                                remember(rowIndex, onClickItem) {
-                                                    { index, item ->
-                                                        onClickItem.invoke(
-                                                            RowColumn(
-                                                                rowIndex,
-                                                                index,
-                                                            ),
-                                                            item,
-                                                        )
-                                                    }
-                                                },
-                                            onLongClickItem =
-                                                remember(rowIndex, onLongClickItem) {
-                                                    { index, item ->
-                                                        onLongClickItem.invoke(
-                                                            RowColumn(rowIndex, index),
-                                                            item,
-                                                        )
-                                                    }
-                                                },
-                                            modifier =
-                                                rowModifier
-                                                    .fillMaxWidth()
-                                                    .focusGroup()
-                                                    .focusRequester(rowFocusRequesters[rowIndex]),
-                                            horizontalPadding = viewOptions.spacing.dp,
-                                            cardContent = { index, item, cardModifier, onClick, onLongClick ->
-                                                val onFocus =
-                                                    remember(rowIndex, index) {
-                                                        { isFocused: Boolean ->
-                                                            if (isFocused) {
-                                                                currentOnFocusPosition(
-                                                                    RowColumn(
-                                                                        rowIndex,
-                                                                        index,
-                                                                    ),
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                val onKey =
-                                                    remember(item) {
-                                                        { event: KeyEvent ->
-                                                            if (isPlayKeyUp(event) && item?.type?.playable == true) {
-                                                                Timber.v("Clicked play on ${item.id}")
-                                                                currentOnClickPlay(
-                                                                    currentPosition,
-                                                                    item,
-                                                                )
-                                                                true
-                                                            } else {
-                                                                false
-                                                            }
-                                                        }
-                                                    }
-                                                HomePageCardContent(
-                                                    index = index,
-                                                    item = item,
-                                                    onClick = onClick,
-                                                    onLongClick = onLongClick,
-                                                    viewOptions = viewOptions,
-                                                    modifier =
-                                                        cardModifier
-                                                            .onFocusChanged { onFocus(it.isFocused) }
-                                                            .onKeyEvent { onKey(it) },
-                                                )
-                                            },
-                                            showViewMore = showViewMore && row.showViewMore,
-                                            focusStart = if (rowIndex == firstRowWithItems) focusFirstItem else 0,
-                                            viewMoreCardContent = { mod ->
-                                                HomePageViewMoreCard(
-                                                    isEpisode = row.items.last()?.type == BaseItemKind.EPISODE,
-                                                    onClick = {
-                                                        onClickViewMore.invoke(
-                                                            RowColumn(
-                                                                rowIndex,
-                                                                r.items.size,
-                                                            ),
-                                                            r,
-                                                        )
-                                                    },
-                                                    onLongClick = {},
-                                                    viewOptions = viewOptions,
-                                                    modifier =
-                                                        mod.onFocusChanged {
-                                                            if (it.isFocused) {
-                                                                currentOnFocusPosition.invoke(
-                                                                    RowColumn(
-                                                                        rowIndex,
-                                                                        r.items.size,
-                                                                    ),
-                                                                )
-                                                            }
-                                                        },
-                                                )
-                                            },
-                                        )
-                                    } else if (showEmptyRows) {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(placementSpec = null),
+                            ) {
+                                when (val r = row) {
+                                    is HomeRowLoadingState.Loading,
+                                    is HomeRowLoadingState.Pending,
+                                    -> {
                                         FocusableItemRow(
                                             title = r.title.getString(),
-                                            subtitle = stringResource(R.string.no_results),
+                                            subtitle = stringResource(R.string.loading),
                                             modifier = rowModifier,
                                         )
                                     }
+
+                                    is HomeRowLoadingState.Error -> {
+                                        FocusableItemRow(
+                                            title = r.title.getString(),
+                                            subtitle = r.localizedMessage,
+                                            isError = true,
+                                            modifier = rowModifier,
+                                        )
+                                    }
+
+                                    is HomeRowLoadingState.Success -> {
+                                        if (row.items.isNotEmpty()) {
+                                            val viewOptions = row.viewOptions
+                                            ItemRow(
+                                                title = row.title.getString(),
+                                                items = row.items,
+                                                onClickItem =
+                                                    remember(rowIndex, onClickItem) {
+                                                        { index, item ->
+                                                            onClickItem.invoke(
+                                                                RowColumn(
+                                                                    rowIndex,
+                                                                    index,
+                                                                ),
+                                                                item,
+                                                            )
+                                                        }
+                                                    },
+                                                onLongClickItem =
+                                                    remember(rowIndex, onLongClickItem) {
+                                                        { index, item ->
+                                                            onLongClickItem.invoke(
+                                                                RowColumn(rowIndex, index),
+                                                                item,
+                                                            )
+                                                        }
+                                                    },
+                                                modifier =
+                                                    rowModifier
+                                                        .fillMaxWidth()
+                                                        .focusGroup()
+                                                        .focusRequester(rowFocusRequesters[rowIndex]),
+                                                horizontalPadding = viewOptions.spacing.dp,
+                                                cardContent = { index, item, cardModifier, onClick, onLongClick ->
+                                                    val onFocus =
+                                                        remember(rowIndex, index) {
+                                                            { isFocused: Boolean ->
+                                                                if (isFocused) {
+                                                                    currentOnFocusPosition(
+                                                                        RowColumn(
+                                                                            rowIndex,
+                                                                            index,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    val onKey =
+                                                        remember(item) {
+                                                            { event: KeyEvent ->
+                                                                if (isPlayKeyUp(event) && item?.type?.playable == true) {
+                                                                    Timber.v("Clicked play on ${item.id}")
+                                                                    currentOnClickPlay(
+                                                                        currentPosition,
+                                                                        item,
+                                                                    )
+                                                                    true
+                                                                } else {
+                                                                    false
+                                                                }
+                                                            }
+                                                        }
+                                                    HomePageCardContent(
+                                                        index = index,
+                                                        item = item,
+                                                        onClick = onClick,
+                                                        onLongClick = onLongClick,
+                                                        viewOptions = viewOptions,
+                                                        modifier =
+                                                            cardModifier
+                                                                .onFocusChanged { onFocus(it.isFocused) }
+                                                                .onKeyEvent { onKey(it) },
+                                                    )
+                                                },
+                                                showViewMore = showViewMore && row.showViewMore,
+                                                focusStart = if (rowIndex == firstRowWithItems) focusFirstItem else 0,
+                                                viewMoreCardContent = { mod ->
+                                                    HomePageViewMoreCard(
+                                                        isEpisode = row.items.last()?.type == BaseItemKind.EPISODE,
+                                                        onClick = {
+                                                            onClickViewMore.invoke(
+                                                                RowColumn(
+                                                                    rowIndex,
+                                                                    r.items.size,
+                                                                ),
+                                                                r,
+                                                            )
+                                                        },
+                                                        onLongClick = {},
+                                                        viewOptions = viewOptions,
+                                                        modifier =
+                                                            mod.onFocusChanged {
+                                                                if (it.isFocused) {
+                                                                    currentOnFocusPosition.invoke(
+                                                                        RowColumn(
+                                                                            rowIndex,
+                                                                            r.items.size,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                            },
+                                                    )
+                                                },
+                                            )
+                                        } else if (showEmptyRows) {
+                                            FocusableItemRow(
+                                                title = r.title.getString(),
+                                                subtitle = stringResource(R.string.no_results),
+                                                modifier = rowModifier,
+                                            )
+                                        }
+                                    }
                                 }
+                                if (rowIndex == firstRowWithItems) belowFirstRow?.invoke()
                             }
                         }
                     }

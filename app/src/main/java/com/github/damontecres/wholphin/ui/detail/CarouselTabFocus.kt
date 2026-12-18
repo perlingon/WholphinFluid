@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.github.damontecres.wholphin.ui.components.TabDetails
+import com.github.damontecres.wholphin.ui.nav.LocalNavDrawerOpen
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -37,6 +38,9 @@ class CarouselTabFocus internal constructor(
     /** Each new value moves focus to the first card of the first carousel */
     var focusFirstItem by mutableIntStateOf(0)
         private set
+
+    /** Whether focus has been put on the page navigation since the page opened */
+    internal var tabsFocused = false
 
     /** The carousel with focus, or -1 */
     var row by mutableIntStateOf(-1)
@@ -79,4 +83,26 @@ fun rememberCarouselTabFocus(): CarouselTabFocus {
     val focus = remember { CarouselTabFocus(takeFocus = opened, scope = scope) }
     LaunchedEffect(Unit) { opened = true }
     return focus
+}
+
+/**
+ * When the page opens, puts focus on [tab]'s button in the page navigation, once the top menu or a
+ * panel no longer holds it
+ */
+@Composable
+fun FocusPageNavigationOnOpen(
+    focus: CarouselTabFocus,
+    tab: TabDetails,
+) {
+    val menuOpen = LocalNavDrawerOpen.current
+    LaunchedEffect(menuOpen) {
+        if (focus.takeFocus || focus.tabsFocused || menuOpen) return@LaunchedEffect
+        repeat(30) {
+            withFrameNanos { }
+            if (tab.tabFocusRequester.tryRequestFocus()) {
+                focus.tabsFocused = true
+                return@LaunchedEffect
+            }
+        }
+    }
 }
