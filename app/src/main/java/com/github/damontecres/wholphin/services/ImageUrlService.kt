@@ -633,9 +633,24 @@ class ImageUrlService
          * which makes it quicker to download, decode and bake. The screensaver shows backdrops
          * full screen, so it keeps using [getItemImageUrl]
          */
-        fun getPageBackdropUrl(item: BaseItem): String? =
+        fun getPageBackdropUrl(
+            item: BaseItem,
+            episodeOwnPicture: Boolean = false,
+        ): String? =
             if (item.type == BaseItemKind.GENRE) {
                 item.imageUrlOverride
+            } else if (episodeOwnPicture &&
+                item.type == BaseItemKind.EPISODE &&
+                item.data.imageTags?.get(ImageType.PRIMARY) != null
+            ) {
+                // In rows under a page heading an episode's card shows its season's backdrop, so the
+                // page shows the episode's own picture
+                getItemImageUrl(
+                    itemId = item.id,
+                    imageType = ImageType.PRIMARY,
+                    fillWidth = pageBackdropWidth,
+                    tag = item.data.imageTags?.get(ImageType.PRIMARY),
+                )
             } else {
                 getItemImageUrl(item, ImageType.BACKDROP, fillWidth = pageBackdropWidth)
             }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import kotlin.time.Duration
 
 /**
  * Displays an image as a card. If no image is available, the name will be shown instead
@@ -91,16 +93,6 @@ fun BannerCard(
                 null
             }
         }
-    // A partly watched movie shows the image of the chapter it stopped in
-    val cardImage =
-        imageUrlService.rememberCardImageUrl(
-            item = item,
-            imageType = imageType,
-            fillWidth = null,
-            fillHeight = fillHeight,
-            useSeriesForPrimary = useSeriesForPrimary,
-        )
-    val imageUrl = cardImage.url
     // An episode card showing the episode's own picture rather than the series' (see
     // ImageUrlService.getItemImageUrl)
     val showsEpisodeImage =
@@ -109,6 +101,23 @@ fun BannerCard(
             !useSeriesForPrimary &&
             item.imageUrlOverride == null &&
             (imageType == ImageType.PRIMARY || imageType == ImageType.THUMB)
+    // Where the page above shows the focused card's picture, an episode's card shows its season's
+    // backdrop instead (the series' when the season has none), unless it is partly watched
+    val seasonPicture =
+        item != null &&
+            showsEpisodeImage &&
+            LocalEpisodeCardsShowSeason.current &&
+            !(item.playbackPosition > Duration.ZERO && !item.played)
+    // A partly watched movie shows the image of the chapter it stopped in
+    val cardImage =
+        imageUrlService.rememberCardImageUrl(
+            item = item,
+            imageType = if (seasonPicture) ImageType.BACKDROP else imageType,
+            fillWidth = null,
+            fillHeight = fillHeight,
+            useSeriesForPrimary = useSeriesForPrimary,
+        )
+    val imageUrl = cardImage.url
     var imageError by remember(imageUrl) { mutableStateOf(false) }
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
@@ -339,3 +348,10 @@ fun BannerCardWithTitle(
         }
     }
 }
+
+/**
+ * True in rows where the page above shows the focused card's picture with its title and logo (the
+ * home page and the library pages): there an episode's card shows its season's backdrop, and the
+ * page shows the episode's own picture (see ImageUrlService.getPageBackdropUrl)
+ */
+val LocalEpisodeCardsShowSeason = compositionLocalOf { false }
