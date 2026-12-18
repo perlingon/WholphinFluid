@@ -420,9 +420,12 @@ fun NavDrawer(
         }
     }
 
+    // Read when clicked: a button may keep the click handler from when it was first shown
+    val currentDestination by rememberUpdatedState(destination)
+
     fun openHome() {
         viewModel.setIndex(HOME_INDEX)
-        if (destination is Destination.Home) {
+        if (currentDestination is Destination.Home) {
             // Already home: the menu just closes and focus goes back into the page
             scope.launch { enterPage() }
         } else {
