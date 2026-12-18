@@ -125,4 +125,12 @@ class SearchWordsTest {
             and.neededGroups(setOf("natur"), setOf("drama")).map { group -> group.map { it.key } },
         )
     }
+
+    @Test
+    fun scifiIsScienceFiction() {
+        assertEquals("Science Fiction", labelForm("Scifi"))
+        assertEquals("Science Fiction", labelForm("sci-fi"))
+        assertEquals("1980-talet", labelForm("80-talet"))
+        assertEquals("drama", labelForm("drama"))
+    }
 }

@@ -428,7 +428,7 @@ class SearchViewModel
                                         val words = searchTokens(query, people.keys, phrases).filter { !it.isPerson }.take(MAX_SEARCH_WORDS)
                                         // Collections named by a word in the app's language too
                                         val translated =
-                                            mediaInsightsService.searchLabels(words.joinToString(" ") { decadeForm(it.text) ?: it.text })
+                                            mediaInsightsService.searchLabels(words.joinToString(" ") { labelForm(it.text) })
                                         val byWord =
                                             words
                                                 .map { token ->
@@ -734,7 +734,7 @@ class SearchViewModel
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
                 // Decades written short are looked up in full: "80-talet" as "1980-talet", "70s" as "1970s"
-                val labelQuery = queryWords(query).joinToString(" ") { decadeForm(it) ?: it }
+                val labelQuery = queryWords(query).joinToString(" ") { labelForm(it) }
                 val plugin = async { mediaInsightsService.searchLabels(labelQuery) }
                 val byTitle = async { titleSearch(query.trim(), type) }
                 val local = async { localLabels() }
@@ -762,7 +762,7 @@ class SearchViewModel
                                 val whole = wholeWords(token.text)
                                 val titles =
                                     titleSearch(token.text, type, limit).filter { whole.containsMatchIn(it.name.orEmpty()) }
-                                val labelText = decadeForm(token.text) ?: token.text
+                                val labelText = labelForm(token.text)
                                 val found = translated?.words?.firstOrNull { it.word.equals(labelText, ignoreCase = true) }
                                 val collected = async { inCollections(collectionsNamed(token.text, found?.collections.orEmpty()), type) }
                                 val labels =
@@ -1781,6 +1781,19 @@ private val ShortDecade = Regex("^'?(\\d{2})(s|-tal|-talet)$", RegexOption.IGNOR
  * "1980-talet", "70s" or "'70s" → "1970s". 00 and 10 are the 2000s and 2010s, 20 the 2020s, the
  * rest the 1900s. Null for anything else, a full decade like "1970s" included
  */
+
+/**
+ * How a word is looked up among tags and genres: short decades in full (see [decadeForm]) and
+ * common short forms of a genre as the genre ("scifi" as "Science Fiction")
+ */
+internal fun labelForm(word: String): String = decadeForm(word) ?: GenreShortForms[word.trim().lowercase()] ?: word
+
+private val GenreShortForms =
+    mapOf(
+        "scifi" to "Science Fiction",
+        "sci-fi" to "Science Fiction",
+    )
+
 internal fun decadeForm(word: String): String? {
     val match = ShortDecade.matchEntire(word.trim()) ?: return null
     val (digits, suffix) = match.destructured
