@@ -55,6 +55,7 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import java.util.UUID
 import kotlin.time.Duration
 
 /**
@@ -153,6 +154,7 @@ fun BannerCard(
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
     val currentOnClick by rememberUpdatedState(onClick)
+    val inHeaderRow = LocalEpisodeCardsShowSeason.current
     val currentOnLongClick by rememberUpdatedState(onLongClick)
 
     val cardImageType = ItemCardImageType.from(item?.type)
@@ -160,7 +162,10 @@ fun BannerCard(
     Card(
         border = cardFocusBorder(),
         modifier = modifier.size(cardHeight * aspectRatio, cardHeight),
-        onClick = { currentOnClick() },
+        onClick = {
+            if (inHeaderRow) item?.takeIf { it.type == BaseItemKind.SERIES }?.let { OpenedFromHeaderRow.seriesId = it.id }
+            currentOnClick()
+        },
         onLongClick = { currentOnLongClick() },
         interactionSource = interactionSource,
         scale = scale,
@@ -429,6 +434,18 @@ fun BannerCardWithTitle(
  * page shows the episode's own picture (see ImageUrlService.getPageBackdropUrl)
  */
 val LocalEpisodeCardsShowSeason = compositionLocalOf { false }
+
+/**
+ * The series whose card was just clicked in such a row: its page then starts on the series' own
+ * backdrop rather than the season's
+ */
+object OpenedFromHeaderRow {
+    @Volatile
+    var seriesId: UUID? = null
+
+    /** Whether [id] was opened from such a row; asks only once */
+    fun take(id: UUID): Boolean = (seriesId == id).also { if (it) seriesId = null }
+}
 
 // Cards at least this wide for their height count as wide (16:9 is about 1.78)
 private const val WIDE_CARD_RATIO = 1.5f
