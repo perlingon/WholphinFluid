@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -96,8 +95,10 @@ fun NavButtonRow(
                 maxLines = 1,
                 modifier =
                     Modifier.padding(
-                        start = if (onHome != null) padding.calculateStartPadding(LayoutDirection.Ltr) - Spacing.sm else 0.dp,
-                        end = padding.calculateEndPadding(LayoutDirection.Ltr),
+                        // With the row's own gap: 32 dp from the Start button, a little less to the
+                        // first button than between a button's text and its edge
+                        start = if (onHome != null) Spacing.xl - Spacing.sm else 0.dp,
+                        end = padding.calculateEndPadding(LayoutDirection.Ltr) - Spacing.sm,
                         top = padding.calculateTopPadding(),
                         bottom = padding.calculateBottomPadding(),
                     ),
