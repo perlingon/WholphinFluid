@@ -238,6 +238,14 @@ fun SearchPanel(
                             alpha,
                         )
                     }
+                    // Darkest at the top, so the search's words always stand out
+                    drawRect(
+                        brush =
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = HeadingFadeAlpha * shown()),
+                                HeadingFadeEnd to Color.Transparent,
+                            ),
+                    )
                 }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
                     onExit = {
@@ -755,6 +763,11 @@ private const val PanelDarken = .55f
 // How strongly the results' colour tint shows over the page, and how much darker than the
 // backdrop's tint it is
 private const val ResultsTintAlpha = .45f
+
+// The dark fade behind the results' heading: how dark at the top, and where it ends (share of
+// the height)
+private const val HeadingFadeAlpha = .6f
+private const val HeadingFadeEnd = .35f
 private const val ResultsDarken = .4f
 
 /**
