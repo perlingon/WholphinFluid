@@ -1321,7 +1321,9 @@ class SearchViewModel
                         line.split('\t').takeIf { it.size == 3 }?.let { HintExample(it[2], it[1]) }
                     }
                 hintPeople = lines.filter { it.startsWith("P\t") }.map { it.substring(2) }
-                System.currentTimeMillis() - at < HINT_KEEP_MS && hintExamples.isNotEmpty()
+                // Saved by an older version, without the help's examples: made again
+                val current = "V\t$HINT_FILE_VERSION" in lines
+                current && System.currentTimeMillis() - at < HINT_KEEP_MS && hintExamples.isNotEmpty()
             } catch (ex: Exception) {
                 Timber.w(ex, "Could not read the saved search hints")
                 false
@@ -1332,7 +1334,7 @@ class SearchViewModel
             val file = hintFile() ?: return
             try {
                 val lines =
-                    listOf(System.currentTimeMillis().toString()) +
+                    listOf(System.currentTimeMillis().toString(), "V\t$HINT_FILE_VERSION") +
                         hintExamples.map { "E\t${it.note}\t${it.text}" } +
                         helpFixed.map { "F\t${it.note}\t${it.text}" } +
                         hintPeople.map { "P\t$it" }
@@ -2085,6 +2087,9 @@ private const val HINT_LABEL_MAX = 18
 private const val HINT_CANDIDATES = 16
 
 // How long the tried examples are kept before they are made again: a week
+// The saved hints' layout; older files are made again
+private const val HINT_FILE_VERSION = 2
+
 private const val HINT_KEEP_MS = 7L * 24 * 60 * 60 * 1000
 private const val HINT_FALLBACK_WORDS = 20
 private const val HINT_PREFIXES = "abdfhklmprst"
