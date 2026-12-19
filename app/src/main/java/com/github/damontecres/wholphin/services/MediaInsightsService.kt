@@ -362,7 +362,22 @@ class MediaInsightsService
         suspend fun searchPeople(
             query: String,
             limit: Int = 50,
-        ): List<UUID>? {
+        ): List<UUID>? = searchPeopleFound(query, limit)?.mapNotNull { it.id.toUUIDOrNull() }
+
+        /**
+         * Names of the people credited in two or more titles whose names match [query], best match
+         * first, then most titles (one letter: names starting with it, most titles first). Null
+         * as for [searchPeople]
+         */
+        suspend fun searchPeopleNames(
+            query: String,
+            limit: Int,
+        ): List<String>? = searchPeopleFound(query, limit)?.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }
+
+        private suspend fun searchPeopleFound(
+            query: String,
+            limit: Int,
+        ): List<FoundPersonAnswer>? {
             if (settings().disabled) return null
             val base = api.baseUrl ?: return null
             val url =
@@ -379,7 +394,6 @@ class MediaInsightsService
                             json
                                 .decodeFromString<PersonSearchAnswer>(res.body.string())
                                 .people
-                                .mapNotNull { it.id.toUUIDOrNull() }
                         } else {
                             null
                         }
@@ -785,6 +799,7 @@ private data class SuggestionAnswer(
 @kotlinx.serialization.Serializable
 private data class FoundPersonAnswer(
     val id: String,
+    val name: String? = null,
 )
 
 @kotlinx.serialization.Serializable

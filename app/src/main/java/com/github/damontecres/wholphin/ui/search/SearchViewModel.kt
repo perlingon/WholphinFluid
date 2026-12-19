@@ -1261,8 +1261,29 @@ class SearchViewModel
         @Volatile
         private var hintWords: List<String>? = null
 
+        // People in the most titles, for the hint's names (see exampleSearch)
+        @Volatile
+        private var hintPeople: List<String> = emptyList()
+
         private suspend fun loadHintWords() {
             if (hintWords != null) return
+            // People: those in the most titles whose names start with a few letters (the plugin),
+            // else the app's own list of people in two or more titles, most titles first
+            val letters = HINT_PREFIXES.toList().shuffled().take(HINT_PREFIX_COUNT)
+            val fromPlugin =
+                coroutineScope {
+                    letters.map { async { mediaInsightsService.searchPeopleNames(it.toString(), HINT_TOP_PER_PREFIX) } }.awaitAll()
+                }
+            hintPeople =
+                if (fromPlugin.any { it != null }) {
+                    fromPlugin.flatMap { it.orEmpty() }
+                } else {
+                    frequentPeopleService
+                        .current()
+                        .sortedByDescending { it.movies + it.series }
+                        .take(HINT_PEOPLE_FALLBACK)
+                        .map { it.name }
+                }.filter { it.trim().contains(' ') }.distinct()
             val words =
                 coroutineScope {
                     HINT_PREFIXES
@@ -1298,17 +1319,25 @@ class SearchViewModel
                     ?: labels
                         ?.takeIf { Locale.getDefault().language == "en" }
                         ?.let { (it.genres + it.tags).filter { w -> w.length <= HINT_LABEL_MAX && w.none(Char::isDigit) } }
-                    ?: return null
-            if (words.isEmpty()) return null
+                    ?: emptyList()
+            val people = hintPeople
+            if (words.isEmpty() && people.isEmpty()) return null
             val decade = listOf(7, 8, 9).random()
             val kinds =
                 buildList<() -> String> {
+                    // A whole name, and a last name on its own
+                    if (people.isNotEmpty()) {
+                        add { people.random() }
+                        add { people.random().trim().substringAfterLast(' ') }
+                    }
                     if (words.size >= 2) {
                         add { words.shuffled().take(2).let { context.getString(R.string.search_hint_or, it[0], it[1]) } }
                         add { words.shuffled().take(2).let { context.getString(R.string.search_hint_and, it[0], it[1]) } }
                     }
-                    add { context.getString(R.string.search_hint_released, words.random(), decade) }
-                    add { words.random() }
+                    if (words.isNotEmpty()) {
+                        add { context.getString(R.string.search_hint_released, words.random(), decade) }
+                        add { words.random() }
+                    }
                 }
             return kinds.random().invoke()
         }
@@ -1809,6 +1838,7 @@ private const val HINT_LABEL_MAX = 18
 private const val HINT_PREFIXES = "abdfhklmprst"
 private const val HINT_PREFIX_COUNT = 6
 private const val HINT_TOP_PER_PREFIX = 2
+private const val HINT_PEOPLE_FALLBACK = 20
 
 // How long a finished search is kept, to show again without asking the server, and how many
 private const val SEARCH_CACHE_KEEP_MS = 10 * 60 * 1000L
