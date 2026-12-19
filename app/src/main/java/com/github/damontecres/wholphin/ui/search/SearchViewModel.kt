@@ -47,6 +47,7 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -260,11 +261,35 @@ class SearchViewModel
             }
             currentQuery = query
             combinedMode = combined
+            // A search still running for an earlier query stops, so its results can't land on
+            // this one's
+            searchJobs.forEach { it.cancel() }
+            searchJobs.clear()
+            val generation = ++searchGeneration
             labelWords.value = emptySet()
             itemPeople.value = emptyMap()
             // A required word that was taken out of the search is no longer required
             requiredWords.update { keys -> keys.filterTo(HashSet()) { query != null && wholeWords(it).containsMatchIn(query) } }
             optionalWords.update { keys -> keys.filterTo(HashSet()) { query != null && wholeWords(it).containsMatchIn(query) } }
+            // The same search done a moment ago: its results straight away, without asking the
+            // server again
+            val cacheKey = query?.takeIf { it.isNotBlank() && !combined }?.let { cacheKey(it) }
+            val cached = cacheKey?.let { key -> synchronized(resultCache) { resultCache[key] } }?.takeIf { it.fresh() }
+            if (cached != null && query != null) {
+                Timber.v("Search for '%s' from the cache", query)
+                labelWords.value = cached.labelWords
+                itemPeople.value = cached.itemPeople
+                searchPeople.value = cached.people
+                searchPhrases.value = cached.phrases
+                _state.update {
+                    it.copy(
+                        results = SnapshotStateMap<BaseItemKind, SearchResult>().apply { putAll(cached.results) },
+                        combinedResults = SearchResult.Searching,
+                    )
+                }
+                searchJobs += searchSeerr(query)
+                return
+            }
             if (query.isNotNullOrBlank()) {
                 _state.update {
                     it.copy(
@@ -278,13 +303,13 @@ class SearchViewModel
                     )
                 }
                 if (combined) {
-                    searchCombined(query)
+                    searchJobs += searchCombined(query)
                 } else {
                     state.value.includedSearchableTypes.forEach { type ->
-                        searchType(query, type)
+                        searchJobs += searchType(query, type, generation)
                     }
                 }
-                searchSeerr(query)
+                searchJobs += searchSeerr(query)
             } else {
                 _state.update {
                     it.copy(
@@ -330,7 +355,8 @@ class SearchViewModel
         private fun searchType(
             query: String,
             type: BaseItemKind,
-        ) {
+            generation: Int,
+        ): Job =
             viewModelScope.launchIO {
                 try {
                     val required = requiredWords.value
@@ -499,15 +525,71 @@ class SearchViewModel
                         )
                     val shown = if (wordRanks.isEmpty()) sorted else sorted.take(SEARCH_LIMIT)
                     Timber.v("Search finished for %s, %s results", type, shown.size)
-                    _state.value.results[type] = SearchResult.Success(shown)
+                    if (generation == searchGeneration) {
+                        _state.value.results[type] = SearchResult.Success(shown)
+                        rememberIfDone(query, generation)
+                    }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception searching for $type")
-                    _state.value.results[type] = SearchResult.Error(ex)
+                    if (generation == searchGeneration) _state.value.results[type] = SearchResult.Error(ex)
                 }
             }
+
+        // The searches running for the current query (one for each type, and Discover)
+        private val searchJobs = mutableListOf<Job>()
+
+        // Counts searches, so a search that finishes after a newer one started leaves no results
+        @Volatile
+        private var searchGeneration = 0
+
+        // Finished searches by query and required/optional words, for SEARCH_CACHE_KEEP_MS; the
+        // oldest goes once there are SEARCH_CACHE_SIZE. Cleared when an item of the results changes
+        private val resultCache =
+            object : LinkedHashMap<String, CachedSearch>(16, .75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedSearch>?) = size > SEARCH_CACHE_SIZE
+            }
+
+        private class CachedSearch(
+            val results: Map<BaseItemKind, SearchResult>,
+            val labelWords: Set<String>,
+            val itemPeople: Map<UUID, List<SearchPerson>>,
+            val people: Map<String, SearchPerson>,
+            val phrases: Set<String>,
+            val at: Long = System.currentTimeMillis(),
+        ) {
+            fun fresh() = System.currentTimeMillis() - at < SEARCH_CACHE_KEEP_MS
         }
+
+        private fun cacheKey(query: String) =
+            listOf(
+                queryWords(query).joinToString(" ").lowercase(),
+                requiredWords.value.sorted().joinToString("|"),
+                optionalWords.value.sorted().joinToString("|"),
+                pickedPhrases.sorted().joinToString("|"),
+            ).joinToString("\n")
+
+        // Once every type has its results, the search is kept for when it is done again
+        private fun rememberIfDone(
+            query: String,
+            generation: Int,
+        ) {
+            val results = _state.value.results.toMap()
+            if (results.values.any { it !is SearchResult.Success }) return
+            if (generation != searchGeneration || currentQuery != query) return
+            val entry =
+                CachedSearch(
+                    results = results,
+                    labelWords = labelWords.value,
+                    itemPeople = itemPeople.value,
+                    people = searchPeople.value,
+                    phrases = searchPhrases.value,
+                )
+            synchronized(resultCache) { resultCache[cacheKey(query)] = entry }
+        }
+
+        private fun clearResultCache() = synchronized(resultCache) { resultCache.clear() }
 
         /**
          * The people credited in two or more titles whose names match: from the Media Insights
@@ -1241,7 +1323,7 @@ class SearchViewModel
             return (byTag + byGenre).distinctBy { it.id }
         }
 
-        private fun searchCombined(query: String) {
+        private fun searchCombined(query: String): Job =
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
                 try {
                     Timber.v("Starting searchCombined")
@@ -1269,12 +1351,13 @@ class SearchViewModel
                         )
                     Timber.v("searchCombined complete %s results", sorted.size)
                     _state.update { it.copy(combinedResults = SearchResult.Success(sorted)) }
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception in combined search")
                     _state.update { it.copy(combinedResults = SearchResult.Error(ex)) }
                 }
             }
-        }
 
         fun setCombinedResults(enabled: Boolean) {
             viewModelScope.launchIO {
@@ -1361,7 +1444,7 @@ class SearchViewModel
             }
         }
 
-        private fun searchSeerr(query: String) {
+        private fun searchSeerr(query: String): Job =
             viewModelScope.launchIO {
                 if (seerrActive.first() && state.value.discoverEnabled) {
                     _state.update { it.copy(seerrResults = SearchResult.Searching) }
@@ -1373,7 +1456,6 @@ class SearchViewModel
                     _state.update { it.copy(seerrResults = SearchResult.SuccessSeerr(results)) }
                 }
             }
-        }
 
         init {
             addCloseable(voiceInputManager)
@@ -1404,6 +1486,8 @@ class SearchViewModel
         }
 
         private suspend fun refreshItem(itemId: UUID) {
+            // Kept searches may show the item as it was
+            clearResultCache()
             try {
                 val position = position.value
                 val searchResult =
@@ -1650,6 +1734,10 @@ internal const val SEARCH_LIMIT = 50
 
 /** Most words offered above the keyboard */
 private const val MAX_SUGGESTIONS = 5
+
+// How long a finished search is kept, to show again without asking the server, and how many
+private const val SEARCH_CACHE_KEEP_MS = 10 * 60 * 1000L
+private const val SEARCH_CACHE_SIZE = 20
 
 /** Most people offered while a genre or tag is offered too */
 private const val MAX_PEOPLE_WITH_LABELS = 2

@@ -4,12 +4,18 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +25,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -36,12 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -70,6 +80,7 @@ import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
+import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.TabDetails
@@ -524,20 +535,32 @@ fun SearchPage(
                                 val phrases by viewModel.searchPhrases.collectAsState()
                                 val required by viewModel.requiredWords.collectAsState()
                                 val optional by viewModel.optionalWords.collectAsState()
-                                SearchWordsHeading(
-                                    query = query,
-                                    people = people,
-                                    phrases = phrases,
-                                    labelWords = labelWords,
-                                    required = required,
-                                    optional = optional,
-                                    onQueryChange = onQueryChange,
-                                    onToggleRequired = viewModel::toggleRequired,
-                                    onDropOperators = { newQuery, newRequired ->
-                                        viewModel.setRequired(newRequired)
-                                        onQueryChange(newQuery)
-                                    },
-                                )
+                                Box {
+                                    SearchWordsHeading(
+                                        query = query,
+                                        people = people,
+                                        phrases = phrases,
+                                        labelWords = labelWords,
+                                        required = required,
+                                        optional = optional,
+                                        onQueryChange = onQueryChange,
+                                        onToggleRequired = viewModel::toggleRequired,
+                                        onDropOperators = { newQuery, newRequired ->
+                                            viewModel.setRequired(newRequired)
+                                            onQueryChange(newQuery)
+                                        },
+                                        modifier = Modifier.padding(end = SearchSpinnerSize + Spacing.md),
+                                    )
+                                    // A new search is running; the results below are still the last one's
+                                    if (!searchDone) {
+                                        CircularProgress(
+                                            Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = Spacing.sm, end = Spacing.md)
+                                                .size(SearchSpinnerSize),
+                                        )
+                                    }
+                                }
                             }
                             item {
                                 val required by viewModel.requiredWords.collectAsState()
@@ -602,7 +625,8 @@ fun SearchPage(
                                     onLongClickItem(rowIndex, index, item)
                                 },
                                 onClickPosition = { setPosition(it) },
-                                modifier = Modifier.fillMaxWidth(),
+                                // The last search's results, faded while the new one runs
+                                modifier = Modifier.fillMaxWidth().alpha(if (searchDone) 1f else StaleResultsAlpha),
                                 cardContent = { index, item, mod, onClick, onLongClick ->
                                     if (type == BaseItemKind.BOX_SET && item != null) {
                                         // Collections get the same 16:9 card as everywhere else
@@ -988,21 +1012,60 @@ private fun rowCountTitle(
 }
 
 /**
- * "Searching…" in the middle of the results area, while a search is running
+ * While a first search runs: placeholder rows in the shape of the results (a row title and a row
+ * of cards), gently pulsing
  */
 @Composable
 fun SearchingMessage(modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier,
+    val pulse = rememberInfiniteTransition(label = "search_placeholder")
+    val alpha by pulse.animateFloat(
+        initialValue = PlaceholderAlphaLow,
+        targetValue = PlaceholderAlphaHigh,
+        animationSpec = infiniteRepeatable(tween(PlaceholderPulseMillis), RepeatMode.Reverse),
+        label = "search_placeholder_alpha",
+    )
+    val color = MaterialTheme.colorScheme.onBackground
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.xl),
+        modifier =
+            modifier
+                .padding(start = Spacing.md + FluidLayout.headlineInset(), top = Spacing.lg)
+                .graphicsLayer { this.alpha = alpha },
     ) {
-        Text(
-            text = stringResource(R.string.searching),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        repeat(PlaceholderRows) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Box(
+                    Modifier
+                        .size(width = PlaceholderTitleWidth, height = PlaceholderTitleHeight)
+                        .background(color.copy(alpha = PlaceholderShade), RoundedCornerShape(Spacing.xs)),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    repeat(PlaceholderCards) {
+                        Box(
+                            Modifier
+                                .size(width = Cards.height2x3 * AspectRatios.TALL, height = Cards.height2x3)
+                                .background(color.copy(alpha = PlaceholderShade), RoundedCornerShape(Spacing.sm)),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
+
+// Placeholder rows while a first search runs: how many, their look and their pulse
+private const val PlaceholderRows = 2
+private const val PlaceholderCards = 8
+private val PlaceholderTitleWidth = 120.dp
+private val PlaceholderTitleHeight = 20.dp
+private const val PlaceholderShade = .12f
+private const val PlaceholderAlphaLow = .5f
+private const val PlaceholderAlphaHigh = 1f
+private const val PlaceholderPulseMillis = 700
+
+// The spinner by the heading while a new search runs, and how faded the last results are meanwhile
+private val SearchSpinnerSize = 28.dp
+private const val StaleResultsAlpha = .5f
 
 @Composable
 fun SearchResultPlaceholder(
