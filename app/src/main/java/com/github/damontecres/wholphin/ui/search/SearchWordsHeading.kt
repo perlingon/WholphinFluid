@@ -129,7 +129,8 @@ fun SearchWordsHeading(
                 SearchWord(
                     text = releaseYears(token.text)?.let { releasedText(it) } ?: token.text,
                     person = person,
-                    tag = token.key in labelWords,
+                    // "filmer", "serier": the kind of titles, shown like a tag
+                    tag = token.key in labelWords || (part == parsed.parts.firstOrNull() && searchTypeOf(token.text) != null),
                     required = isRequired,
                     typing = typingLast && partIndex == parsed.parts.lastIndex,
                     onClick = { menuFor = index },

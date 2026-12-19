@@ -122,6 +122,11 @@ class SearchViewModel
 
         private var currentQuery: String? = null
 
+        // The current search without a type word in front ("filmer från 90-talet" →
+        // "från 90-talet"): what each row looks up
+        @Volatile
+        private var currentSearchText: String? = null
+
         /** The words of the current search (lower case) that found movies or shows by a tag or genre */
         val labelWords = MutableStateFlow<Set<String>>(emptySet())
 
@@ -177,7 +182,7 @@ class SearchViewModel
                         .plus(pickedPhrases)
                         .filterTo(HashSet()) { wholeWords(it).containsMatchIn(text) }
                 }
-            if (currentQuery == query) searchPhrases.value = found
+            if (currentSearchText == query) searchPhrases.value = found
             return found
         }
 
@@ -269,6 +274,10 @@ class SearchViewModel
                 return
             }
             currentQuery = query
+            // "filmer …", "serier med …": only those rows are searched, for the rest of the words
+            val typed = query?.let { typeFilter(it, libraryNamesAtStart(it)) }
+            val searchText = typed?.second ?: query
+            currentSearchText = searchText
             combinedMode = combined
             // A search still running for an earlier query stops, so its results can't land on
             // this one's
@@ -315,10 +324,14 @@ class SearchViewModel
                     searchJobs += searchCombined(query)
                 } else {
                     state.value.includedSearchableTypes.forEach { type ->
-                        searchJobs += searchType(query, type, generation)
+                        if (typed != null && type !in typed.first) {
+                            _state.value.results[type] = SearchResult.Success(emptyList())
+                        } else {
+                            searchJobs += searchType(searchText!!, type, generation)
+                        }
                     }
                 }
-                searchJobs += searchSeerr(query)
+                searchJobs += searchSeerr(searchText!!)
             } else {
                 _state.update {
                     it.copy(
@@ -588,7 +601,7 @@ class SearchViewModel
         ) {
             val results = _state.value.results.toMap()
             if (results.values.any { it !is SearchResult.Success }) return
-            if (generation != searchGeneration || currentQuery != query) return
+            if (generation != searchGeneration || currentSearchText != query) return
             val entry =
                 CachedSearch(
                     results = results,
@@ -597,7 +610,8 @@ class SearchViewModel
                     people = searchPeople.value,
                     phrases = searchPhrases.value,
                 )
-            synchronized(resultCache) { resultCache[cacheKey(query)] = entry }
+            val key = currentQuery ?: return
+            synchronized(resultCache) { resultCache[cacheKey(key)] = entry }
         }
 
         private fun clearResultCache() = synchronized(resultCache) { resultCache.clear() }
@@ -669,7 +683,7 @@ class SearchViewModel
                 localLabels()?.let { (it.tags + it.genres).mapTo(HashSet()) { label -> label.lowercase() } }.orEmpty()
             val surnames = surnameWords(query).filter { it !in labelNames }
             if (runs.isEmpty() && surnames.isEmpty()) {
-                if (currentQuery == query) searchPeople.value = emptyMap()
+                if (currentSearchText == query) searchPeople.value = emptyMap()
                 return emptyMap()
             }
             val found =
@@ -683,7 +697,7 @@ class SearchViewModel
                     }
                     (runs + surnames).mapNotNull { run -> personLookups[run]?.let { run to it } }.toMap()
                 }
-            if (currentQuery == query) searchPeople.value = found
+            if (currentSearchText == query) searchPeople.value = found
             return found
         }
 
@@ -875,7 +889,7 @@ class SearchViewModel
                 val translated = plugin.await()
                 // Words that are tags, genres or collections show as such right away, before their
                 // movies and shows have been fetched
-                if (currentQuery == query) {
+                if (currentSearchText == query) {
                     val localNow = local.await()
                     val named =
                         words
@@ -999,12 +1013,12 @@ class SearchViewModel
                         titleWords = maxOf(titleWords, hits.second.size)
                     }
                 }
-                if (tagged.isNotEmpty() && currentQuery == query) {
+                if (tagged.isNotEmpty() && currentSearchText == query) {
                     labelWords.update { it + tagged.map { word -> word.lowercase() } }
                 }
                 // The people of the search each one has, shown on its card
                 val personWords = words.indices.filter { words[it].isPerson }
-                if (personWords.isNotEmpty() && currentQuery == query) {
+                if (personWords.isNotEmpty() && currentSearchText == query) {
                     val withPeople =
                         personHits
                             .mapValues { (_, hits) -> personWords.filter { it in hits }.mapNotNull { people[words[it].key] } }
@@ -1116,7 +1130,7 @@ class SearchViewModel
                         }
                     }
                 // The people of the search each episode has, shown on its card
-                if (withPeople.isNotEmpty() && currentQuery == query) itemPeople.update { it + withPeople }
+                if (withPeople.isNotEmpty() && currentSearchText == query) itemPeople.update { it + withPeople }
                 found.values.toList()
             }
 
@@ -1371,6 +1385,18 @@ class SearchViewModel
          * Whether the library has a tag or genre named exactly [text] (any case). Only once the
          * tags and genres have been read (at the start); until then false
          */
+        /**
+         * The library's tag, genre and collection names of two words or more that [query] starts
+         * with (lower case), so "Filmer om film" or "film noir" isn't read as a type word
+         */
+        fun libraryNamesAtStart(query: String): Set<String> {
+            val text = queryWords(query).joinToString(" ").lowercase()
+            val known = labels
+            return (known?.tags.orEmpty() + known?.genres.orEmpty() + CollectionNames.allShown())
+                .map { queryWords(it).joinToString(" ").lowercase() }
+                .filterTo(HashSet()) { ' ' in it && (text == it || text.startsWith("$it ")) }
+        }
+
         fun isLibraryLabel(text: String): Boolean {
             val known = labels ?: return false
             return known.tags.any { it.equals(text, ignoreCase = true) } || known.genres.any { it.equals(text, ignoreCase = true) }
@@ -1977,6 +2003,51 @@ internal data class SearchToken(
     val key: String get() = text.lowercase()
 }
 
+/** The kinds of titles a type word first in a search names ("filmer", "tv shows"), or null */
+internal fun searchTypeOf(text: String): Set<BaseItemKind>? =
+    when (Words.types[queryWords(text).joinToString(" ").lowercase()]) {
+        "movie" -> setOf(BaseItemKind.MOVIE, BaseItemKind.BOX_SET, BaseItemKind.PERSON)
+        "series" -> setOf(BaseItemKind.SERIES, BaseItemKind.BOX_SET, BaseItemKind.PERSON)
+        "episode" -> setOf(BaseItemKind.EPISODE, BaseItemKind.PERSON)
+        else -> null
+    }
+
+/** Whether [words] start with one of [phrases] (lower case) of two words or more */
+private fun startsWithPhrase(
+    words: List<String>,
+    phrases: Set<String>,
+): Boolean =
+    (MAX_PHRASE_WORDS downTo 2).any { n ->
+        n <= words.size && words.subList(0, n).joinToString(" ").lowercase() in phrases
+    }
+
+/** The number of words of a type word at [start] of [words] ("tv shows": 2), or null */
+private fun typeRun(
+    words: List<String>,
+    start: Int,
+): Int? =
+    (2 downTo 1).firstOrNull { n ->
+        start + n <= words.size && searchTypeOf(words.subList(start, start + n).joinToString(" ")) != null
+    }
+
+/**
+ * A search that starts with a type word: the rows to search and the rest of the search
+ * ("serier med hästar" → series, "hästar"); null without one, or when nothing follows it
+ */
+internal fun typeFilter(
+    query: String,
+    phrases: Set<String> = emptySet(),
+): Pair<Set<BaseItemKind>, String>? {
+    val words = queryWords(query)
+    if (startsWithPhrase(words, phrases)) return null
+    val n = typeRun(words, 0) ?: return null
+    val kinds = searchTypeOf(words.subList(0, n).joinToString(" ")) ?: return null
+    var i = n
+    if (words.getOrNull(i)?.lowercase() in Words.typeJoins) i++
+    val rest = words.drop(i).joinToString(" ")
+    return if (rest.isBlank()) null else kinds to rest
+}
+
 /** The user's own lists a search can name */
 internal enum class UserList { WATCHLIST, FAVORITES }
 
@@ -2130,11 +2201,19 @@ internal fun searchQuery(
     val words = queryWords(query)
     val parts = ArrayList<SearchPart>()
     var i = 0
+    // "filmer", "serier med" first: which rows to search, one word; "med" isn't shown. Not when
+    // the search starts with a tag or collection of several words ("Filmer om film")
+    typeRun(words, 0)?.takeIf { !startsWithPhrase(words, phrases) }?.let { n ->
+        parts.add(SearchPart.Word(SearchToken(words.subList(0, n).joinToString(" "), isPerson = false)))
+        i = n
+        if (words.getOrNull(i)?.lowercase() in Words.typeJoins) i++
+    }
+    val typeWord = parts.isNotEmpty()
     while (i < words.size) {
         // "gjord på 90-talet", "made in 1994": the release years, one word of the search
         // After a word, "på 90-talet" / "in 1994" are the years its titles came out, and both are
         // needed: joined by an "och" that isn't written ("drama på 90-talet")
-        val afterWord = parts.lastOrNull() is SearchPart.Word
+        val afterWord = parts.lastOrNull() is SearchPart.Word && !(typeWord && parts.size == 1)
         val personYears = if (afterWord) yearsAfterPreposition(words, i)?.first else null
         if (personYears != null) {
             parts.add(SearchPart.Operator("", isOr = false))

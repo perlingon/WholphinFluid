@@ -47,4 +47,15 @@ internal val Swedish =
                 "favoriter",
                 "favoriterna",
             ),
+        types =
+            mapOf(
+                "film" to "movie",
+                "filmer" to "movie",
+                "serie" to "series",
+                "serier" to "series",
+                "tv-serie" to "series",
+                "tv-serier" to "series",
+                "avsnitt" to "episode",
+            ),
+        typeJoins = setOf("med", "om"),
     )

@@ -31,4 +31,20 @@ internal val English =
                 "my favourites",
                 "favourites",
             ),
+        types =
+            mapOf(
+                "movie" to "movie",
+                "movies" to "movie",
+                "film" to "movie",
+                "films" to "movie",
+                "show" to "series",
+                "shows" to "series",
+                "series" to "series",
+                "tv show" to "series",
+                "tv shows" to "series",
+                "tv series" to "series",
+                "episode" to "episode",
+                "episodes" to "episode",
+            ),
+        typeJoins = setOf("with", "about"),
     )

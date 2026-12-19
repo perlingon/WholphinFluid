@@ -36,6 +36,13 @@ internal data class SearchLanguage(
     val watchlist: Set<String> = emptySet(),
     /** Ways of saying the user's favourites ("my favorites"), lower case */
     val favorites: Set<String> = emptySet(),
+    /**
+     * Words first in a search that say what kind of titles it is for ("movies from the 90s"),
+     * lower case, each with "movie", "series" or "episode"
+     */
+    val types: Map<String, String> = emptyMap(),
+    /** Words that may follow those ("shows with horses"), left out of the search */
+    val typeJoins: Set<String> = emptySet(),
 ) {
     operator fun plus(other: SearchLanguage) =
         SearchLanguage(
@@ -51,6 +58,8 @@ internal data class SearchLanguage(
             shortForms = shortForms + other.shortForms,
             watchlist = watchlist + other.watchlist,
             favorites = favorites + other.favorites,
+            types = types + other.types,
+            typeJoins = typeJoins + other.typeJoins,
         )
 
     val joinWords: Set<String> by lazy { and + or }

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.search
 
 import com.github.damontecres.wholphin.ui.search.words.SearchLanguage
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,6 +118,20 @@ class SearchWordsTest {
         assertEquals("natur eller rymden", q.without(0))
         assertEquals("drama och natur", q.without(2))
         assertEquals("drama natur rymden", q.withoutOperators())
+    }
+
+    @Test
+    fun aTypeWordFirstPicksTheRows() {
+        assertEquals("hästar", typeFilter("serier med hästar")?.second)
+        assertTrue(typeFilter("serier med hästar")!!.first.contains(BaseItemKind.SERIES))
+        assertEquals("från 90-talet", typeFilter("film från 90-talet")?.second)
+        assertEquals(null, typeFilter("film"))
+        assertEquals(null, typeFilter("Filmer om film", setOf("filmer om film")))
+        assertEquals(null, typeFilter("drama filmer"))
+        val q = searchQuery("serier med hästar", emptySet())
+        assertEquals(listOf("serier", "hästar"), q.tokens.map { it.key })
+        assertFalse(q.hasOperators)
+        assertFalse(searchQuery("film på 90-talet", emptySet()).hasOperators)
     }
 
     @Test
