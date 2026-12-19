@@ -47,8 +47,8 @@ fun HomePageNavigation(
         tabs = tabs,
         onClick = { index -> buttons.getOrNull(index)?.let { navigateTo(it.second) } },
         large = true,
-        // Search last, opening the search panel
-        trailing = {
+        // Search first, opening the search panel
+        leading = {
             val openSearch = LocalOpenSearch.current
             NavButton(
                 text = stringResource(R.string.search),

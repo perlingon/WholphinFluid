@@ -53,6 +53,8 @@ fun NavButtonRow(
     label: String? = null,
     // A round Start (home) button first, before the label
     onHome: (() -> Unit)? = null,
+    // More buttons before the tabs. Focus coming into the row still lands on a tab
+    leading: (@Composable () -> Unit)? = null,
     // More buttons after the tabs
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -109,6 +111,7 @@ fun NavButtonRow(
                     ),
             )
         }
+        leading?.invoke()
         tabs.forEachIndexed { index, tab ->
             NavButton(
                 text = tab.title.getString(),
