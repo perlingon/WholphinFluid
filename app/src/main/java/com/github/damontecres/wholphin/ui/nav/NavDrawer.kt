@@ -568,7 +568,9 @@ fun NavDrawer(
         val cornerNoteItem by ScreenCornerNote.item
         val cornerNoteDetail by ScreenCornerNote.detail
         val cornerNote = cornerNoteItem ?: cornerNoteDetail
-        if (!hidden && cornerNote != null) {
+        // Neither the clock nor the badge in its place while the search panel is open
+        val cornerShown = !hidden && !searchShown
+        if (cornerShown && cornerNote != null) {
             // In the clock's place, hidden like it while the menu is shown
             ScreenCornerNoteBadge(
                 item = cornerNote,
@@ -578,7 +580,7 @@ fun NavDrawer(
                         .padding(vertical = Spacing.xl, horizontal = Spacing.xxl)
                         .graphicsLayer { alpha = 1f - menuReveal },
             )
-        } else if (!hidden && preferences.appPreferences.interfacePreferences.showClock) {
+        } else if (cornerShown && preferences.appPreferences.interfacePreferences.showClock) {
             // Dark on a light backdrop. Hidden while the menu is shown, where Settings is
             TimeDisplay(
                 color = BackdropContrast.clockText(),
