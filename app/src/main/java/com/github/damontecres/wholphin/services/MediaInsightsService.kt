@@ -501,12 +501,17 @@ class MediaInsightsService
 
         /**
          * Genres, tags (in the app's language) and people credited in two or more titles with a
-         * word starting with [prefix], best first. Null when the plugin isn't there or fails
+         * word starting with [prefix], best first. Null when the plugin isn't there or fails.
+         * [appLanguageOnly]: only genres and tags whose text is in the app's language (the plugin
+         * otherwise falls back to the library's name or English words); plugins before 1.26.3
+         * don't say, and all their suggestions are kept
          */
         suspend fun suggest(
             prefix: String,
             limit: Int = 5,
+            appLanguageOnly: Boolean = false,
         ): List<String>? {
+            val appLanguage = Locale.getDefault().language
             if (settings().disabled) return null
             val base = api.baseUrl ?: return null
             val url =
@@ -524,7 +529,13 @@ class MediaInsightsService
                             json
                                 .decodeFromString<SuggestAnswer>(res.body.string())
                                 .suggestions
-                                .map { it.text }
+                                .filter { s ->
+                                    !appLanguageOnly ||
+                                        s.language == null ||
+                                        s.language == appLanguage ||
+                                        // The library's own names are mostly English
+                                        (s.language.isEmpty() && appLanguage == "en")
+                                }.map { it.text }
                                 .filter { it.isNotBlank() }
                         } else {
                             null
@@ -797,6 +808,8 @@ private data class SuggestAnswer(
 @kotlinx.serialization.Serializable
 private data class SuggestionAnswer(
     val text: String = "",
+    // The text's language (Media Insights 1.26.3+): a code, "" for the library's own name
+    val language: String? = null,
 )
 
 @kotlinx.serialization.Serializable

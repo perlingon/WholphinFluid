@@ -1417,7 +1417,7 @@ class SearchViewModel
                         .toList()
                         .shuffled()
                         .take(HINT_PREFIX_COUNT)
-                        .map { async { mediaInsightsService.suggest(it.toString(), MAX_SUGGESTIONS) } }
+                        .map { async { mediaInsightsService.suggest(it.toString(), MAX_SUGGESTIONS, appLanguageOnly = true) } }
                         .awaitAll()
                 }
             val local = localLabels()
@@ -2134,7 +2134,7 @@ private const val HINT_CANDIDATES = 16
 private val NewestTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE)
 
 // The saved hints' layout; older files are made again
-private const val HINT_FILE_VERSION = 3
+private const val HINT_FILE_VERSION = 4
 
 // How long the tried examples are kept before they are made again: 25 days
 private const val HINT_KEEP_MS = 25L * 24 * 60 * 60 * 1000
