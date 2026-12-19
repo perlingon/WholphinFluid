@@ -564,8 +564,8 @@ fun NavDrawer(
         val cornerNoteItem by ScreenCornerNote.item
         val cornerNoteDetail by ScreenCornerNote.detail
         val cornerNote = cornerNoteItem ?: cornerNoteDetail
-        // Neither the clock nor the badge in its place while the search panel is open
-        val cornerShown = !hidden && !searchShown
+        // Neither the clock nor the badge in its place while the search or settings panel is open
+        val cornerShown = !hidden && !searchShown && !settingsOpen
         if (cornerShown && cornerNote != null) {
             // In the clock's place, hidden like it while the menu is shown
             ScreenCornerNoteBadge(
