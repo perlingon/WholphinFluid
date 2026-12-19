@@ -262,4 +262,11 @@ class SearchWordsTest {
         assertEquals("Boats and ships", withoutEmoji("Boats \u26F5\uFE0F and ships"))
         assertEquals("Plain name", withoutEmoji("Plain name"))
     }
+
+    @Test
+    fun aPersonInSomethingNeedsBoth() {
+        val q = searchQuery("Jane Example i julfilm", setOf("jane example"))
+        assertEquals(listOf("Jane Example", "julfilm"), q.tokens.map { it.text })
+        assertTrue(q.hasOperators)
+    }
 }

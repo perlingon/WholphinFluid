@@ -922,7 +922,7 @@
         <item>skräck eller thriller|något av orden</item>
         <item>serier med hästar|bara serier</item>
         <item>utspelar sig på 80-talet|när det utspelar sig</item>
-        <item>[collection]|samling</item>
+        <item>[person] i [collection]|person i en samling</item>
         <item>komedi i min lista|din lista</item>
     </string-array>
     <string name="search_note_person_decade">person och årtal</string>

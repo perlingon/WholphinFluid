@@ -64,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -531,7 +532,8 @@ private fun SearchHelpDialog(
             .distinctBy { it.text.lowercase() }
             .take(HELP_EXAMPLES)
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha)
-    BasicDialog(onDismissRequest = onDismiss) {
+    // Wider than a dialog usually is, so the examples show whole
+    BasicDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.padding(Spacing.lg).widthIn(max = HelpDialogWidth),
@@ -638,7 +640,7 @@ private const val HintAlpha = .7f
 private const val HintChangeMillis = 45_000L
 private const val HintChangeTries = 5
 private const val HintFadeMillis = 1200
-private val HelpDialogWidth = 560.dp
+private val HelpDialogWidth = 800.dp
 
 /**
  * A recent search as a pill. While its row has focus, a button to remove it shows before it (left);

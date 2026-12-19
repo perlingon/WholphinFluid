@@ -78,6 +78,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.PersonKind
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
@@ -1468,20 +1469,23 @@ class SearchViewModel
             // The app's own examples for the help, with a person and a collection of the library,
             // tried the same way
             val surname = hintPeople.randomOrNull()?.trim()?.substringAfterLast(' ')
-            // A collection in the app's language, without the emoji its name may start with
-            val collection =
-                CollectionNames
-                    .translated()
-                    .map { withoutEmoji(it) }
-                    .filter { it.isNotEmpty() && it.length <= HINT_LABEL_MAX && '·' !in it && it.none(Char::isDigit) }
-                    .randomOrNull()
             val fixed =
                 context.resources.getStringArray(R.array.search_help_examples).mapNotNull { row ->
                     val search = row.substringBefore('|')
                     when {
-                        "[person]" in search -> surname?.let { search.replace("[person]", it) }
-                        "[collection]" in search -> collection?.let { search.replace("[collection]", it) }
-                        else -> search
+                        "[collection]" in search -> {
+                            personInCollection(search)?.let { (person, collection) ->
+                                search.replace("[person]", person).replace("[collection]", collection)
+                            }
+                        }
+
+                        "[person]" in search -> {
+                            surname?.let { search.replace("[person]", it) }
+                        }
+
+                        else -> {
+                            search
+                        }
                     }?.let { HintExample(it, row.substringAfter('|')) }
                 }
             val fixedFound = fixed.filter { findsSomething(it.text) }
@@ -1492,6 +1496,66 @@ class SearchViewModel
             }
             Timber.d("Search hints: %d of %d examples find something", found.size + fixedFound.size, candidates.size + fixed.size)
         }
+
+        /**
+         * A person and a collection for [template] ("[person] i [collection]") that finds
+         * something: a collection with no collections in it, named in the app's language (without
+         * its emoji), and the actor in most of its titles. Null when none is found in a few tries
+         */
+        private suspend fun personInCollection(template: String): Pair<String, String>? =
+            try {
+                val english = Locale.getDefault().language == "en"
+                val translated = CollectionNames.translated().mapTo(HashSet()) { it.lowercase() }
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            includeItemTypes = listOf(BaseItemKind.BOX_SET),
+                            recursive = true,
+                            enableTotalRecordCount = false,
+                        ),
+                    ).content.items
+                    .shuffled()
+                    .asSequence()
+                    .mapNotNull { set ->
+                        val shown = CollectionNames.shown(set.name) ?: return@mapNotNull null
+                        // Only names in the app's language
+                        if (!english && shown.lowercase() !in translated) return@mapNotNull null
+                        val name = withoutEmoji(shown)
+                        val usable = name.isNotEmpty() && name.length <= HINT_LABEL_MAX && '·' !in name && name.none(Char::isDigit)
+                        if (usable) set to name else null
+                    }.take(HINT_COLLECTION_TRIES)
+                    .toList()
+                    .firstNotNullOfOrNull { (set, name) ->
+                        val inside =
+                            api.libraryApi
+                                .getItems(
+                                    GetItemsRequest(
+                                        parentId = set.id,
+                                        fields = listOf(ItemFields.PEOPLE),
+                                        enableTotalRecordCount = false,
+                                    ),
+                                ).content.items
+                        // A collection of collections isn't an example
+                        if (inside.isEmpty() || inside.any { it.type == BaseItemKind.BOX_SET }) return@firstNotNullOfOrNull null
+                        val person =
+                            inside
+                                .flatMap { it.people.orEmpty() }
+                                .filter { it.type == PersonKind.ACTOR }
+                                .mapNotNull { it.name?.trim() }
+                                .filter { it.contains(' ') }
+                                .groupingBy { it }
+                                .eachCount()
+                                .maxByOrNull { it.value }
+                                ?.key ?: return@firstNotNullOfOrNull null
+                        val text = template.replace("[person]", person).replace("[collection]", name)
+                        if (findsSomething(text)) person to name else null
+                    }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not find a person in a collection for the help")
+                null
+            }
 
         // Example searches known to find something (see loadHintWords)
         @Volatile
@@ -2141,11 +2205,14 @@ private const val HINT_CANDIDATES = 16
 // The kinds of titles a search of only a type word lists, newest first
 private val NewestTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE)
 
+// How many collections are tried for the help's "person in a collection" example
+private const val HINT_COLLECTION_TRIES = 6
+
 // How long after start the examples are made (when none are saved), my guess
 private const val HINT_START_DELAY_MS = 20_000L
 
 // The saved hints' layout; older files are made again
-private const val HINT_FILE_VERSION = 4
+private const val HINT_FILE_VERSION = 5
 
 // How long the tried examples are kept before they are made again: 25 days
 private const val HINT_KEEP_MS = 25L * 24 * 60 * 60 * 1000
@@ -2455,6 +2522,18 @@ internal fun searchQuery(
             parts.add(SearchPart.Operator("", isOr = false))
             parts.add(SearchPart.Word(SearchToken(words.subList(i, i + personYears).joinToString(" "), isPerson = false)))
             i += personYears
+            continue
+        }
+        // "Brad Pitt i Julfilm": after a person, "i"/"in" + a word = both needed, joined by an
+        // "och" that isn't written; the "i" is no word of the search
+        val afterPerson = (parts.lastOrNull() as? SearchPart.Word)?.token?.isPerson == true
+        if (afterPerson &&
+            words[i].lowercase() in Words.prepositions &&
+            i + 1 < words.size &&
+            words[i + 1].lowercase() !in Words.joinWords
+        ) {
+            parts.add(SearchPart.Operator("", isOr = false))
+            i++
             continue
         }
         // "i min lista", "favoriter": the movies and shows in that list. After a word, both are

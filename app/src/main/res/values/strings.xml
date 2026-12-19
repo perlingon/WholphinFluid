@@ -1330,7 +1330,7 @@
         <item>horror or thriller|any of the words</item>
         <item>shows with horses|only shows</item>
         <item>set in the 80s|when it is set</item>
-        <item>[collection]|collection</item>
+        <item>[person] in [collection]|person in a collection</item>
         <item>comedy on my list|your list</item>
     </string-array>
     <string name="search_note_person_decade">person and years</string>
