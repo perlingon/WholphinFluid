@@ -277,7 +277,7 @@ fun SearchPanel(
                 },
                 modifier =
                     Modifier
-                        .padding(top = Spacing.lg, bottom = Spacing.lg)
+                        .padding(top = Spacing.lg, bottom = Spacing.sm)
                         .onFocusChanged { keyboardHasFocus = it.hasFocus }
                         .focusRequester(keyboardFocusRequester),
             )
