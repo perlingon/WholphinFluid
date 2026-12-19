@@ -881,7 +881,6 @@
     <string name="search_no_required_matches">Inga filmer eller serier matchar alla krav.</string>
     <string name="search_no_word_matches">Inga filmer eller serier hittades för de här orden.</string>
     <string name="search_make_all_optional">Gör alla ord valfria</string>
-    <string name="search_clear">Rensa sökning</string>
     <plurals name="search_results_heading">
         <item quantity="one">\'%1$s\' %2$d sökträff</item>
         <item quantity="other">\'%1$s\' %2$d sökträffar</item>

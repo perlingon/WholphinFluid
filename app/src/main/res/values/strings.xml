@@ -1287,7 +1287,6 @@
     <string name="search_no_required_matches">No movies or shows match all requirements.</string>
     <string name="search_no_word_matches">No movies or shows found for these words.</string>
     <string name="search_make_all_optional">Make all words optional</string>
-    <string name="search_clear">Clear search</string>
     <plurals name="search_results_heading">
         <item quantity="one">\'%1$s\' %2$d result</item>
         <item quantity="other">\'%1$s\' %2$d results</item>
