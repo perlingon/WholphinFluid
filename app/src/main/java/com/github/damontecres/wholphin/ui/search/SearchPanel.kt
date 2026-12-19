@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.search
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -188,6 +189,12 @@ fun SearchPanel(
     val slideIn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { slideIn.animateTo(1f, tween(PanelSlideMillis, easing = FastOutSlowInEasing)) }
 
+    val tintAlpha by animateFloatAsState(
+        targetValue = if (query.isNotBlank()) ResultsTintAlpha else 0f,
+        animationSpec = tween(ResultsTintMillis),
+        label = "resultsTint",
+    )
+
     BackHandler {
         if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
     }
@@ -196,14 +203,11 @@ fun SearchPanel(
         modifier =
             modifier
                 .drawBehind {
+                    // The page shows through beside the panel, under a dark fade like the top
+                    // menu's; with a search, the results' colour tint fades in faintly over it.
                     // Laid out over the whole screen, so the tint lines up with the backdrop's
-                    if (query.isNotBlank()) {
-                        drawTint(baseColor, tint.first, tint.second, tint.third)
-                    } else {
-                        // Until there are results the page shows through beside the panel, under a
-                        // dark fade like the top menu's
-                        drawRect(SearchPanelFade)
-                    }
+                    drawRect(SearchPanelFade)
+                    if (tintAlpha > 0f) drawTint(baseColor, tint.first, tint.second, tint.third, tintAlpha)
                 }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
                     onExit = {
@@ -321,6 +325,11 @@ fun SearchPanel(
                                 .padding(top = Spacing.lg),
                     )
                 }
+            } else if (keyboardHasFocus) {
+                // Nothing typed yet: the caret alone, where the heading's first word will be
+                TypingCaret(
+                    Modifier.padding(start = Spacing.md + Spacing.md, top = Spacing.lg + Spacing.sm + Spacing.sm),
+                )
             }
         }
     }
@@ -432,8 +441,9 @@ private fun DrawScope.drawTint(
     primary: Color,
     secondary: Color,
     tertiary: Color,
+    alpha: Float,
 ) {
-    drawRect(color = base)
+    drawRect(color = base, alpha = alpha)
     listOf(
         secondary to Offset(0f, 0f),
         primary to Offset(size.width, size.height),
@@ -446,6 +456,7 @@ private fun DrawScope.drawTint(
                     center = center,
                     radius = size.width * 0.8f,
                 ),
+            alpha = alpha,
         )
     }
 }
@@ -453,6 +464,10 @@ private fun DrawScope.drawTint(
 // How much of the corner glow the panel's colour takes, and how much darker than the results it is
 private const val PanelGlowShare = .6f
 private const val PanelDarken = .35f
+
+// How strongly the results' colour tint shows over the page, and how fast it fades in
+private const val ResultsTintAlpha = .2f
+private const val ResultsTintMillis = 400
 
 // How far the panel slides in from the left as it opens, as a share of its width, and how long
 private const val PanelSlideShare = .125f

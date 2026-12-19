@@ -172,7 +172,7 @@ fun SearchWordsHeading(
 
 /** A blinking bar after the last word, as tall as the words' text */
 @Composable
-private fun TypingCaret() {
+internal fun TypingCaret(modifier: Modifier = Modifier) {
     var visible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -183,7 +183,7 @@ private fun TypingCaret() {
     val lineHeight = MaterialTheme.typography.headlineSmall.lineHeight
     val height = with(LocalDensity.current) { lineHeight.toDp() }
     Box(
-        Modifier
+        modifier
             .size(width = CaretWidth, height = height)
             .alpha(if (visible) 1f else 0f)
             .background(MaterialTheme.colorScheme.onBackground),
