@@ -584,8 +584,7 @@ private val HelpWhatWidth = 184.dp
 private const val HintAlpha = .7f
 
 // How often the hint shows a new example (unless the keyboard was used meanwhile or the hint has
-// focus), how many tries
-// to get a different one, and how long the change fades
+// focus), how many tries to get a different one, and how long the change fades
 private const val HintChangeMillis = 45_000L
 private const val HintChangeTries = 5
 private const val HintFadeMillis = 1200
