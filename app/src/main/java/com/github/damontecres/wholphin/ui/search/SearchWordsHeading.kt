@@ -98,22 +98,26 @@ fun SearchWordsHeading(
         withFrameNanos { }
         requesters.getOrNull(index)?.tryRequestFocus()
     }
+    // The word still being typed: the last one, while the keyboard types and no space follows it.
+    // The caret goes inside it, right after the last letter, and a plain word has no closing quote yet
+    val typingLast =
+        showCaret && query.isNotEmpty() && !query.last().isWhitespace() && parsed.parts.lastOrNull() is SearchPart.Word
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(start = Spacing.md, bottom = Spacing.md),
     ) {
-        parsed.parts.forEach { part ->
+        parsed.parts.forEachIndexed { partIndex, part ->
             if (part is SearchPart.Operator) {
                 // An "och" the search implies ("Examplesson på 90-talet") isn't shown
-                if (part.text.isEmpty()) return@forEach
+                if (part.text.isEmpty()) return@forEachIndexed
                 // "och" and "eller" between the words, so the search's grouping shows
                 Text(
                     text = part.text.lowercase(),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f),
                 )
-                return@forEach
+                return@forEachIndexed
             }
             val token = (part as SearchPart.Word).token
             val index = tokens.indexOfFirst { it.key == token.key }
@@ -127,6 +131,7 @@ fun SearchWordsHeading(
                     person = person,
                     tag = token.key in labelWords,
                     required = isRequired,
+                    typing = typingLast && partIndex == parsed.parts.lastIndex,
                     onClick = { menuFor = index },
                     modifier =
                         Modifier
@@ -167,7 +172,7 @@ fun SearchWordsHeading(
             }
         }
         // Where the keyboard types, while it has focus
-        if (showCaret) TypingCaret()
+        if (showCaret && !typingLast) TypingCaret()
     }
 }
 
@@ -203,6 +208,7 @@ private fun SearchWord(
     required: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    typing: Boolean = false,
 ) {
     val pill = tag || person != null || required
     val outline = MaterialTheme.colorScheme.onBackground
@@ -257,13 +263,23 @@ private fun SearchWord(
                     modifier = Modifier.size(40.dp).clip(CircleShape),
                 )
             }
-            Text(
-                text = if (tag || person != null) text else "'$text'",
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = if (required) FontWeight.Bold else null,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text =
+                        when {
+                            tag || person != null -> text
+                            // The closing quote comes once the word is finished
+                            typing -> "'$text"
+                            else -> "'$text'"
+                        },
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = if (required) FontWeight.Bold else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (typing) TypingCaret()
+            }
         }
     }
 }
