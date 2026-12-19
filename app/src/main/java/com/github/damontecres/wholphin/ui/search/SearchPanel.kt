@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
@@ -54,7 +55,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -73,7 +78,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
 import com.github.damontecres.wholphin.ui.components.BasicDialog
-import com.github.damontecres.wholphin.ui.components.ConfirmDialog
+import com.github.damontecres.wholphin.ui.components.ConfirmDialogContent
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
@@ -141,16 +146,21 @@ fun SearchPanel(
     // Long press on a remove button asks before clearing the whole history
     var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) {
-        ConfirmDialog(
-            title = stringResource(R.string.clear_search_history_question),
-            body = null,
-            onCancel = { confirmClear = false },
-            onConfirm = {
-                confirmClear = false
-                viewModel.clearRecentSearches()
-                keyboardFocusRequester.tryRequestFocus()
-            },
-        )
+        BasicDialog(onDismissRequest = { confirmClear = false }) {
+            // The long press that opened the dialog is still held: its repeats and its release
+            // mustn't press Avbryt, only a new press counts
+            ConfirmDialogContent(
+                title = stringResource(R.string.clear_search_history_question),
+                body = null,
+                onCancel = { confirmClear = false },
+                onConfirm = {
+                    confirmClear = false
+                    viewModel.clearRecentSearches()
+                    keyboardFocusRequester.tryRequestFocus()
+                },
+                modifier = Modifier.ignoreHeldPress(),
+            )
+        }
     }
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -685,3 +695,25 @@ private val SearchPanelFade =
         0f to Color.Black.copy(alpha = .74f),
         1f to Color.Black.copy(alpha = .18f),
     )
+
+/**
+ * Ignores the OK press that was already held down when this appeared (its repeats and its
+ * release), so a long press that opened a dialog doesn't also press the dialog's first button
+ */
+private fun Modifier.ignoreHeldPress(): Modifier =
+    composed {
+        var newPress by remember { mutableStateOf(false) }
+        onPreviewKeyEvent { event ->
+            val ok = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+            when {
+                !ok || newPress -> false
+
+                event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 -> {
+                    newPress = true
+                    false
+                }
+
+                else -> true
+            }
+        }
+    }
