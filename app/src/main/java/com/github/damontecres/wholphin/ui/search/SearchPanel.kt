@@ -413,13 +413,14 @@ private fun SearchHint(
 ) {
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        // Focused like the plot on the detail pages: a faint plate, the text stays light
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = HintAlpha),
-                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
-                focusedContentColor = MaterialTheme.colorScheme.surface,
+                focusedContainerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .4f),
+                focusedContentColor = MaterialTheme.colorScheme.onSurface,
             ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         modifier = modifier,
