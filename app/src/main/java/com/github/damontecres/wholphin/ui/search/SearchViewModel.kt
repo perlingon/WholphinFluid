@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.WATCHLIST_DEFAULT_NAME
 import com.github.damontecres.wholphin.preferences.updateSearchPreferences
 import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.services.CollectionTreeService
@@ -23,6 +24,7 @@ import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
+import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
@@ -68,12 +70,14 @@ import org.jellyfin.sdk.api.client.extensions.artistApi
 import org.jellyfin.sdk.api.client.extensions.filterApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.personApi
+import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import timber.log.Timber
 import java.time.LocalDate
 import java.util.Locale
@@ -102,6 +106,7 @@ class SearchViewModel
         private val frequentPeopleService: FrequentPeopleService,
         private val mediaInsightsService: MediaInsightsService,
         private val imageUrlService: ImageUrlService,
+        private val playlistCreator: PlaylistCreator,
     ) : ViewModel(),
         ContextMenuProvider {
         val seerrActive =
@@ -238,8 +243,9 @@ class SearchViewModel
                     // Only include if there's a relevant, accessible library
                     val hasLibrary = userLibraryTypes.contains(it)
                     when (it) {
-                        // No library type for person
-                        BaseItemKind.PERSON -> !excluded
+                        // No library type for person; playlists are searched whether or not
+                        // the server lists a playlists library
+                        BaseItemKind.PERSON, BaseItemKind.PLAYLIST -> !excluded
 
                         // Remove live tv search if user doesn't have access
                         BaseItemKind.TV_CHANNEL,
@@ -490,7 +496,9 @@ class SearchViewModel
                                                 } else {
                                                     parsed.tokens.filter { it.key in required }.map { listOf(it) }
                                                 }
-                                            ).filter { group -> group.none { it.isPerson || releaseYears(it.text) != null } }
+                                            ).filter { group ->
+                                                group.none { it.isPerson || releaseYears(it.text) != null || userList(it.text) != null }
+                                            }
 
                                         fun names(
                                             item: BaseItem,
@@ -854,7 +862,9 @@ class SearchViewModel
                 val oneWord =
                     tokens.size <= 1 &&
                         needed.isEmpty() &&
-                        tokens.none { it.isPerson || releaseYears(it.text) != null || bareYear(it.text) != null }
+                        tokens.none {
+                            it.isPerson || releaseYears(it.text) != null || bareYear(it.text) != null || userList(it.text) != null
+                        }
                 val words = if (oneWord) emptyList() else tokens
                 val all = maxOf(1, words.size)
                 // Decades written short are looked up in full: "80-talet" as "1980-talet", "70s" as "1970s"
@@ -871,7 +881,7 @@ class SearchViewModel
                         words
                             .filter { !it.isPerson }
                             .filter { token ->
-                                if (releaseYears(token.text) != null) return@filter true
+                                if (releaseYears(token.text) != null || userList(token.text) != null) return@filter true
                                 val text = labelForm(token.text)
                                 val word = translated?.words?.firstOrNull { it.word.equals(text, ignoreCase = true) }
                                 val labels = matching(text, localNow, word?.genres, word?.tags)
@@ -896,6 +906,10 @@ class SearchViewModel
                             val limit = if (token.key in needed) REQUIRED_LIMIT else SEARCH_LIMIT
                             val person = if (token.isPerson) people[token.key] else null
                             val byPerson = person?.let { async { withPerson(it.id, type, limit) } }
+                            // "i min lista", "favoriter": the movies or shows in that list, like a tag
+                            userList(token.text)?.let { list ->
+                                return@async Triple(emptyList(), inUserList(list, type, maxOf(limit, LABEL_LIMIT)), emptyList())
+                            }
                             // Release years: the movies or shows of those years, like a tag
                             val years = releaseYears(token.text)
                             if (years != null) {
@@ -1134,6 +1148,9 @@ class SearchViewModel
                     val person = if (token.isPerson) people[token.key] else null
                     if (person != null) {
                         val ids = withPerson(person.id, BaseItemKind.EPISODE, REQUIRED_LIMIT).mapTo(HashSet()) { it.id }
+                        kept.filter { it.id in ids }.mapTo(matching) { it.id }
+                    } else if (userList(token.text) != null) {
+                        val ids = inUserList(userList(token.text)!!, BaseItemKind.EPISODE, REQUIRED_LIMIT).mapTo(HashSet()) { it.id }
                         kept.filter { it.id in ids }.mapTo(matching) { it.id }
                     } else {
                         val years = releaseYears(token.text)
@@ -1396,6 +1413,58 @@ class SearchViewModel
                         enableTotalRecordCount = false,
                     ),
                 ).toBaseItems(api, false)
+
+        /** The movies, shows or episodes in the user's watchlist playlist or favourites */
+        private suspend fun inUserList(
+            list: UserList,
+            type: BaseItemKind,
+            limit: Int,
+        ): List<BaseItem> =
+            when (list) {
+                UserList.FAVORITES -> {
+                    api.libraryApi
+                        .getItems(
+                            GetItemsRequest(
+                                recursive = true,
+                                includeItemTypes = listOf(type),
+                                isFavorite = true,
+                                fields = SlimItemFields,
+                                sortBy = listOf(ItemSortBy.SORT_NAME),
+                                limit = limit,
+                                enableTotalRecordCount = false,
+                            ),
+                        ).toBaseItems(api, false)
+                }
+
+                UserList.WATCHLIST -> {
+                    watchlistItems().filter { it.type == type }.take(limit)
+                }
+            }
+
+        // The watchlist playlist's items, fetched once a minute at most (each row asks for them)
+        @Volatile
+        private var watchlistCache: Pair<Long, List<BaseItem>>? = null
+
+        private suspend fun watchlistItems(): List<BaseItem> {
+            watchlistCache?.let { (at, items) -> if (System.currentTimeMillis() - at < WATCHLIST_CACHE_MS) return items }
+            val userId = serverRepository.currentUser?.id ?: return emptyList()
+            val name =
+                appPreferences.data
+                    .first()
+                    .homePagePreferences.watchlistPlaylist
+                    .ifBlank { WATCHLIST_DEFAULT_NAME }
+            val playlist =
+                playlistCreator
+                    .getServerPlaylists(name, null)
+                    .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return emptyList()
+            val items =
+                api.playlistApi
+                    .getPlaylistItems(GetPlaylistItemsRequest(playlistId = playlist.id, userId = userId, fields = SlimItemFields))
+                    .content.items
+                    .map { BaseItem(it) }
+            watchlistCache = System.currentTimeMillis() to items
+            return items
+        }
 
         /** Movies or shows with one of these tags or genres */
         private suspend fun byLabels(
@@ -1908,6 +1977,34 @@ internal data class SearchToken(
     val key: String get() = text.lowercase()
 }
 
+/** The user's own lists a search can name */
+internal enum class UserList { WATCHLIST, FAVORITES }
+
+/** The list [text] names ("i min lista", "favoriter"), or null */
+internal fun userList(text: String): UserList? {
+    val phrase = queryWords(text).joinToString(" ").lowercase()
+    return when (phrase) {
+        in Words.watchlist -> UserList.WATCHLIST
+        in Words.favorites -> UserList.FAVORITES
+        else -> null
+    }
+}
+
+/** The number of words of the longest way of naming a list at [start] of [words], or null */
+private fun userListRun(
+    words: List<String>,
+    start: Int,
+): Int? =
+    (MAX_LIST_WORDS downTo 1).firstOrNull { n ->
+        start + n <= words.size && userList(words.subList(start, start + n).joinToString(" ")) != null
+    }
+
+// The most words a way of naming a list has ("bland mina favoriter", "on my watchlist")
+private const val MAX_LIST_WORDS = 3
+
+// How long the watchlist's items are kept between rows and searches
+private const val WATCHLIST_CACHE_MS = 60_000L
+
 // The release word put before "på 90-talet" / "in the 90s" when it is left on its own
 private const val SwedishReleaseVerb = "släppt"
 private const val EnglishReleaseVerb = "released"
@@ -2043,6 +2140,15 @@ internal fun searchQuery(
             parts.add(SearchPart.Operator("", isOr = false))
             parts.add(SearchPart.Word(SearchToken(words.subList(i, i + personYears).joinToString(" "), isPerson = false)))
             i += personYears
+            continue
+        }
+        // "i min lista", "favoriter": the movies and shows in that list. After a word, both are
+        // needed ("skräck i min lista"), joined by an "och" that isn't written
+        val list = userListRun(words, i)
+        if (list != null) {
+            if (afterWord) parts.add(SearchPart.Operator("", isOr = false))
+            parts.add(SearchPart.Word(SearchToken(words.subList(i, i + list).joinToString(" "), isPerson = false)))
+            i += list
             continue
         }
         val release = releaseRun(words, i) ?: settingRun(words, i)

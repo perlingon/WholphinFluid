@@ -36,4 +36,15 @@ internal val Swedish =
         spanWords = setOf("till"),
         decadeEndings = mapOf("-tal" to "-talet", "-talet" to "-talet"),
         shortForms = mapOf("romkom" to "romcom"),
+        watchlist = setOf("i min lista", "på min lista", "min lista", "i listan", "på listan"),
+        favorites =
+            setOf(
+                "i mina favoriter",
+                "bland mina favoriter",
+                "bland favoriterna",
+                "i favoriterna",
+                "mina favoriter",
+                "favoriter",
+                "favoriterna",
+            ),
     )

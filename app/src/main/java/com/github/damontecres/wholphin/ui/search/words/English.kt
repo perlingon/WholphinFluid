@@ -20,4 +20,15 @@ internal val English =
                 // Two words: read as one by searchQuery
                 "sci fi" to "Science Fiction",
             ),
+        watchlist = setOf("on my list", "in my list", "my list", "on my watchlist", "in my watchlist", "my watchlist", "watchlist"),
+        favorites =
+            setOf(
+                "in my favorites",
+                "among my favorites",
+                "my favorites",
+                "favorites",
+                "in my favourites",
+                "my favourites",
+                "favourites",
+            ),
     )

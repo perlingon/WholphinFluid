@@ -32,6 +32,10 @@ internal data class SearchLanguage(
     val decadeEndings: Map<String, String> = emptyMap(),
     /** Short forms of a genre or tag (lower case), each with the genre or tag it stands for */
     val shortForms: Map<String, String> = emptyMap(),
+    /** Ways of saying the user's watchlist ("on my list"), lower case */
+    val watchlist: Set<String> = emptySet(),
+    /** Ways of saying the user's favourites ("my favorites"), lower case */
+    val favorites: Set<String> = emptySet(),
 ) {
     operator fun plus(other: SearchLanguage) =
         SearchLanguage(
@@ -45,6 +49,8 @@ internal data class SearchLanguage(
             spanWords = spanWords + other.spanWords,
             decadeEndings = decadeEndings + other.decadeEndings,
             shortForms = shortForms + other.shortForms,
+            watchlist = watchlist + other.watchlist,
+            favorites = favorites + other.favorites,
         )
 
     val joinWords: Set<String> by lazy { and + or }

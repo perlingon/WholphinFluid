@@ -120,6 +120,18 @@ class SearchWordsTest {
     }
 
     @Test
+    fun theUsersListsAreOneWordOfTheSearch() {
+        val q = searchQuery("skräck i min lista", emptySet())
+        assertEquals(listOf("skräck", "i min lista"), q.tokens.map { it.key })
+        assertTrue(q.hasOperators)
+        assertEquals(UserList.WATCHLIST, userList("i min lista"))
+        assertEquals(UserList.FAVORITES, userList("i mina favoriter"))
+        assertEquals(UserList.FAVORITES, userList("my favorites"))
+        assertEquals(listOf("favoriter"), searchQuery("favoriter", emptySet()).tokens.map { it.key })
+        assertEquals(null, userList("lista"))
+    }
+
+    @Test
     fun releaseYearsLeftAloneKeepTheirMeaning() {
         val q = searchQuery("Examplesson på 90-talet", setOf("examplesson"))
         assertEquals("släppt på 90-talet", q.without(0))
