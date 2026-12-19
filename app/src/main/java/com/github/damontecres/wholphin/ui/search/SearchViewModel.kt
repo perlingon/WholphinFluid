@@ -55,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -1394,6 +1395,8 @@ class SearchViewModel
                 hintWords = emptyList()
                 return
             }
+            // Made a while after start, when the app's own first requests are done
+            delay(HINT_START_DELAY_MS)
             // People: those in the most titles whose names start with a few letters (the plugin),
             // else the app's own list of people in two or more titles, most titles first
             val letters = HINT_PREFIXES.toList().shuffled().take(HINT_PREFIX_COUNT)
@@ -1447,13 +1450,8 @@ class SearchViewModel
             hintWords = words
             // Only examples that find something: each is searched once for movies and shows
             val candidates = List(HINT_CANDIDATES) { exampleOf(words, hintPeople) }.filterNotNull().distinctBy { it.text }
-            val found =
-                coroutineScope {
-                    candidates
-                        .map { example -> async { example.takeIf { findsSomething(it.text) } } }
-                        .awaitAll()
-                        .filterNotNull()
-                }
+            // One at a time, so the server isn't busy with them when the user searches
+            val found = candidates.filter { findsSomething(it.text) }
             // The app's own examples for the help, with a person and a collection of the library,
             // tried the same way
             val surname = hintPeople.randomOrNull()?.trim()?.substringAfterLast(' ')
@@ -1473,10 +1471,7 @@ class SearchViewModel
                         else -> search
                     }?.let { HintExample(it, row.substringAfter('|')) }
                 }
-            val fixedFound =
-                coroutineScope {
-                    fixed.map { example -> async { example.takeIf { findsSomething(it.text) } } }.awaitAll().filterNotNull()
-                }
+            val fixedFound = fixed.filter { findsSomething(it.text) }
             if (found.isNotEmpty() || fixedFound.isNotEmpty()) {
                 hintExamples = found
                 helpFixed = fixedFound
@@ -2132,6 +2127,9 @@ private const val HINT_CANDIDATES = 16
 
 // The kinds of titles a search of only a type word lists, newest first
 private val NewestTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE)
+
+// How long after start the examples are made (when none are saved), my guess
+private const val HINT_START_DELAY_MS = 20_000L
 
 // The saved hints' layout; older files are made again
 private const val HINT_FILE_VERSION = 4
