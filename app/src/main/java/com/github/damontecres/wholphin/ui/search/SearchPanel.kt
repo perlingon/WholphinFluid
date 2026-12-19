@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -60,10 +61,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -83,6 +86,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 // Suggestions are asked for once the keys pause this long
 private const val SuggestionDelayMs = 150L
@@ -233,6 +237,15 @@ fun SearchPanel(
         animationSpec = tween(ResultsBackgroundMillis),
         label = "resultsBackground",
     )
+    // The panel folds away to the left while the results have focus, so they get the whole width;
+    // it comes back when focus returns to it (Left at the start of a row, a new search, or the
+    // search emptied)
+    var collapsed by remember { mutableStateOf(false) }
+    val collapse by animateFloatAsState(
+        targetValue = if (collapsed) 1f else 0f,
+        animationSpec = tween(SearchPanelCollapseMillis, easing = FastOutSlowInEasing),
+        label = "searchPanelCollapse",
+    )
     Row(
         modifier =
             modifier
@@ -273,6 +286,13 @@ fun SearchPanel(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
                 Modifier
+                    // Folded away: it takes less room and moves out to the left, without its
+                    // keyboard and list being laid out again at each step
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val width = (placeable.width * (1f - collapse)).roundToInt()
+                        layout(width, placeable.height) { placeable.place(width - placeable.width, 0) }
+                    }.onFocusChanged { if (it.hasFocus) collapsed = false }
                     .fillMaxHeight()
                     .fillMaxWidth(SearchPanelWidthFraction)
                     // The panel slides in a little as it opens; the fade behind it stays put, so
@@ -429,7 +449,22 @@ fun SearchPanel(
             modifier =
                 Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    // With the panel folded away the results keep a margin at the screen's edge
+                    .layout { measurable, constraints ->
+                        val inset = (SearchResultsEdgeInset.roundToPx() * collapse).roundToInt()
+                        val placeable = measurable.measure(constraints.offset(horizontal = -inset))
+                        layout(placeable.width + inset, placeable.height) { placeable.place(inset, 0) }
+                    }.onFocusChanged { if (it.hasFocus) collapsed = true }
+                    .focusProperties {
+                        // Left at the start of a row brings the panel back, with focus on the keyboard
+                        onExit = {
+                            if (requestedFocusDirection == FocusDirection.Left) {
+                                keyboardFocusRequester.tryRequestFocus()
+                                cancelFocusChange()
+                            }
+                        }
+                    },
         ) {
             if (query.isNotBlank()) {
                 // The results start next to the panel, not at the screen's left edge, so rows
@@ -737,6 +772,12 @@ private val RemoveButtonSize = 40.dp
 // How much of the screen's width the panel takes; the results get the rest. The panel's own
 // keyboard fits this width
 private const val SearchPanelWidthFraction = .3f
+
+// How fast the panel folds away and back (my guess, as fast as it slides in)
+private const val SearchPanelCollapseMillis = 300
+
+// The results' margin at the screen's left edge while the panel is folded away (my guess)
+private val SearchResultsEdgeInset = Spacing.xl
 
 /**
  * The backdrop's background tint, as the backdrop draws it (see Backdrop): the theme background with
