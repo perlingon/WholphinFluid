@@ -594,6 +594,12 @@ fun SearchPage(
                                 val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
                                 val anyNeeded = required.isNotEmpty() || parsed.hasOperators
                                 when {
+                                    // A new search after one that found nothing: placeholder rows
+                                    // instead of the old "nothing found" until it is done
+                                    !searchDone && (noMoviesOrShows || nothing) -> {
+                                        SearchingMessage(Modifier.fillMaxWidth())
+                                    }
+
                                     anyNeeded && noMoviesOrShows -> {
                                         SearchNoMatches(
                                             message = stringResource(R.string.search_no_required_matches),
