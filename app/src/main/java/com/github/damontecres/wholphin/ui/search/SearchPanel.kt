@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +67,9 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
+import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
+import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -240,7 +244,10 @@ fun SearchPanel(
                     .focusGroup(),
         ) {
             // The voice search button at the left
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 VoiceSearchButton(
                     onSpeechResult = { spokenText ->
                         query = spokenText
@@ -252,6 +259,17 @@ fun SearchPanel(
                     primary = true,
                     modifier = Modifier.shadow(VoiceButtonShadow, CircleShape),
                 )
+                // Beside it, one way to search (picked at random each time the panel opens);
+                // pressed, a dialog tells more
+                val hints = stringArrayResource(R.array.search_hints)
+                val hint = remember(hints) { hints.random() }
+                var helpOpen by remember { mutableStateOf(false) }
+                SearchHint(
+                    text = hint,
+                    onClick = { helpOpen = true },
+                    modifier = Modifier.weight(1f).padding(start = Spacing.sm),
+                )
+                if (helpOpen) SearchHelpDialog(onDismiss = { helpOpen = false })
             }
             // The app's own keyboard, as the system keyboard can't be placed beside the results on
             // every device
@@ -354,6 +372,72 @@ fun SearchPanel(
         }
     }
 }
+
+/** A short hint on what to search for, beside the voice button; pressed, it opens the help */
+@Composable
+private fun SearchHint(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = HintAlpha),
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        modifier = modifier,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+        )
+    }
+}
+
+/** More on how to search: a title and a few short lines */
+@Composable
+private fun SearchHelpDialog(onDismiss: () -> Unit) {
+    val lines = stringArrayResource(R.array.search_help_lines)
+    BasicDialog(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.padding(Spacing.lg).widthIn(max = HelpDialogWidth),
+        ) {
+            Text(
+                text = stringResource(R.string.search_help_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            lines.forEach { line ->
+                Text(
+                    text = "•  $line",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            val okFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { okFocus.tryRequestFocus() }
+            TextButton(
+                stringRes = R.string.search_help_ok,
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End).padding(top = Spacing.sm).focusRequester(okFocus),
+            )
+        }
+    }
+}
+
+// The hint's text colour beside the voice button, and the help dialog's width
+private const val HintAlpha = .7f
+private val HelpDialogWidth = 480.dp
 
 /**
  * A recent search as a pill. While its row has focus, a button to remove it shows before it (left);

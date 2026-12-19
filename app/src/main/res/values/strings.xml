@@ -1316,4 +1316,23 @@
     <string name="current_note_anniversary">Turns %1$d</string>
     <string name="current_note_critics">Acclaimed by critics</string>
     <string name="current_note_audience">Audience favourite</string>
+    <!-- Search panel: a hint beside the voice button, one picked at random, each showing another way to search -->
+    <string-array name="search_hints">
+        <item>Try: comedy 90s or a name</item>
+        <item>Try: a title, or just part of it</item>
+        <item>Try: an actor\'s first and last name</item>
+        <item>Try: horror or thriller</item>
+        <item>Try: space and robots</item>
+        <item>Try: drama released in the 80s</item>
+    </string-array>
+    <string name="search_help_title">How to search</string>
+    <string-array name="search_help_lines">
+        <item>A title, or part of one</item>
+        <item>People: first and last name</item>
+        <item>Genre, theme or collection: \"horror\", \"space\"</item>
+        <item>Years and decades: \"released in the 90s\", \"2024\"</item>
+        <item>\"and\" needs every word, \"or\" needs one of them</item>
+        <item>Press a word in the heading to remove it or make it required</item>
+    </string-array>
+    <string name="search_help_ok">OK</string>
 </resources>

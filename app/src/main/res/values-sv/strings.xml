@@ -910,4 +910,22 @@
     <string name="current_note_anniversary">Fyller %1$d år</string>
     <string name="current_note_critics">Hyllad av kritiker</string>
     <string name="current_note_audience">Publikfavorit</string>
+    <string-array name="search_hints">
+        <item>Prova: komedi 90-talet eller ett namn</item>
+        <item>Prova: en titel, eller bara en del av den</item>
+        <item>Prova: för- och efternamn på en skådespelare</item>
+        <item>Prova: skräck eller thriller</item>
+        <item>Prova: rymden och robotar</item>
+        <item>Prova: drama släppt på 80-talet</item>
+    </string-array>
+    <string name="search_help_title">Så kan du söka</string>
+    <string-array name="search_help_lines">
+        <item>Titel, eller en del av den</item>
+        <item>Personer: för- och efternamn</item>
+        <item>Genre, tema eller samling: \"skräck\", \"rymden\"</item>
+        <item>År och decennier: \"släppt på 90-talet\", \"2024\"</item>
+        <item>\"och\" kräver alla ord, \"eller\" räcker med ett</item>
+        <item>Tryck på ett ord i rubriken för att ta bort det eller kräva det</item>
+    </string-array>
+    <string name="search_help_ok">OK</string>
 </resources>
