@@ -171,10 +171,14 @@ fun SearchPanel(
             lerp(lerp(baseColor, glow.copy(alpha = 1f), glow.alpha * PanelGlowShare), Color.Black, PanelDarken)
         }
 
+    // After Sök the search is done: the caret goes, and typing again starts a new search
+    var searchDone by remember { mutableStateOf(false) }
+
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
         viewModel.addRecentSearch(searchQuery)
         searchNowSignal++
+        searchDone = true
     }
 
     // Opens with focus on the keyboard's first key. It may not be laid out on the first frame, so
@@ -252,14 +256,24 @@ fun SearchPanel(
             // The app's own keyboard, as the system keyboard can't be placed beside the results on
             // every device
             PanelKeyboard(
-                onType = { query += it },
-                onBackspace = { query = query.dropLast(1) },
-                onClear = { query = "" },
+                onType = {
+                    query = if (searchDone) it.trimStart() else query + it
+                    searchDone = false
+                },
+                onBackspace = {
+                    query = query.dropLast(1)
+                    searchDone = false
+                },
+                onClear = {
+                    query = ""
+                    searchDone = false
+                },
                 onSearch = { searchNow(query) },
                 suggestions = suggestions,
                 onSuggestion = { word, required ->
                     viewModel.suggestionPicked(word, required)
                     query = replaceCurrentWord(query, word)
+                    searchDone = false
                 },
                 modifier =
                     Modifier
@@ -315,7 +329,7 @@ fun SearchPanel(
                         externalQuery = query,
                         searchNowSignal = searchNowSignal,
                         // A caret after the words while the keyboard is in use
-                        showCaret = keyboardHasFocus,
+                        showCaret = keyboardHasFocus && !searchDone,
                         onOpenResult = {
                             viewModel.addRecentSearch(query)
                             onOpenResult()
