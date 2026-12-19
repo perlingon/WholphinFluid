@@ -51,6 +51,7 @@ internal val Swedish =
             mapOf(
                 "film" to "movie",
                 "filmer" to "movie",
+                "tv" to "series",
                 "serie" to "series",
                 "serier" to "series",
                 "tv-serie" to "series",
