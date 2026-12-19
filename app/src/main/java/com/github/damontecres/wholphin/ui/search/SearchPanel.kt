@@ -312,7 +312,18 @@ fun SearchPanel(
                 )
                 if (helpOpen) {
                     val examples = remember { viewModel.helpExamples() }
-                    SearchHelpDialog(person = examples.first, collection = examples.second, onDismiss = { helpOpen = false })
+                    val tried = remember { viewModel.triedExamples() }
+                    SearchHelpDialog(
+                        person = examples.first,
+                        collection = examples.second,
+                        tried = tried,
+                        onExample = { example ->
+                            helpOpen = false
+                            query = example
+                            searchNow(example)
+                        },
+                        onDismiss = { helpOpen = false },
+                    )
                 }
             }
             // The app's own keyboard, as the system keyboard can't be placed beside the results on
@@ -482,9 +493,11 @@ private fun SearchHint(
 private fun SearchHelpDialog(
     person: String?,
     collection: String?,
+    tried: List<HintExample>,
+    onExample: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val examples =
+    val fixed =
         stringArrayResource(R.array.search_help_examples).mapNotNull { row ->
             val search = row.substringBefore('|')
             val note = row.substringAfter('|')
@@ -492,8 +505,14 @@ private fun SearchHelpDialog(
                 "[person]" in search -> person?.let { search.replace("[person]", it) }
                 "[collection]" in search -> collection?.let { search.replace("[collection]", it) }
                 else -> search
-            }?.let { it to note }
+            }?.let { HintExample(it, note) }
         }
+    // The library's own tried examples first, one of each kind, then the app's own of other kinds
+    val ownKinds = tried.distinctBy { it.note }.shuffled().take(HELP_TRIED_EXAMPLES)
+    val examples =
+        (ownKinds + fixed.filter { example -> ownKinds.none { it.note == example.note } })
+            .distinctBy { it.text.lowercase() }
+            .take(HELP_EXAMPLES)
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha)
     BasicDialog(onDismissRequest = onDismiss) {
         Column(
@@ -514,17 +533,27 @@ private fun SearchHelpDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                     pair.forEach { (search, note) ->
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = search,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier =
-                                    Modifier
-                                        .background(Color.White.copy(alpha = .12f), RoundedCornerShape(50))
-                                        .padding(horizontal = Spacing.sm, vertical = 2.dp),
-                            )
+                            // Pressed: searched straight away
+                            Surface(
+                                onClick = { onExample(search) },
+                                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+                                colors =
+                                    ClickableSurfaceDefaults.colors(
+                                        containerColor = Color.White.copy(alpha = .12f),
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                                        focusedContentColor = MaterialTheme.colorScheme.surface,
+                                    ),
+                                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                            ) {
+                                Text(
+                                    text = search,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp),
+                                )
+                            }
                             Text(
                                 text = note,
                                 style = MaterialTheme.typography.bodySmall,
@@ -578,8 +607,11 @@ private fun endsWithFoundWord(
 private const val FoundWordPauseMs = 2000L
 private const val FoundWordMinLength = 3
 
-// The help dialog's muted text
+// The help dialog's muted text, and how many examples it shows (of them, at most how many of the
+// library's own tried ones)
 private const val HelpMutedAlpha = .6f
+private const val HELP_EXAMPLES = 8
+private const val HELP_TRIED_EXAMPLES = 5
 
 // The hint's text colour beside the voice button, and the help dialog's width
 private const val HintAlpha = .7f

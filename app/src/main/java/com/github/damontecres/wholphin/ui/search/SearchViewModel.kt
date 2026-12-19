@@ -1312,7 +1312,10 @@ class SearchViewModel
             return try {
                 val lines = file.readLines()
                 val at = lines.firstOrNull()?.toLongOrNull() ?: return false
-                hintExamples = lines.filter { it.startsWith("E\t") }.map { it.substring(2) }
+                hintExamples =
+                    lines.filter { it.startsWith("E\t") }.mapNotNull { line ->
+                        line.split('\t').takeIf { it.size == 3 }?.let { HintExample(it[2], it[1]) }
+                    }
                 hintPeople = lines.filter { it.startsWith("P\t") }.map { it.substring(2) }
                 System.currentTimeMillis() - at < HINT_KEEP_MS && hintExamples.isNotEmpty()
             } catch (ex: Exception) {
@@ -1324,10 +1327,11 @@ class SearchViewModel
         private fun saveHints() {
             val file = hintFile() ?: return
             try {
-                file.writeText(
-                    (listOf(System.currentTimeMillis().toString()) + hintExamples.map { "E\t$it" } + hintPeople.map { "P\t$it" })
-                        .joinToString("\n"),
-                )
+                val lines =
+                    listOf(System.currentTimeMillis().toString()) +
+                        hintExamples.map { "E\t${it.note}\t${it.text}" } +
+                        hintPeople.map { "P\t$it" }
+                file.writeText(lines.joinToString("\n"))
             } catch (ex: Exception) {
                 Timber.w(ex, "Could not save the search hints")
             }
@@ -1393,11 +1397,11 @@ class SearchViewModel
                 }.distinctBy { it.lowercase() }
             hintWords = words
             // Only examples that find something: each is searched once for movies and shows
-            val candidates = List(HINT_CANDIDATES) { exampleOf(words, hintPeople) }.filterNotNull().distinct()
+            val candidates = List(HINT_CANDIDATES) { exampleOf(words, hintPeople) }.filterNotNull().distinctBy { it.text }
             val found =
                 coroutineScope {
                     candidates
-                        .map { example -> async { example.takeIf { findsSomething(it) } } }
+                        .map { example -> async { example.takeIf { findsSomething(it.text) } } }
                         .awaitAll()
                         .filterNotNull()
                 }
@@ -1410,7 +1414,7 @@ class SearchViewModel
 
         // Example searches known to find something (see loadHintWords)
         @Volatile
-        private var hintExamples: List<String> = emptyList()
+        private var hintExamples: List<HintExample> = emptyList()
 
         /** Whether [example] finds any movie or show, as the search would */
         private suspend fun findsSomething(example: String): Boolean =
@@ -1434,35 +1438,48 @@ class SearchViewModel
          * plugin, the library's own names are used only when the app is in English (they mostly
          * are); otherwise null, and the panel uses the app's own examples
          */
-        fun exampleSearch(): String? = hintExamples.randomOrNull()
+        fun exampleSearch(): String? = hintExamples.randomOrNull()?.text
+
+        /** The example searches known to find something, each with a short note on what it shows */
+        fun triedExamples(): List<HintExample> = hintExamples
 
         /** One random example search from [words] (genres and tags) and [people], or null */
         private fun exampleOf(
             words: List<String>,
             people: List<String>,
-        ): String? {
+        ): HintExample? {
             if (words.isEmpty() && people.isEmpty()) return null
             val decade = listOf(7, 8, 9).random()
+
+            fun example(
+                note: Int,
+                text: Int,
+                vararg args: Any,
+            ) = HintExample(context.getString(text, *args), context.getString(note))
             val kinds =
-                buildList<() -> String> {
+                buildList<() -> HintExample> {
                     // People always with something more (voice search hears a lone name badly):
                     // a last name with a decade, and a whole name with a genre or tag
                     if (people.isNotEmpty()) {
                         add {
                             val surname = people.random().trim().substringAfterLast(' ')
-                            context.getString(R.string.search_hint_person_decade, surname, decade)
+                            example(R.string.search_note_person_decade, R.string.search_hint_person_decade, surname, decade)
                         }
                         if (words.isNotEmpty()) {
-                            add { context.getString(R.string.search_hint_and, people.random(), words.random()) }
+                            add { example(R.string.search_note_person_and, R.string.search_hint_and, people.random(), words.random()) }
                         }
                     }
                     if (words.size >= 2) {
-                        add { words.shuffled().take(2).let { context.getString(R.string.search_hint_or, it[0], it[1]) } }
-                        add { words.shuffled().take(2).let { context.getString(R.string.search_hint_and, it[0], it[1]) } }
+                        add {
+                            words.shuffled().take(2).let { example(R.string.search_note_or, R.string.search_hint_or, it[0], it[1]) }
+                        }
+                        add {
+                            words.shuffled().take(2).let { example(R.string.search_note_and, R.string.search_hint_and, it[0], it[1]) }
+                        }
                     }
                     if (words.isNotEmpty()) {
-                        add { context.getString(R.string.search_hint_released, words.random(), decade) }
-                        add { context.getString(R.string.search_hint_set_in, words.random(), decade) }
+                        add { example(R.string.search_note_released, R.string.search_hint_released, words.random(), decade) }
+                        add { example(R.string.search_note_set_in, R.string.search_hint_set_in, words.random(), decade) }
                     }
                 }
             return kinds.random().invoke()
@@ -2042,7 +2059,7 @@ private const val HINT_LABEL_MAX = 18
 
 // How many example searches are made and tried at the start, and how many library names are used
 // without the plugin
-private const val HINT_CANDIDATES = 12
+private const val HINT_CANDIDATES = 16
 
 // How long the tried examples are kept before they are made again: a week
 private const val HINT_KEEP_MS = 7L * 24 * 60 * 60 * 1000
@@ -2156,6 +2173,12 @@ internal fun typeFilter(
     val rest = words.drop(i).joinToString(" ")
     return if (rest.isBlank()) null else kinds to rest
 }
+
+/** An example search for the hint and the help, with a short note on what it shows */
+data class HintExample(
+    val text: String,
+    val note: String,
+)
 
 /** The user's own lists a search can name */
 internal enum class UserList { WATCHLIST, FAVORITES }

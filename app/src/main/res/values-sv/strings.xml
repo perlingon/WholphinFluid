@@ -925,6 +925,12 @@
         <item>[collection]|samling</item>
         <item>komedi i min lista|din lista</item>
     </string-array>
+    <string name="search_note_person_decade">person och årtal</string>
+    <string name="search_note_person_and">person och genre</string>
+    <string name="search_note_or">något av orden</string>
+    <string name="search_note_and">alla orden</string>
+    <string name="search_note_released">släppta då</string>
+    <string name="search_note_set_in">när det utspelar sig</string>
     <string name="search_help_intro">Skriv eller säg som du tänker, till exempel:</string>
     <string name="search_help_heading_tip">Tryck på ett ord i rubriken för att kräva eller ta bort det.</string>
     <string name="search_help_ok">OK</string>

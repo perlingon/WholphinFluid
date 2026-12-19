@@ -1333,6 +1333,12 @@
         <item>[collection]|collection</item>
         <item>comedy on my list|your list</item>
     </string-array>
+    <string name="search_note_person_decade">person and years</string>
+    <string name="search_note_person_and">person and genre</string>
+    <string name="search_note_or">any of the words</string>
+    <string name="search_note_and">every word</string>
+    <string name="search_note_released">released then</string>
+    <string name="search_note_set_in">when it is set</string>
     <string name="search_help_intro">Type or say it the way you think, for example:</string>
     <string name="search_help_heading_tip">Press a word in the heading to require or remove it.</string>
     <string name="search_help_ok">OK</string>
