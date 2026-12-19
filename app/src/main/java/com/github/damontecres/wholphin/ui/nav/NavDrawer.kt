@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +87,6 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
-import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.main.menuLabel
 import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
@@ -468,6 +468,9 @@ fun NavDrawer(
         CompositionLocalProvider(
             LocalNavDrawerOpen provides (menuHasFocus || panelOpen),
             LocalSidePanelOpen provides panelOpen,
+            // The pages' side margins, inside each page rather than around the page area, so a
+            // page fading in or out (drawn through a layer) isn't cut at the margins
+            LocalPageMargins provides if (hidden) PaddingValues() else PaddingValues(start = Spacing.sm, end = Spacing.md),
             LocalTopMenuReveal provides { pageReveal },
             LocalOpenSearch provides { searchOpen = true },
         ) {
@@ -475,10 +478,7 @@ fun NavDrawer(
                 Modifier
                     .fillMaxSize()
                     .then(belowTopMenu)
-                    .ifElse(
-                        !hidden,
-                        Modifier.padding(start = Spacing.sm, end = Spacing.md),
-                    ).focusProperties {
+                    .focusProperties {
                         onEnter = {
                             if (requestedFocusDirection == FocusDirection.Enter &&
                                 // The settings panel is part of the pages, so it may take focus
@@ -790,6 +790,9 @@ val NavDrawerItem.hasSubmenu: Boolean
  * Whether the nav drawer is open, for pages that should hold back from taking focus while it is
  */
 val LocalNavDrawerOpen = compositionLocalOf { false }
+
+/** The side margins of the pages under the top menu (see NavDrawer) */
+val LocalPageMargins = compositionLocalOf { PaddingValues() }
 
 /** Whether the search or settings panel is open over the page (focus has gone to it) */
 val LocalSidePanelOpen = compositionLocalOf { false }

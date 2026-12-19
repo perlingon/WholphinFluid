@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -192,7 +193,7 @@ fun ApplicationContent(
                                         destination = key,
                                         preferences = preferences,
                                         onClearBackdrop = viewModel::clearBackdrop,
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier = Modifier.fillMaxSize().padding(LocalPageMargins.current),
                                     )
                                 }
                             } else {
@@ -204,6 +205,7 @@ fun ApplicationContent(
                                         Modifier
                                             .fillMaxSize()
                                             .drawWithContent { if (!pageCovered) drawContent() }
+                                            .padding(LocalPageMargins.current)
                                             .graphicsLayer { alpha = 1f - belowSettingsDim },
                                 )
                             }
