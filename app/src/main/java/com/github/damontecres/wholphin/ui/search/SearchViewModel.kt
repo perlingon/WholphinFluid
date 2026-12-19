@@ -1273,11 +1273,16 @@ class SearchViewModel
                         .awaitAll()
                 }
             if (words.all { it == null }) return
+            // The plugin lists the words with the most titles first: only the top ones of each
+            // start letter, so the examples are well-used genres and tags
             hintWords =
                 words
-                    .flatMap { it.orEmpty() }
-                    .filter { it.length <= HINT_LABEL_MAX && it.count { c -> c == ' ' } <= 1 && it.none(Char::isDigit) }
-                    .distinctBy { it.lowercase() }
+                    .flatMap { list ->
+                        list
+                            .orEmpty()
+                            .filter { it.length <= HINT_LABEL_MAX && it.count { c -> c == ' ' } <= 1 && it.none(Char::isDigit) }
+                            .take(HINT_TOP_PER_PREFIX)
+                    }.distinctBy { it.lowercase() }
         }
 
         /**
@@ -1802,7 +1807,8 @@ private const val MAX_SUGGESTIONS = 5
 // The longest genre or tag used in the voice button's hint, and the word starts asked for them
 private const val HINT_LABEL_MAX = 18
 private const val HINT_PREFIXES = "abdfhklmprst"
-private const val HINT_PREFIX_COUNT = 4
+private const val HINT_PREFIX_COUNT = 6
+private const val HINT_TOP_PER_PREFIX = 2
 
 // How long a finished search is kept, to show again without asking the server, and how many
 private const val SEARCH_CACHE_KEEP_MS = 10 * 60 * 1000L
