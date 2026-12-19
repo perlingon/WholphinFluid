@@ -469,6 +469,8 @@ fun SearchPanel(
                         val placeable = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
                         layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
                     }.graphicsLayer { translationX = -resultsShift(panelWidth) * collapse }
+                    // Beside the panel, not under it
+                    .padding(start = panelWidth)
                     // The results go with the tint as the panel closes, rather than staying until
                     // it has gone (they fade out in the first part of the slide)
                     .graphicsLayer { alpha = ((shown() - ResultsFadeStart) / (1f - ResultsFadeStart)).coerceIn(0f, 1f) }
@@ -481,14 +483,14 @@ fun SearchPanel(
                                 cancelFocusChange()
                             }
                         }
-                    },
+                    }
+                    // One group, so the rule above is for leaving the results, not for each card
+                    .focusGroup(),
         ) {
             if (query.isNotBlank()) {
                 // The results start next to the panel, not at the screen's left edge, so rows
                 // line up with the heading rather than the screen's left margin
-                // Headings and the rows' first cards start just right of the panel; the rows
-                // scroll across the whole width
-                CompositionLocalProvider(LocalHeadlineInset provides panelWidth + Spacing.md) {
+                CompositionLocalProvider(LocalHeadlineInset provides Spacing.md) {
                     SearchPage(
                         initialQuery = query,
                         userPreferences = preferences,
@@ -515,7 +517,7 @@ fun SearchPanel(
             } else if (keyboardHasFocus) {
                 // Nothing typed yet: the caret alone, where the heading's first word will be
                 TypingCaret(
-                    Modifier.padding(start = panelWidth + Spacing.md + Spacing.md, top = Spacing.lg + Spacing.sm + Spacing.sm),
+                    Modifier.padding(start = Spacing.md + Spacing.md, top = Spacing.lg + Spacing.sm + Spacing.sm),
                 )
             }
         }
