@@ -3,7 +3,6 @@ package com.github.damontecres.wholphin.ui.search
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -219,11 +218,9 @@ fun SearchPanel(
     val slideIn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { slideIn.animateTo(1f, tween(PanelSlideMillis, easing = FastOutSlowInEasing)) }
 
-    val tintAlpha by animateFloatAsState(
-        targetValue = if (query.isNotBlank()) ResultsTintAlpha else 0f,
-        animationSpec = tween(ResultsTintMillis),
-        label = "resultsTint",
-    )
+    // The results' colour tint is there from the moment the panel opens, fading in with it
+    val tintAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { tintAlpha.animateTo(ResultsTintAlpha, tween(PanelSlideMillis)) }
 
     BackHandler {
         if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
@@ -233,11 +230,19 @@ fun SearchPanel(
         modifier =
             modifier
                 .drawBehind {
-                    // The page shows through beside the panel, under a dark fade like the top
-                    // menu's; with a search, the results' colour tint fades in faintly over it.
-                    // Laid out over the whole screen, so the tint lines up with the backdrop's
-                    drawRect(SearchPanelFade)
-                    if (tintAlpha > 0f) drawTint(baseColor, tint.first, tint.second, tint.third, tintAlpha)
+                    // The page shows through beside the panel under a dark version of the results'
+                    // colour tint. Laid out over the whole screen, so the tint lines up with the
+                    // backdrop's
+                    val alpha = tintAlpha.value
+                    if (alpha > 0f) {
+                        drawTint(
+                            lerp(baseColor, Color.Black, ResultsDarken),
+                            lerp(tint.first, Color.Black, ResultsDarken),
+                            lerp(tint.second, Color.Black, ResultsDarken),
+                            lerp(tint.third, Color.Black, ResultsDarken),
+                            alpha,
+                        )
+                    }
                 }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
                     onExit = {
@@ -682,23 +687,16 @@ private fun DrawScope.drawTint(
 
 // How much of the corner glow the panel's colour takes, and how much darker than the results it is
 private const val PanelGlowShare = .6f
-private const val PanelDarken = .35f
+private const val PanelDarken = .55f
 
-// How strongly the results' colour tint shows over the page, and how fast it fades in
-private const val ResultsTintAlpha = .4f
-private const val ResultsTintMillis = 400
+// How strongly the results' colour tint shows over the page, and how much darker than the
+// backdrop's tint it is
+private const val ResultsTintAlpha = .3f
+private const val ResultsDarken = .4f
 
 // How far the panel slides in from the left as it opens, as a share of its width, and how long
 private const val PanelSlideShare = .125f
 private const val PanelSlideMillis = 300
-
-// Over the page while the panel is open and nothing is searched: like the top menu's fade, but
-// from the left (the panel's side)
-private val SearchPanelFade =
-    Brush.horizontalGradient(
-        0f to Color.Black.copy(alpha = .74f),
-        1f to Color.Black.copy(alpha = .18f),
-    )
 
 /**
  * Ignores the OK press that was already held down when this appeared (its repeats and its

@@ -98,5 +98,5 @@ private fun blurLine(
 // The blurred copy's width in pixels, and how strongly it is blurred (my guesses: about the 24 dp
 // blur of a full screen)
 private const val SnapshotWidth = 240
-private const val SnapshotBlurRadius = 3
+private const val SnapshotBlurRadius = 2
 private const val SnapshotBlurPasses = 3
