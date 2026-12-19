@@ -2086,10 +2086,10 @@ private const val HINT_LABEL_MAX = 18
 // without the plugin
 private const val HINT_CANDIDATES = 16
 
-// How long the tried examples are kept before they are made again: a week
 // The saved hints' layout; older files are made again
 private const val HINT_FILE_VERSION = 2
 
+// How long the tried examples are kept before they are made again: a week
 private const val HINT_KEEP_MS = 7L * 24 * 60 * 60 * 1000
 private const val HINT_FALLBACK_WORDS = 20
 private const val HINT_PREFIXES = "abdfhklmprst"
