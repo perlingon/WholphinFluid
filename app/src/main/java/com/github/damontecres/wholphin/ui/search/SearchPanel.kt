@@ -52,10 +52,16 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
@@ -90,6 +96,7 @@ import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ConfirmDialogContent
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
+import com.github.damontecres.wholphin.ui.nav.grainTile
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -268,6 +275,10 @@ fun SearchPanel(
         label = "searchPanelCollapse",
     )
     var panelWidth by remember { mutableStateOf(0.dp) }
+    val grainBrush =
+        remember {
+            ShaderBrush(ImageShader(grainTile(ResultsGrainContrast, ResultsGrainClumping), TileMode.Repeated, TileMode.Repeated))
+        }
     val density = LocalDensity.current
     Box(
         modifier =
@@ -291,6 +302,15 @@ fun SearchPanel(
                             lerp(tint.third, Color.Black, ResultsDarken),
                             alpha,
                         )
+                        // The same film grain as on the backdrop, over the tint
+                        scale(scaleX = ResultsGrainSize, scaleY = ResultsGrainSize, pivot = Offset.Zero) {
+                            drawRect(
+                                brush = grainBrush,
+                                size = Size(size.width / ResultsGrainSize, size.height / ResultsGrainSize),
+                                alpha = ResultsGrainOpacity * alpha,
+                                blendMode = BlendMode.Softlight,
+                            )
+                        }
                     }
                 }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
@@ -880,6 +900,12 @@ private const val ResultsTintAlpha = 1f
 
 // How dark the even layer behind the results is (as the bottom of the top menu's fade, TopMenuFade)
 private const val ResultsDimAlpha = .74f
+
+// The film grain over the results' tint, as on the backdrop (Backdrop's grain values)
+private const val ResultsGrainOpacity = .3f
+private const val ResultsGrainSize = .28f
+private const val ResultsGrainContrast = .35f
+private const val ResultsGrainClumping = .45f
 
 // How fast the results' background comes once something is typed
 private const val ResultsBackgroundMillis = 300
