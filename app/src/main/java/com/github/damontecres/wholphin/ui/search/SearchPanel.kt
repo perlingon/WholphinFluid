@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -548,15 +549,26 @@ private fun SearchHint(
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         modifier = modifier,
     ) {
+        // Always two lines tall, so the keyboard below doesn't move when an example needs two; one
+        // line sits in the middle
+        val style = MaterialTheme.typography.bodyLarge
+        val twoLines = with(LocalDensity.current) { (style.lineHeight * 2).toDp() }
         // A new example fades out the old one
         Crossfade(targetState = text, animationSpec = tween(HintFadeMillis), label = "searchHint") { shown ->
-            Text(
-                text = shown,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            )
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier =
+                    Modifier
+                        .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                        .height(twoLines),
+            ) {
+                Text(
+                    text = shown,
+                    style = style,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
