@@ -706,14 +706,18 @@ private fun Modifier.ignoreHeldPress(): Modifier =
         onPreviewKeyEvent { event ->
             val ok = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
             when {
-                !ok || newPress -> false
+                !ok || newPress -> {
+                    false
+                }
 
                 event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 -> {
                     newPress = true
                     false
                 }
 
-                else -> true
+                else -> {
+                    true
+                }
             }
         }
     }
