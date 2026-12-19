@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -116,6 +117,8 @@ fun SearchPanel(
     viewModel: SearchViewModel = hiltViewModel(key = "search_panel"),
     // Told whether something is typed, as the results' background comes and goes with it
     onQueryShownChange: (Boolean) -> Unit = {},
+    // Told whether the results' opaque tint fully hides what is behind the panel
+    onCoversPageChange: (Boolean) -> Unit = {},
 ) {
     val searchPrefs =
         viewModel.userPreferencesService.flow
@@ -237,6 +240,12 @@ fun SearchPanel(
         animationSpec = tween(ResultsBackgroundMillis),
         label = "resultsBackground",
     )
+    // Slid fully in with the results' tint fully there: nothing behind shows (ResultsTintAlpha 1)
+    val coversPage by remember {
+        derivedStateOf { ResultsTintAlpha >= 1f && shown() >= 1f && resultsBackground >= 1f }
+    }
+    LaunchedEffect(coversPage) { onCoversPageChange(coversPage) }
+    DisposableEffect(Unit) { onDispose { onCoversPageChange(false) } }
     // The panel folds away to the left while the results have focus, so they get the whole width;
     // it comes back when focus returns to it (Left at the start of a row, a new search, or the
     // search emptied)

@@ -302,6 +302,8 @@ fun NavDrawer(
     hidden: Boolean = false,
     settingsOpen: Boolean = false,
     onTopMenuFocusChange: (Boolean) -> Unit = {},
+    // Told when the search panel's results fully hide the page and backdrop (see SearchPanel)
+    onPageCoveredChange: (Boolean) -> Unit = {},
     viewModel: NavDrawerViewModel =
         hiltViewModel(
             LocalView.current.findViewTreeViewModelStoreOwner()!!,
@@ -616,6 +618,7 @@ fun NavDrawer(
                 modifier = Modifier.fillMaxSize(),
                 viewModel = searchViewModel,
                 onQueryShownChange = { searchHasQuery = it },
+                onCoversPageChange = onPageCoveredChange,
             )
         }
     }

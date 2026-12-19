@@ -79,7 +79,13 @@ fun ApplicationContent(
         // the page below does with it meanwhile
         val liveBackdrop by viewModel.backdropService.backdropFlow.collectAsStateWithLifecycle()
         val backdropBelowSettings = remember(settingsOpen) { liveBackdrop.takeIf { settingsOpen } }
+        // Fully hidden under the search results' tint: the backdrop and page aren't drawn (they
+        // stay as they are, and are drawn again the moment they show)
+        var pageCovered by remember { mutableStateOf(false) }
+        val skipWhenCovered =
+            Modifier.drawWithContent { if (!pageCovered) drawContent() }
         Backdrop(
+            modifier = skipWhenCovered,
             backdrop = backdropBelowSettings ?: liveBackdrop,
             drawerIsOpen = false,
             backdropStyle = backdropStyle,
@@ -146,6 +152,7 @@ fun ApplicationContent(
             hidden = current.fullScreen,
             settingsOpen = settingsOpen,
             onTopMenuFocusChange = { topMenuHasFocus = it },
+            onPageCoveredChange = { pageCovered = it },
         ) { contentModifier ->
             NavDisplay(
                 backStack = navigationManager.backStack,
@@ -188,6 +195,7 @@ fun ApplicationContent(
                                         Modifier
                                             .fillMaxSize()
                                             .drawWithContent {
+                                                if (pageCovered) return@drawWithContent
                                                 drawContent()
                                                 if (belowSettingsDim > 0f) drawRect(Color.Black, alpha = belowSettingsDim)
                                             },
