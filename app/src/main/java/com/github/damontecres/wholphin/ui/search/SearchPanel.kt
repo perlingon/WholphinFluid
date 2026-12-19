@@ -61,11 +61,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -254,6 +256,12 @@ fun SearchPanel(
     // left to take the whole width. It comes back when focus returns to it (Left at the start of a
     // row, a new search, or the search emptied)
     var collapsed by remember { mutableStateOf(false) }
+    // Only with something found: a search with no hits keeps the panel out
+    val searchState by viewModel.state.collectAsState()
+    val hasResults =
+        searchState.results.values.any { (it as? SearchResult.Success)?.items?.isNotEmpty() == true }
+    LaunchedEffect(hasResults) { if (!hasResults) collapsed = false }
+    val focusManager = LocalFocusManager.current
     val collapse by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
         animationSpec = tween(SearchPanelCollapseMillis, easing = FastOutSlowInEasing),
@@ -475,8 +483,17 @@ fun SearchPanel(
                     // The results go with the tint as the panel closes, rather than staying until
                     // it has gone (they fade out in the first part of the slide)
                     .graphicsLayer { alpha = ((shown() - ResultsFadeStart) / (1f - ResultsFadeStart)).coerceIn(0f, 1f) }
-                    .onFocusChanged { if (it.hasFocus) collapsed = true }
-                    .focusProperties {
+                    .onFocusChanged { if (it.hasFocus && hasResults) collapsed = true }
+                    // Left at the start of a row, where there is nothing more to the left in the
+                    // results, brings the panel back with focus on the keyboard
+                    .onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                            if (!focusManager.moveFocus(FocusDirection.Left)) keyboardFocusRequester.tryRequestFocus()
+                            true
+                        } else {
+                            false
+                        }
+                    }.focusProperties {
                         // Left at the start of a row brings the panel back, with focus on the keyboard
                         onExit = {
                             if (requestedFocusDirection == FocusDirection.Left) {
