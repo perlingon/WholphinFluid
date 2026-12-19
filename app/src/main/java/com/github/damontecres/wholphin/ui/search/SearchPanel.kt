@@ -246,15 +246,17 @@ fun SearchPanel(
                             alpha,
                         )
                     }
-                    // Darkest at the top, so the search's words always stand out, and at the bottom
-                    if (background > 0f) {
+                    // Darkest at the top, so the search's words always stand out, and at the bottom;
+                    // there from the moment the panel opens
+                    val fade = shown()
+                    if (fade > 0f) {
                         drawRect(
                             brush =
                                 Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = HeadingFadeAlpha * background),
+                                    0f to Color.Black.copy(alpha = HeadingFadeAlpha * fade),
                                     HeadingFadeEnd to Color.Transparent,
                                     BottomFadeStart to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = BottomFadeAlpha * background),
+                                    1f to Color.Black.copy(alpha = BottomFadeAlpha * fade),
                                 ),
                         )
                     }
@@ -775,7 +777,7 @@ private const val PanelDarken = .55f
 
 // How strongly the results' colour tint shows over the page, and how much darker than the
 // backdrop's tint it is
-private const val ResultsTintAlpha = .45f
+private const val ResultsTintAlpha = .7f
 
 // The dark fade behind the results' heading: how dark at the top, and where it ends (share of
 // the height)
@@ -788,7 +790,7 @@ private const val BottomFadeAlpha = .75f
 
 // How fast the results' background comes once something is typed
 private const val ResultsBackgroundMillis = 300
-private const val ResultsDarken = .4f
+private const val ResultsDarken = .25f
 
 /**
  * Ignores the OK press that was already held down when this appeared (its repeats and its
