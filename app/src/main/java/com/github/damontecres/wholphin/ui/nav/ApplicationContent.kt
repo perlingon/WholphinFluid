@@ -76,11 +76,18 @@ fun ApplicationContent(
     // Everything drawn here (backdrop and page) is kept in a layer, so a blurred picture of it can
     // be taken for behind the search panel (see LocalBlurredScreen)
     val screenLayer = rememberGraphicsLayer()
+    // While the search panel is open the layer keeps the last screen without it, so the blurred
+    // picture never has the panel (or its results) in it
+    var searchPanelShown by remember { mutableStateOf(false) }
     Box(
         modifier =
             modifier.drawWithContent {
-                screenLayer.record { this@drawWithContent.drawContent() }
-                drawLayer(screenLayer)
+                if (searchPanelShown) {
+                    drawContent()
+                } else {
+                    screenLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(screenLayer)
+                }
             },
     ) {
         val backdropStyle = preferences.appPreferences.interfacePreferences.backdropStyle
@@ -157,6 +164,7 @@ fun ApplicationContent(
             settingsOpen = settingsOpen,
             onTopMenuFocusChange = { topMenuHasFocus = it },
             blurredScreen = { blurredSnapshot(screenLayer) },
+            onSearchShownChange = { searchPanelShown = it },
         ) { contentModifier ->
             NavDisplay(
                 backStack = navigationManager.backStack,

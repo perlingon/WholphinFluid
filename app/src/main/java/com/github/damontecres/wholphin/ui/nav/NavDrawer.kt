@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -310,6 +311,8 @@ fun NavDrawer(
     onTopMenuFocusChange: (Boolean) -> Unit = {},
     // A blurred picture of the screen for behind the search panel (see LocalBlurredScreen)
     blurredScreen: suspend () -> ImageBitmap? = { null },
+    // Told when the search panel opens and closes, before the frame that draws it
+    onSearchShownChange: (Boolean) -> Unit = {},
     viewModel: NavDrawerViewModel =
         hiltViewModel(
             LocalView.current.findViewTreeViewModelStoreOwner()!!,
@@ -460,6 +463,7 @@ fun NavDrawer(
     // Under the open search panel, a blurred picture of the screen as it was when the panel opened
     val searchShown = searchOpen && !hidden
     var blurredBehindSearch by remember { mutableStateOf<ImageBitmap?>(null) }
+    SideEffect { onSearchShownChange(searchShown) }
     LaunchedEffect(searchShown) {
         if (searchShown) {
             blurredBehindSearch = null
