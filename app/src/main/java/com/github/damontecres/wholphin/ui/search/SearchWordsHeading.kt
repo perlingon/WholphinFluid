@@ -374,13 +374,14 @@ private fun SearchWordMenuItem(
 
 /**
  * Shown under the heading when no movie or show matches: with required words, a button to make
- * them all optional ([onMakeAllOptional]). The heading's New search button clears the search.
- * The button doesn't take focus by itself
+ * them all optional ([onMakeAllOptional]) and New search, which clears it; without, only the latter.
+ * The buttons don't take focus by themselves
  */
 @Composable
 fun SearchNoMatches(
     message: String,
     onMakeAllOptional: (() -> Unit)?,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.padding(start = Spacing.md, bottom = Spacing.md)) {
@@ -389,10 +390,14 @@ fun SearchNoMatches(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        if (onMakeAllOptional != null) {
-            Row(modifier = Modifier.padding(top = Spacing.md)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.padding(top = Spacing.md),
+        ) {
+            if (onMakeAllOptional != null) {
                 SearchNoMatchesButton(stringResource(R.string.search_make_all_optional), onMakeAllOptional)
             }
+            SearchNoMatchesButton(stringResource(R.string.search_new), onClear)
         }
     }
 }

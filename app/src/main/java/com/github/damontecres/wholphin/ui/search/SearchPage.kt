@@ -602,6 +602,7 @@ fun SearchPage(
                                                 // Without "och" and "eller", every word is optional
                                                 if (parsed.hasOperators) onQueryChange(parsed.withoutOperators())
                                             },
+                                            onClear = { onQueryChange("") },
                                         )
                                     }
 
@@ -609,6 +610,7 @@ fun SearchPage(
                                         SearchNoMatches(
                                             message = stringResource(R.string.search_no_word_matches),
                                             onMakeAllOptional = null,
+                                            onClear = { onQueryChange("") },
                                         )
                                     }
                                 }
