@@ -1327,10 +1327,16 @@ class SearchViewModel
             val decade = listOf(7, 8, 9).random()
             val kinds =
                 buildList<() -> String> {
-                    // A whole name, and a last name on its own
+                    // People always with something more (voice search hears a lone name badly):
+                    // a last name with a decade, and a whole name with a genre or tag
                     if (people.isNotEmpty()) {
-                        add { people.random() }
-                        add { people.random().trim().substringAfterLast(' ') }
+                        add {
+                            val surname = people.random().trim().substringAfterLast(' ')
+                            context.getString(R.string.search_hint_person_decade, surname, decade)
+                        }
+                        if (words.isNotEmpty()) {
+                            add { context.getString(R.string.search_hint_and, people.random(), words.random()) }
+                        }
                     }
                     if (words.size >= 2) {
                         add { words.shuffled().take(2).let { context.getString(R.string.search_hint_or, it[0], it[1]) } }
@@ -1338,7 +1344,7 @@ class SearchViewModel
                     }
                     if (words.isNotEmpty()) {
                         add { context.getString(R.string.search_hint_released, words.random(), decade) }
-                        add { words.random() }
+                        add { context.getString(R.string.search_hint_set_in, words.random(), decade) }
                     }
                 }
             return kinds.random().invoke()

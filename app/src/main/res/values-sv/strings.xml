@@ -914,6 +914,7 @@
         <item>skräck eller thriller</item>
         <item>rymden och robotar</item>
         <item>drama släppt på 80-talet</item>
+        <item>kärlek som utspelar sig på 80-talet</item>
     </string-array>
     <string name="search_help_title">Så kan du söka</string>
     <string-array name="search_help_rows">
@@ -931,4 +932,6 @@
     <string name="search_hint_or">%1$s eller %2$s</string>
     <string name="search_hint_and">%1$s och %2$s</string>
     <string name="search_hint_released">%1$s släppt på %2$d0-talet</string>
+    <string name="search_hint_person_decade">%1$s på %2$d0-talet</string>
+    <string name="search_hint_set_in">%1$s som utspelar sig på %2$d0-talet</string>
 </resources>

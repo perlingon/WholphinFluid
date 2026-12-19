@@ -1321,6 +1321,7 @@
         <item>horror or thriller</item>
         <item>space and robots</item>
         <item>drama released in the 80s</item>
+        <item>romance set in the 80s</item>
     </string-array>
     <string name="search_help_title">How to search</string>
     <!-- What can be searched | how; in "how", {a} is shown as a tag pill and ~a~ muted (like och/eller in the heading) -->
@@ -1340,4 +1341,6 @@
     <string name="search_hint_or">%1$s or %2$s</string>
     <string name="search_hint_and">%1$s and %2$s</string>
     <string name="search_hint_released">%1$s released in the %2$d0s</string>
+    <string name="search_hint_person_decade">%1$s in the %2$d0s</string>
+    <string name="search_hint_set_in">%1$s set in the %2$d0s</string>
 </resources>
