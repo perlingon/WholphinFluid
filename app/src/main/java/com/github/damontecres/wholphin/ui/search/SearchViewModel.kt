@@ -39,6 +39,7 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.search.words.SearchLanguage
+import com.github.damontecres.wholphin.ui.search.words.Swedish
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.toBaseItems
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -1901,6 +1902,10 @@ internal data class SearchToken(
     val key: String get() = text.lowercase()
 }
 
+// The release word put before "på 90-talet" / "in the 90s" when it is left on its own
+private const val SwedishReleaseVerb = "släppt"
+private const val EnglishReleaseVerb = "released"
+
 private fun queryWords(query: String) = query.trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
 
 /** One part of a search as written: a word (or name, or tag of several words), or "och"/"eller" */
@@ -1979,7 +1984,20 @@ internal data class SearchQuery(
             before != null -> kept.subList(at - 1, at + 1).clear()
             else -> kept.removeAt(at)
         }
-        return SearchQuery(kept).text()
+        // "på 90-talet" only means release years after another word; alone it would become the
+        // decade a story is set in, so it keeps its meaning as "släppt på 90-talet"
+        val rewritten =
+            kept.map { part ->
+                val token = (part as? SearchPart.Word)?.token ?: return@map part
+                val first = queryWords(token.text).firstOrNull()?.lowercase()
+                if (first in Words.prepositions && releaseYears(token.text) != null) {
+                    val verb = if (first in Swedish.prepositions) SwedishReleaseVerb else EnglishReleaseVerb
+                    SearchPart.Word(token.copy(text = "$verb ${token.text}"))
+                } else {
+                    part
+                }
+            }
+        return SearchQuery(rewritten).text()
     }
 
     /** The search with "och" and "eller" left out: every word optional again */

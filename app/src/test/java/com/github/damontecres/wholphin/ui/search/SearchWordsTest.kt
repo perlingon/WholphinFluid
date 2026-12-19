@@ -120,6 +120,14 @@ class SearchWordsTest {
     }
 
     @Test
+    fun releaseYearsLeftAloneKeepTheirMeaning() {
+        val q = searchQuery("Examplesson på 90-talet", setOf("examplesson"))
+        assertEquals("släppt på 90-talet", q.without(0))
+        assertEquals(1990..1999, releaseYears("släppt på 90-talet"))
+        assertEquals("released in the 90s", searchQuery("Examplesson in the 90s", setOf("examplesson")).without(0))
+    }
+
+    @Test
     fun aRequiredWordInAnEllerGroupIsNeededOnItsOwn() {
         val q = searchQuery("Examplesson eller Jane Example", setOf("examplesson", "jane example"))
         assertEquals(
