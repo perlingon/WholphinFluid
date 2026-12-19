@@ -1,6 +1,9 @@
 package com.github.damontecres.wholphin.ui.search
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.stringResource
@@ -61,7 +65,6 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
-import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -158,7 +161,7 @@ fun SearchPanel(
     // background glows), not on whatever the backdrop changes to while browsing the results
     val baseColor = MaterialTheme.colorScheme.background
     val tint = remember { Triple(BackdropGlows.primary, BackdropGlows.secondary, BackdropGlows.tertiary) }
-    // Beside the results the panel is a darker shade of their background: the base colour with the
+    // The panel is a darker shade of the results' background: the base colour with the
     // glow of the panel's corner (top left), darkened
     val panelColor =
         remember(baseColor, tint) {
@@ -182,6 +185,9 @@ fun SearchPanel(
         }
     }
 
+    val slideIn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { slideIn.animateTo(1f, tween(PanelSlideMillis, easing = FastOutSlowInEasing)) }
+
     BackHandler {
         if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
     }
@@ -194,8 +200,8 @@ fun SearchPanel(
                     if (query.isNotBlank()) {
                         drawTint(baseColor, tint.first, tint.second, tint.third)
                     } else {
-                        // Until there are results the page shows through, under a dark fade like the
-                        // top menu's, darkest behind the panel
+                        // Until there are results the page shows through beside the panel, under a
+                        // dark fade like the top menu's
                         drawRect(SearchPanelFade)
                     }
                 }.focusProperties {
@@ -217,7 +223,10 @@ fun SearchPanel(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(SearchPanelWidthFraction)
-                    .ifElse(query.isNotBlank(), Modifier.background(panelColor))
+                    // The panel slides in a little as it opens; the fade behind it stays put, so
+                    // no edge of it is seen moving
+                    .graphicsLayer { translationX = -size.width * PanelSlideShare * (1f - slideIn.value) }
+                    .background(panelColor)
                     .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
                     .focusGroup(),
         ) {
@@ -442,6 +451,10 @@ private fun DrawScope.drawTint(
 // How much of the corner glow the panel's colour takes, and how much darker than the results it is
 private const val PanelGlowShare = .6f
 private const val PanelDarken = .35f
+
+// How far the panel slides in from the left as it opens, as a share of its width, and how long
+private const val PanelSlideShare = .125f
+private const val PanelSlideMillis = 300
 
 // Over the page while the panel is open and nothing is searched: like the top menu's fade, but
 // from the left (the panel's side)
