@@ -729,7 +729,7 @@ private const val PanelDarken = .55f
 
 // How strongly the results' colour tint shows over the page, and how much darker than the
 // backdrop's tint it is
-private const val ResultsTintAlpha = .3f
+private const val ResultsTintAlpha = .45f
 private const val ResultsDarken = .4f
 
 // How far the panel slides in from the left as it opens, as a share of its width, and how long

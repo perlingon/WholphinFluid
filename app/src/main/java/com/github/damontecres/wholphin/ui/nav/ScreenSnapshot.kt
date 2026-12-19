@@ -99,4 +99,4 @@ private fun blurLine(
 // blur of a full screen)
 private const val SnapshotWidth = 240
 private const val SnapshotBlurRadius = 2
-private const val SnapshotBlurPasses = 3
+private const val SnapshotBlurPasses = 4

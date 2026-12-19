@@ -3,6 +3,8 @@ package com.github.damontecres.wholphin.ui.nav
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -611,9 +613,9 @@ fun NavDrawer(
         }
         AnimatedVisibility(
             visible = !hidden && searchOpen,
-            // Only fades: the panel slides in by itself, over a fade that stays put
-            enter = fadeIn(),
-            exit = fadeOut(),
+            // No fade: the panel slides in by itself
+            enter = EnterTransition.None,
+            exit = ExitTransition.None,
         ) {
             SearchPanel(
                 preferences = preferences,
