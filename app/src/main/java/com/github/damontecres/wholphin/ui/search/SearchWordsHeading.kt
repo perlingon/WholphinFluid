@@ -265,10 +265,10 @@ private fun SearchWord(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
+                    // A plain word gets its closing quote once it is finished
                     text =
                         when {
                             tag || person != null -> text
-                            // The closing quote comes once the word is finished
                             typing -> "'$text"
                             else -> "'$text'"
                         },
