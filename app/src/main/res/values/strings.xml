@@ -1318,12 +1318,10 @@
     <string name="current_note_audience">Audience favourite</string>
     <!-- Search panel: a hint beside the voice button, one picked at random, each showing another way to search -->
     <string-array name="search_hints">
-        <item>Try: comedy 90s or a name</item>
-        <item>Try: a title, or just part of it</item>
-        <item>Try: an actor\'s first and last name</item>
-        <item>Try: horror or thriller</item>
-        <item>Try: space and robots</item>
-        <item>Try: drama released in the 80s</item>
+        <item>comedy 90s</item>
+        <item>horror or thriller</item>
+        <item>space and robots</item>
+        <item>drama released in the 80s</item>
     </string-array>
     <string name="search_help_title">How to search</string>
     <!-- What can be searched | how; in "how", {a} is shown as a tag pill and ~a~ muted (like och/eller in the heading) -->
@@ -1338,4 +1336,9 @@
     </string-array>
     <string name="search_help_ok">OK</string>
     <string name="search_new">New search</string>
+    <!-- The hint beside the voice button: an example search in quotes, made from the library's own genres and tags when it can -->
+    <string name="search_hint_format">Try \'%1$s\'</string>
+    <string name="search_hint_or">%1$s or %2$s</string>
+    <string name="search_hint_and">%1$s and %2$s</string>
+    <string name="search_hint_released">%1$s released in the %2$d0s</string>
 </resources>

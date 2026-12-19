@@ -272,8 +272,11 @@ fun SearchPanel(
                 )
                 // Beside it, one way to search (picked at random each time the panel opens);
                 // pressed, a dialog tells more
-                val hints = stringArrayResource(R.array.search_hints)
-                val hint = remember(hints) { hints.random() }
+                // The same example all the time the panel is open; a new one each time it opens.
+                // From the library's own genres and tags, else one of the app's own
+                val fallback = stringArrayResource(R.array.search_hints)
+                val example = remember { viewModel.exampleSearch() ?: fallback.random() }
+                val hint = stringResource(R.string.search_hint_format, example)
                 var helpOpen by remember { mutableStateOf(false) }
                 SearchHint(
                     text = hint,
@@ -423,7 +426,7 @@ private fun SearchHint(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
@@ -624,8 +627,8 @@ private fun PanelButton(
     }
 }
 
-private val VoiceButtonSize = 36.dp
-private val VoiceIconSize = 18.sp
+private val VoiceButtonSize = 40.dp
+private val VoiceIconSize = 24.sp
 private val VoiceButtonShadow = 4.dp
 private val RemoveButtonSize = 40.dp
 

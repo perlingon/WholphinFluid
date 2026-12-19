@@ -911,12 +911,10 @@
     <string name="current_note_critics">Hyllad av kritiker</string>
     <string name="current_note_audience">Publikfavorit</string>
     <string-array name="search_hints">
-        <item>Prova: komedi 90-talet eller ett namn</item>
-        <item>Prova: en titel, eller bara en del av den</item>
-        <item>Prova: för- och efternamn på en skådespelare</item>
-        <item>Prova: skräck eller thriller</item>
-        <item>Prova: rymden och robotar</item>
-        <item>Prova: drama släppt på 80-talet</item>
+        <item>komedi 90-talet</item>
+        <item>skräck eller thriller</item>
+        <item>rymden och robotar</item>
+        <item>drama släppt på 80-talet</item>
     </string-array>
     <string name="search_help_title">Så kan du söka</string>
     <string-array name="search_help_rows">
@@ -930,4 +928,8 @@
     </string-array>
     <string name="search_help_ok">OK</string>
     <string name="search_new">Ny sökning</string>
+    <string name="search_hint_format">Prova \'%1$s\'</string>
+    <string name="search_hint_or">%1$s eller %2$s</string>
+    <string name="search_hint_and">%1$s och %2$s</string>
+    <string name="search_hint_released">%1$s släppt på %2$d0-talet</string>
 </resources>

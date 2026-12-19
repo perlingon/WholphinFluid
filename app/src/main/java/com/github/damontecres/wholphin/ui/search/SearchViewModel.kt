@@ -74,6 +74,7 @@ import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
@@ -1255,6 +1256,58 @@ class SearchViewModel
                 null
             }
 
+        // Genres, tags and people in the app's language for the voice button's hint, asked from
+        // the Media Insights plugin's suggestions once (see exampleSearch)
+        @Volatile
+        private var hintWords: List<String>? = null
+
+        private suspend fun loadHintWords() {
+            if (hintWords != null) return
+            val words =
+                coroutineScope {
+                    HINT_PREFIXES
+                        .toList()
+                        .shuffled()
+                        .take(HINT_PREFIX_COUNT)
+                        .map { async { mediaInsightsService.suggest(it.toString(), MAX_SUGGESTIONS) } }
+                        .awaitAll()
+                }
+            if (words.all { it == null }) return
+            hintWords =
+                words
+                    .flatMap { it.orEmpty() }
+                    .filter { it.length <= HINT_LABEL_MAX && it.count { c -> c == ' ' } <= 1 && it.none(Char::isDigit) }
+                    .distinctBy { it.lowercase() }
+        }
+
+        /**
+         * An example search for the hint beside the voice button, from the library's own genres,
+         * tags and people in the app's language (Media Insights' translations): "drama or
+         * thriller", "space and robots", "comedy released in the 80s", or one word. Without the
+         * plugin, the library's own names are used only when the app is in English (they mostly
+         * are); otherwise null, and the panel uses the app's own examples
+         */
+        fun exampleSearch(): String? {
+            val words =
+                hintWords
+                    ?: labels
+                        ?.takeIf { Locale.getDefault().language == "en" }
+                        ?.let { (it.genres + it.tags).filter { w -> w.length <= HINT_LABEL_MAX && w.none(Char::isDigit) } }
+                    ?: return null
+            if (words.isEmpty()) return null
+            val decade = listOf(7, 8, 9).random()
+            val kinds =
+                buildList<() -> String> {
+                    if (words.size >= 2) {
+                        add { words.shuffled().take(2).let { context.getString(R.string.search_hint_or, it[0], it[1]) } }
+                        add { words.shuffled().take(2).let { context.getString(R.string.search_hint_and, it[0], it[1]) } }
+                    }
+                    add { context.getString(R.string.search_hint_released, words.random(), decade) }
+                    add { words.random() }
+                }
+            return kinds.random().invoke()
+        }
+
         /**
          * Whether the library has a tag or genre named exactly [text] (any case). Only once the
          * tags and genres have been read (at the start); until then false
@@ -1470,8 +1523,10 @@ class SearchViewModel
             addCloseable(voiceInputManager)
             // Collections shown with their names in the app's language
             mediaInsightsService.refreshCollectionNames()
-            // The library's tags and genres, so the first search doesn't wait for them
+            // The library's tags and genres, so the first search doesn't wait for them, and words
+            // for the voice button's hint
             viewModelScope.launch { localLabels() }
+            viewModelScope.launchIO { loadHintWords() }
         }
 
         override fun navigateTo(destination: Destination) {
@@ -1743,6 +1798,11 @@ internal const val SEARCH_LIMIT = 50
 
 /** Most words offered above the keyboard */
 private const val MAX_SUGGESTIONS = 5
+
+// The longest genre or tag used in the voice button's hint, and the word starts asked for them
+private const val HINT_LABEL_MAX = 18
+private const val HINT_PREFIXES = "abdfhklmprst"
+private const val HINT_PREFIX_COUNT = 4
 
 // How long a finished search is kept, to show again without asking the server, and how many
 private const val SEARCH_CACHE_KEEP_MS = 10 * 60 * 1000L
