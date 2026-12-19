@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -22,11 +23,13 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -50,6 +53,8 @@ fun NavButtonRow(
     label: String? = null,
     // A round Start (home) button first, before the label
     onHome: (() -> Unit)? = null,
+    // More buttons after the tabs
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
     // The Start button only takes focus once the row has it (left from the first button), so
@@ -113,6 +118,7 @@ fun NavButtonRow(
                 modifier = Modifier.focusRequester(tab.tabFocusRequester),
             )
         }
+        trailing?.invoke()
     }
 }
 
@@ -127,6 +133,8 @@ fun NavButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     large: Boolean = false,
+    // An icon before the text
+    icon: ImageVector? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -141,13 +149,25 @@ fun NavButton(
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         modifier = modifier,
     ) {
-        Text(
-            text = text,
-            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.padding(navButtonPadding(large)),
-        )
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(if (large) 20.dp else 16.dp),
+                )
+            }
+            Text(
+                text = text,
+                style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+            )
+        }
     }
 }
 

@@ -2,15 +2,20 @@ package com.github.damontecres.wholphin.ui.main
 
 import android.content.Context
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.components.NavButton
 import com.github.damontecres.wholphin.ui.components.NavButtonRow
 import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.nav.LocalOpenSearch
 import com.github.damontecres.wholphin.ui.nav.NavDrawerItem
 import com.github.damontecres.wholphin.ui.nav.ServerNavDrawerItem
 import com.github.damontecres.wholphin.ui.nav.itemDestination
@@ -42,11 +47,22 @@ fun HomePageNavigation(
         tabs = tabs,
         onClick = { index -> buttons.getOrNull(index)?.let { navigateTo(it.second) } },
         large = true,
+        // Search last, opening the search panel
+        trailing = {
+            val openSearch = LocalOpenSearch.current
+            NavButton(
+                text = stringResource(R.string.search),
+                selected = false,
+                onClick = openSearch,
+                large = true,
+                icon = Icons.Default.Search,
+            )
+        },
         modifier =
             modifier.padding(
                 start = FluidLayout.rowStart(Spacing.card),
                 top = Spacing.md,
-                bottom = Spacing.xl,
+                bottom = Spacing.xxl,
             ),
     )
 }

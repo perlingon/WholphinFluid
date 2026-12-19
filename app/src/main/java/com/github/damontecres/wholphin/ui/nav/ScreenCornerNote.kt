@@ -11,6 +11,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,7 @@ fun ScreenCornerNoteBadge(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier =
             modifier
+                .shadow(BadgeShadow, CircleShape)
                 .background(MaterialTheme.colorScheme.onSurface, CircleShape)
                 .padding(horizontal = Spacing.lg, vertical = Spacing.sm + Spacing.xs),
     ) {
@@ -107,3 +109,6 @@ private val NoteIcons =
     )
 
 private val NoteIconSize = 20.dp
+
+// A small shadow under the badge
+private val BadgeShadow = 4.dp
