@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,8 +69,6 @@ private class KeySpec(
     val width: Int,
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
-    // The search key stands out in the accent colour
-    val primary: Boolean = false,
     val content: @Composable () -> Unit,
 )
 
@@ -135,19 +131,7 @@ fun PanelKeyboard(
                 listOf(
                     KeySpec(WideKeyWidth, { symbols = !symbols }) { TextLabel(modeLabel) },
                     KeySpec(columns - 2 * WideKeyWidth, { onType(" ") }) { TextLabel(spaceLabel) },
-                    KeySpec(SearchKeyWidth, onSearch, primary = true) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            TextLabel(searchLabel)
-                        }
-                    },
+                    KeySpec(SearchKeyWidth, onSearch) { TextLabel(searchLabel) },
                 ),
             )
     // Every key of the top row, and the one last focused there: down from the suggestions, and
@@ -197,7 +181,6 @@ fun PanelKeyboard(
                     KeySurface(
                         onClick = key.onClick,
                         onLongClick = key.onLongClick,
-                        primary = key.primary,
                         modifier =
                             Modifier
                                 .weight(key.width.toFloat())
@@ -288,10 +271,9 @@ private fun KeySurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    primary: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // The same look as the panel's other buttons (the search key in the accent colour); the focused
+    // The same look as the panel's other buttons; the focused
     // key grows a little (animated)
     Surface(
         onClick = onClick,
@@ -299,8 +281,8 @@ private fun KeySurface(
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = if (primary) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .12f),
-                contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                containerColor = Color.White.copy(alpha = .12f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.surface,
             ),
