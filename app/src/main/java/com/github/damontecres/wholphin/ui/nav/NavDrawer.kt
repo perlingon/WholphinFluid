@@ -3,8 +3,11 @@ package com.github.damontecres.wholphin.ui.nav
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -613,11 +616,16 @@ fun NavDrawer(
         }
         AnimatedVisibility(
             visible = !hidden && searchOpen,
-            // No fade: the panel slides in by itself
+            // No fade: the panel slides in from the left and back out again
             enter = EnterTransition.None,
             exit = ExitTransition.None,
         ) {
+            val shown by transition.animateFloat(
+                transitionSpec = { tween(SearchPanelSlideMillis, easing = FastOutSlowInEasing) },
+                label = "searchPanelSlide",
+            ) { if (it == EnterExitState.Visible) 1f else 0f }
             SearchPanel(
+                shown = { shown },
                 preferences = preferences,
                 onClose = {
                     searchOpen = false
@@ -802,6 +810,9 @@ val LocalTopMenuReveal = compositionLocalOf<() -> Float> { { 0f } }
 
 // How fast the blurred screen fades in under the search panel
 internal const val SearchPanelBlurMillis = 300
+
+// How long the search panel takes to slide in or out
+private const val SearchPanelSlideMillis = 300
 
 /** The dark fade over the page while the top menu is shown */
 private val TopMenuFade =

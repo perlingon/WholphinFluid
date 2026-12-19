@@ -2,8 +2,6 @@ package com.github.damontecres.wholphin.ui.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -106,6 +104,8 @@ fun SearchPanel(
     onClose: () -> Unit,
     onOpenResult: () -> Unit,
     modifier: Modifier = Modifier,
+    // How far the panel is in, 0 to 1, as it slides in and out (see NavDrawer)
+    shown: () -> Float = { 1f },
     viewModel: SearchViewModel = hiltViewModel(key = "search_panel"),
 ) {
     val searchPrefs =
@@ -215,12 +215,6 @@ fun SearchPanel(
         }
     }
 
-    val slideIn = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { slideIn.animateTo(1f, tween(PanelSlideMillis, easing = FastOutSlowInEasing)) }
-
-    // The results' colour tint is there from the moment the panel opens, fading in with it
-    val tintAlpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { tintAlpha.animateTo(ResultsTintAlpha, tween(PanelSlideMillis)) }
 
     BackHandler {
         if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
@@ -233,7 +227,9 @@ fun SearchPanel(
                     // The page shows through beside the panel under a dark version of the results'
                     // colour tint. Laid out over the whole screen, so the tint lines up with the
                     // backdrop's
-                    val alpha = tintAlpha.value
+                    // The results' colour tint is there from the moment the panel opens, coming
+                    // and going as it slides
+                    val alpha = ResultsTintAlpha * shown()
                     if (alpha > 0f) {
                         drawTint(
                             lerp(baseColor, Color.Black, ResultsDarken),
@@ -264,7 +260,7 @@ fun SearchPanel(
                     .fillMaxWidth(SearchPanelWidthFraction)
                     // The panel slides in a little as it opens; the fade behind it stays put, so
                     // no edge of it is seen moving
-                    .graphicsLayer { translationX = -size.width * PanelSlideShare * (1f - slideIn.value) }
+                    .graphicsLayer { translationX = -size.width * (1f - shown()) }
                     .background(panelColor)
                     .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
                     .focusGroup(),
@@ -732,9 +728,6 @@ private const val PanelDarken = .55f
 private const val ResultsTintAlpha = .45f
 private const val ResultsDarken = .4f
 
-// How far the panel slides in from the left as it opens, as a share of its width, and how long
-private const val PanelSlideShare = .125f
-private const val PanelSlideMillis = 300
 
 /**
  * Ignores the OK press that was already held down when this appeared (its repeats and its
