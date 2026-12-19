@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,6 +157,13 @@ fun SearchPanel(
     // background glows), not on whatever the backdrop changes to while browsing the results
     val baseColor = MaterialTheme.colorScheme.background
     val tint = remember { Triple(BackdropGlows.primary, BackdropGlows.secondary, BackdropGlows.tertiary) }
+    // Beside the results the panel is a darker shade of their background: the base colour with the
+    // glow of the panel's corner (top left), darkened
+    val panelColor =
+        remember(baseColor, tint) {
+            val glow = tint.second
+            lerp(lerp(baseColor, glow.copy(alpha = 1f), glow.alpha * PanelGlowShare), Color.Black, PanelDarken)
+        }
 
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
@@ -208,6 +216,7 @@ fun SearchPanel(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(SearchPanelWidthFraction)
+                    .ifElse(query.isNotBlank(), Modifier.background(panelColor))
                     .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
                     .focusGroup(),
         ) {
@@ -428,6 +437,10 @@ private fun DrawScope.drawTint(
         )
     }
 }
+
+// How much of the corner glow the panel's colour takes, and how much darker than the results it is
+private const val PanelGlowShare = .6f
+private const val PanelDarken = .35f
 
 // Over the page while the panel is open and nothing is searched: like the top menu's fade, but
 // from the left (the panel's side)
