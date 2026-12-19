@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -109,6 +110,8 @@ fun SearchPanel(
     // How far the panel is in, 0 to 1, as it slides in and out (see NavDrawer)
     shown: () -> Float = { 1f },
     viewModel: SearchViewModel = hiltViewModel(key = "search_panel"),
+    // Told whether something is typed, as the results' background comes and goes with it
+    onQueryShownChange: (Boolean) -> Unit = {},
 ) {
     val searchPrefs =
         viewModel.userPreferencesService.flow
@@ -222,6 +225,9 @@ fun SearchPanel(
     }
 
     // The results' background comes once something is typed (or picked, or said), not on opening
+    val hasQuery = query.isNotBlank()
+    LaunchedEffect(hasQuery) { onQueryShownChange(hasQuery) }
+    DisposableEffect(Unit) { onDispose { onQueryShownChange(false) } }
     val resultsBackground by animateFloatAsState(
         targetValue = if (query.isNotBlank()) 1f else 0f,
         animationSpec = tween(ResultsBackgroundMillis),

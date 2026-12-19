@@ -451,6 +451,8 @@ fun NavDrawer(
 
     // The search panel is open and shown
     val searchShown = searchOpen && !hidden
+    // Something is typed in the search panel: its results' background is shown (see SearchPanel)
+    var searchHasQuery by remember { mutableStateOf(false) }
     Box(
         modifier = modifier,
     ) {
@@ -564,8 +566,9 @@ fun NavDrawer(
         val cornerNoteItem by ScreenCornerNote.item
         val cornerNoteDetail by ScreenCornerNote.detail
         val cornerNote = cornerNoteItem ?: cornerNoteDetail
-        // Neither the clock nor the badge in its place while the search or settings panel is open
-        val cornerShown = !hidden && !searchShown && !settingsOpen
+        // Neither the clock nor the badge in its place while the settings panel is open, or once
+        // something is typed in the search panel (when its results' background comes)
+        val cornerShown = !hidden && !(searchShown && searchHasQuery) && !settingsOpen
         if (cornerShown && cornerNote != null) {
             // In the clock's place, hidden like it while the menu is shown
             ScreenCornerNoteBadge(
@@ -612,6 +615,7 @@ fun NavDrawer(
                 },
                 modifier = Modifier.fillMaxSize(),
                 viewModel = searchViewModel,
+                onQueryShownChange = { searchHasQuery = it },
             )
         }
     }
