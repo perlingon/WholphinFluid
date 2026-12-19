@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.OutlinedButtonDefaults
@@ -90,6 +93,8 @@ fun VoiceSearchButton(
     modifier: Modifier = Modifier,
     buttonSize: Dp = MinButtonSize,
     iconSize: TextUnit = BUTTON_ICON_FONT_SIZE,
+    // In the accent colour (focused, white like other buttons)
+    primary: Boolean = false,
 ) {
     if (voiceInputManager == null || !voiceInputManager.isAvailable) return
 
@@ -170,18 +175,38 @@ fun VoiceSearchButton(
                 maxHeight = buttonSize,
             ),
         contentPadding = PaddingValues(0.dp),
+        colors =
+            if (primary) {
+                ClickableSurfaceDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    pressedContainerColor = MaterialTheme.colorScheme.onSurface,
+                    pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                )
+            } else {
+                // Button's own colours
+                ClickableSurfaceDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    pressedContainerColor = MaterialTheme.colorScheme.onSurface,
+                    pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                )
+            },
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val voiceSearchDesc = stringResource(R.string.voice_search)
-            Text(
-                text = stringResource(R.string.fa_microphone),
-                fontFamily = FontAwesome,
-                fontSize = iconSize,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { contentDescription = voiceSearchDesc },
+            // A drawn icon, so it sits exactly in the middle (a font glyph doesn't)
+            val iconDp = with(LocalDensity.current) { iconSize.toDp() }
+            Icon(
+                painter = painterResource(R.drawable.ic_mic),
+                contentDescription = stringResource(R.string.voice_search),
+                modifier = Modifier.size(iconDp),
             )
         }
     }

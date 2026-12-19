@@ -38,6 +38,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -234,15 +235,20 @@ fun SearchPanel(
                     .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
                     .focusGroup(),
         ) {
-            VoiceSearchButton(
-                onSpeechResult = { spokenText ->
-                    query = spokenText
-                    searchNow(spokenText)
-                },
-                voiceInputManager = viewModel.voiceInputManager,
-                buttonSize = VoiceButtonSize,
-                iconSize = VoiceIconSize,
-            )
+            // The voice search button at the left
+            Row(modifier = Modifier.fillMaxWidth()) {
+                VoiceSearchButton(
+                    onSpeechResult = { spokenText ->
+                        query = spokenText
+                        searchNow(spokenText)
+                    },
+                    voiceInputManager = viewModel.voiceInputManager,
+                    buttonSize = VoiceButtonSize,
+                    iconSize = VoiceIconSize,
+                    primary = true,
+                    modifier = Modifier.shadow(VoiceButtonShadow, CircleShape),
+                )
+            }
             // The app's own keyboard, as the system keyboard can't be placed beside the results on
             // every device
             PanelKeyboard(
@@ -424,8 +430,9 @@ private fun PanelButton(
     }
 }
 
-private val VoiceButtonSize = 72.dp
-private val VoiceIconSize = 28.sp
+private val VoiceButtonSize = 36.dp
+private val VoiceIconSize = 18.sp
+private val VoiceButtonShadow = 4.dp
 private val RemoveButtonSize = 40.dp
 
 // How much of the screen's width the panel takes; the results get the rest. The panel's own
