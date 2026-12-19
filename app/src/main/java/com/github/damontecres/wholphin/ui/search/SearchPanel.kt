@@ -290,15 +290,16 @@ fun SearchPanel(
                 )
                 // Beside it, one way to search (picked at random each time the panel opens);
                 // pressed, a dialog tells more
-                // A new example each time the panel opens, and every 30 seconds while the keyboard
-                // isn't in use. From the library's own genres, tags and people, else one of the
+                // A new example each time the panel opens, and every 45 seconds while neither the
+                // keyboard nor the hint is in use. From the library's own genres, tags and people, else one of the
                 // app's own
                 val fallback = stringArrayResource(R.array.search_hints)
                 var example by remember { mutableStateOf(viewModel.exampleSearch() ?: fallback.random()) }
+                var hintFocused by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     while (true) {
                         delay(HintChangeMillis)
-                        if (System.currentTimeMillis() - lastKeyboardUseAt < HintChangeMillis) continue
+                        if (hintFocused || System.currentTimeMillis() - lastKeyboardUseAt < HintChangeMillis) continue
                         val current = example
                         example =
                             generateSequence { viewModel.exampleSearch() ?: fallback.random() }
@@ -311,7 +312,11 @@ fun SearchPanel(
                 SearchHint(
                     text = hint,
                     onClick = { helpOpen = true },
-                    modifier = Modifier.weight(1f).padding(start = Spacing.sm),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(start = Spacing.sm)
+                            .onFocusChanged { hintFocused = it.hasFocus },
                 )
                 if (helpOpen) SearchHelpDialog(onDismiss = { helpOpen = false })
             }
@@ -578,11 +583,12 @@ private val HelpWhatWidth = 184.dp
 // The hint's text colour beside the voice button, and the help dialog's width
 private const val HintAlpha = .7f
 
-// How often the hint shows a new example (unless the keyboard was used meanwhile), how many tries
+// How often the hint shows a new example (unless the keyboard was used meanwhile or the hint has
+// focus), how many tries
 // to get a different one, and how long the change fades
-private const val HintChangeMillis = 30_000L
+private const val HintChangeMillis = 45_000L
 private const val HintChangeTries = 5
-private const val HintFadeMillis = 600
+private const val HintFadeMillis = 1200
 private val HelpDialogWidth = 480.dp
 
 /**
