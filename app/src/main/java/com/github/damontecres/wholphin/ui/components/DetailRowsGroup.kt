@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
+import com.github.damontecres.wholphin.ui.nav.LocalSidePanelOpen
 import com.github.damontecres.wholphin.ui.theme.Spacing
 
 /**
@@ -113,6 +115,8 @@ fun DetailRowsGroup(
     // Where the panel is on the screen, so its glows line up with the backdrop's
     var positionOnScreen by remember { mutableStateOf(Offset.Zero) }
     DisposableEffect(Unit) { onDispose { BackdropImageAway.away = false } }
+    // Focus going to the search or settings panel leaves the image away, as the page stays as it is
+    val sidePanelOpen by rememberUpdatedState(LocalSidePanelOpen.current)
     Box(
         modifier =
             modifier
@@ -163,7 +167,7 @@ fun DetailRowsGroup(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { BackdropImageAway.away = it.hasFocus }
+                    .onFocusChanged { if (it.hasFocus || !sidePanelOpen) BackdropImageAway.away = it.hasFocus }
                     .padding(top = Spacing.lg, bottom = Spacing.xxl)
                     // The background runs the full width; the rows keep the page's side padding
                     .pageSidePadding(),

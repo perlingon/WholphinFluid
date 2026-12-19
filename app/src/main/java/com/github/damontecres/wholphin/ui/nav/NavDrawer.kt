@@ -467,6 +467,7 @@ fun NavDrawer(
     ) {
         CompositionLocalProvider(
             LocalNavDrawerOpen provides (menuHasFocus || panelOpen),
+            LocalSidePanelOpen provides panelOpen,
             LocalTopMenuReveal provides { pageReveal },
             LocalOpenSearch provides { searchOpen = true },
         ) {
@@ -789,6 +790,9 @@ val NavDrawerItem.hasSubmenu: Boolean
  * Whether the nav drawer is open, for pages that should hold back from taking focus while it is
  */
 val LocalNavDrawerOpen = compositionLocalOf { false }
+
+/** Whether the search or settings panel is open over the page (focus has gone to it) */
+val LocalSidePanelOpen = compositionLocalOf { false }
 
 /** Opens the search panel, as Search in the top menu does */
 val LocalOpenSearch = compositionLocalOf<() -> Unit> { {} }
