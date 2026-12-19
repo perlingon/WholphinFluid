@@ -505,6 +505,28 @@ private fun HelpHow(text: String) {
     }
 }
 
+/**
+ * Whether [query] ends with a whole word or phrase the search found: a tag or genre, a person or a
+ * tag of several words
+ */
+private fun endsWithFoundWord(
+    query: String,
+    labelWords: Set<String>,
+    people: Set<String>,
+    phrases: Set<String>,
+): Boolean {
+    if (query.isBlank() || query.last().isWhitespace()) return false
+    val text = query.lowercase()
+    return (labelWords + people + phrases).any { found ->
+        found.isNotBlank() &&
+            text.endsWith(found) &&
+            text.length.let { it == found.length || !text[it - found.length - 1].isLetterOrDigit() }
+    }
+}
+
+// How long a pause after a found word makes the next letter start a new word
+private const val FoundWordPauseMs = 1000L
+
 // The help dialog's muted text and the width of its left column
 private const val HelpMutedAlpha = .6f
 private val HelpWhatWidth = 184.dp
