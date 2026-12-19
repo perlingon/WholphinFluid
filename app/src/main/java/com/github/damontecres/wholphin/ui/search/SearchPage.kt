@@ -525,7 +525,7 @@ fun SearchPage(
                     // it, cut off a little below it
                     Column {
                         if (inPanel) {
-                            Box(modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.sm)) {
+                            Box(modifier = Modifier.padding(start = FluidLayout.headlineInset(), end = Spacing.md, top = Spacing.sm)) {
                                 val labelWords by viewModel.labelWords.collectAsState()
                                 val people by viewModel.searchPeople.collectAsState()
                                 val phrases by viewModel.searchPhrases.collectAsState()
@@ -582,8 +582,10 @@ fun SearchPage(
                         LazyColumn(
                             contentPadding =
                                 PaddingValues(
-                                    start = Spacing.md,
-                                    end = Spacing.md,
+                                    // In the search panel the rows reach the screen's edges; their
+                                    // first cards start at the headline inset
+                                    start = if (inPanel) 0.dp else Spacing.md,
+                                    end = if (inPanel) 0.dp else Spacing.md,
                                     top = if (inPanel) Spacing.xs else Spacing.sm,
                                     bottom = Spacing.xxl,
                                 ),

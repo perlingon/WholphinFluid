@@ -47,6 +47,7 @@ import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.detail.PersonPhoto
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
@@ -385,7 +386,7 @@ fun SearchNoMatches(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.padding(start = Spacing.md, bottom = Spacing.md)) {
+    Column(modifier = modifier.padding(start = FluidLayout.headlineInset(), bottom = Spacing.md)) {
         Text(
             text = message,
             style = MaterialTheme.typography.titleLarge,

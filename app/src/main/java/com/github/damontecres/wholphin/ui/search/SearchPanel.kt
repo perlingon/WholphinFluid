@@ -509,7 +509,7 @@ fun SearchPanel(
                 // The results start next to the panel, not at the screen's left edge, so rows
                 // line up with the heading rather than the screen's left margin
                 CompositionLocalProvider(
-                    LocalHeadlineInset provides Spacing.md,
+                    LocalHeadlineInset provides SearchResultsEdgeInset,
                     LocalResultsHiddenEnd provides { with(density) { resultsShift(panelWidth) * (1f - collapse) } },
                 ) {
                     SearchPage(
@@ -836,7 +836,7 @@ private const val SearchPanelCollapseMillis = 220
 private val SearchResultsEdgeInset = Spacing.xl
 
 /** How far the results move left (px) as the panel fades away: from beside it to the screen's edge */
-private fun Density.resultsShift(panelWidth: Dp): Int = (panelWidth + Spacing.md - SearchResultsEdgeInset).roundToPx().coerceAtLeast(0)
+private fun Density.resultsShift(panelWidth: Dp): Int = panelWidth.roundToPx()
 
 // How far the panel drifts left as it fades away (my guess)
 private val SearchPanelFoldDrift = Spacing.xl
