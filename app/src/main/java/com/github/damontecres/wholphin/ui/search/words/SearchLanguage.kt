@@ -43,6 +43,11 @@ internal data class SearchLanguage(
     val types: Map<String, String> = emptyMap(),
     /** Words that may follow those ("shows with horses"), left out of the search */
     val typeJoins: Set<String> = emptySet(),
+    /**
+     * Words (lower case, whole words) a genre or tag mustn't have to be used in the search's
+     * random examples, even when the library has it
+     */
+    val hintBlocklist: Set<String> = emptySet(),
 ) {
     operator fun plus(other: SearchLanguage) =
         SearchLanguage(
@@ -60,6 +65,7 @@ internal data class SearchLanguage(
             favorites = favorites + other.favorites,
             types = types + other.types,
             typeJoins = typeJoins + other.typeJoins,
+            hintBlocklist = hintBlocklist + other.hintBlocklist,
         )
 
     val joinWords: Set<String> by lazy { and + or }

@@ -1317,7 +1317,7 @@ class SearchViewModel
                         .take(HINT_PEOPLE_FALLBACK)
                         .map { it.name }
                 }.filter { it.trim().contains(' ') }.distinct()
-            val words =
+            val suggested =
                 coroutineScope {
                     HINT_PREFIXES
                         .toList()
@@ -1326,18 +1326,62 @@ class SearchViewModel
                         .map { async { mediaInsightsService.suggest(it.toString(), MAX_SUGGESTIONS) } }
                         .awaitAll()
                 }
-            if (words.all { it == null }) return
+            val local = localLabels()
+            val english = Locale.getDefault().language == "en"
+            // The library's own names, which are mostly English: not examples in another language
+            val libraryNames =
+                if (english) emptySet() else (local?.tags.orEmpty() + local?.genres.orEmpty()).mapTo(HashSet()) { it.lowercase() }
+            val blocked = Words.hintBlocklist.map { wholeWords(it) }
+
+            fun usable(word: String) =
+                word.length <= HINT_LABEL_MAX &&
+                    word.count { c -> c == ' ' } <= 1 &&
+                    word.none(Char::isDigit) &&
+                    word.lowercase() !in libraryNames &&
+                    blocked.none { it.containsMatchIn(word) }
             // The plugin lists the words with the most titles first: only the top ones of each
-            // start letter, so the examples are well-used genres and tags
-            hintWords =
-                words
-                    .flatMap { list ->
-                        list
-                            .orEmpty()
-                            .filter { it.length <= HINT_LABEL_MAX && it.count { c -> c == ' ' } <= 1 && it.none(Char::isDigit) }
-                            .take(HINT_TOP_PER_PREFIX)
-                    }.distinctBy { it.lowercase() }
+            // start letter, so the examples are well-used genres and tags. Without the plugin, the
+            // library's own names, only when the app is in English
+            val words =
+                if (suggested.any { it != null }) {
+                    suggested.flatMap { list -> list.orEmpty().filter(::usable).take(HINT_TOP_PER_PREFIX) }
+                } else if (english) {
+                    (local?.genres.orEmpty() + local?.tags.orEmpty()).filter(::usable).shuffled().take(HINT_FALLBACK_WORDS)
+                } else {
+                    emptyList()
+                }.distinctBy { it.lowercase() }
+            hintWords = words
+            // Only examples that find something: each is searched once for movies and shows
+            val candidates = List(HINT_CANDIDATES) { exampleOf(words, hintPeople) }.filterNotNull().distinct()
+            val found =
+                coroutineScope {
+                    candidates
+                        .map { example -> async { example.takeIf { findsSomething(it) } } }
+                        .awaitAll()
+                        .filterNotNull()
+                }
+            hintExamples = found
+            Timber.d("Search hints: %d of %d examples find something", found.size, candidates.size)
         }
+
+        // Example searches known to find something (see loadHintWords)
+        @Volatile
+        private var hintExamples: List<String> = emptyList()
+
+        /** Whether [example] finds any movie or show, as the search would */
+        private suspend fun findsSomething(example: String): Boolean =
+            try {
+                val people = peopleIn(example)
+                val phrases = phrasesIn(example)
+                listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES).any { type ->
+                    moviesOrShows(example, type, HashMap(), people, phrases, emptySet()).isNotEmpty()
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not try a search example")
+                false
+            }
 
         /**
          * An example search for the hint beside the voice button, from the library's own genres,
@@ -1346,14 +1390,13 @@ class SearchViewModel
          * plugin, the library's own names are used only when the app is in English (they mostly
          * are); otherwise null, and the panel uses the app's own examples
          */
-        fun exampleSearch(): String? {
-            val words =
-                hintWords
-                    ?: labels
-                        ?.takeIf { Locale.getDefault().language == "en" }
-                        ?.let { (it.genres + it.tags).filter { w -> w.length <= HINT_LABEL_MAX && w.none(Char::isDigit) } }
-                    ?: emptyList()
-            val people = hintPeople
+        fun exampleSearch(): String? = hintExamples.randomOrNull()
+
+        /** One random example search from [words] (genres and tags) and [people], or null */
+        private fun exampleOf(
+            words: List<String>,
+            people: List<String>,
+        ): String? {
             if (words.isEmpty() && people.isEmpty()) return null
             val decade = listOf(7, 8, 9).random()
             val kinds =
@@ -1952,6 +1995,11 @@ private const val MAX_SUGGESTIONS = 5
 
 // The longest genre or tag used in the voice button's hint, and the word starts asked for them
 private const val HINT_LABEL_MAX = 18
+
+// How many example searches are made and tried at the start, and how many library names are used
+// without the plugin
+private const val HINT_CANDIDATES = 12
+private const val HINT_FALLBACK_WORDS = 20
 private const val HINT_PREFIXES = "abdfhklmprst"
 private const val HINT_PREFIX_COUNT = 6
 private const val HINT_TOP_PER_PREFIX = 2
