@@ -355,9 +355,16 @@ fun NavDrawer(
         animationSpec = spring(stiffness = DrawerAnimationStiffness),
         label = "topMenuReveal",
     )
+    // The page stays moved down while the settings panel is open (opened from the menu), so it
+    // doesn't move under the panel; the menu itself hides
+    val pageReveal by animateFloatAsState(
+        targetValue = if ((menuHasFocus || settingsOpen) && !searchOpen) 1f else 0f,
+        animationSpec = spring(stiffness = DrawerAnimationStiffness),
+        label = "pageBelowTopMenu",
+    )
     val belowTopMenu =
         Modifier.graphicsLayer {
-            translationY = menuReveal * menuHeight
+            translationY = pageReveal * menuHeight
         }
 
     // The page area, to move focus into it
@@ -460,7 +467,7 @@ fun NavDrawer(
     ) {
         CompositionLocalProvider(
             LocalNavDrawerOpen provides (menuHasFocus || panelOpen),
-            LocalTopMenuReveal provides { menuReveal },
+            LocalTopMenuReveal provides { pageReveal },
             LocalOpenSearch provides { searchOpen = true },
         ) {
             content(

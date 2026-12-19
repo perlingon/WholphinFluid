@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,10 +93,17 @@ fun ApplicationContent(
             enableTopScrim = enableTopScrim,
             prebakeColors = viewModel.backdropService::extractColorsFromBackdrop,
         )
-        // While the top menu (search bar) is shown, the backdrop is dimmed along with the rest of the UI
+        // While the top menu (search bar) is shown, the backdrop is dimmed along with the rest of the
+        // UI; below the settings panel too, one dimming for both, so going from the menu to the
+        // settings doesn't lighten it on the way
         var topMenuHasFocus by remember { mutableStateOf(false) }
         val topMenuDim by animateFloatAsState(
-            targetValue = if (topMenuHasFocus) TopMenuBackdropDim else 0f,
+            targetValue =
+                when {
+                    settingsOpen -> SettingsDimAlpha
+                    topMenuHasFocus -> TopMenuBackdropDim
+                    else -> 0f
+                },
             animationSpec = spring(stiffness = DrawerAnimationStiffness),
             label = "topMenuBackdropDim",
         )
@@ -110,8 +118,9 @@ fun ApplicationContent(
         // The settings pages are a panel over the page they were opened from (see
         // OverlayPanelSceneStrategy), so the page below them counts as the current one
         val backStack = navigationManager.backStack
-        // Below the settings panel the page and backdrop get an even dark layer, as under the
-        // search panel (SearchPanel's ResultsDimAlpha)
+        // Below the settings panel the page is as dark as the dimmed backdrop under it (the
+        // dimming above reaches the screen's edges, which the page doesn't), as under the search
+        // panel (SearchPanel's ResultsDimAlpha)
         val belowSettingsDim by animateFloatAsState(
             targetValue = if (settingsOpen) SettingsDimAlpha else 0f,
             animationSpec = spring(stiffness = DrawerAnimationStiffness),
@@ -194,11 +203,8 @@ fun ApplicationContent(
                                     modifier =
                                         Modifier
                                             .fillMaxSize()
-                                            .drawWithContent {
-                                                if (pageCovered) return@drawWithContent
-                                                drawContent()
-                                                if (belowSettingsDim > 0f) drawRect(Color.Black, alpha = belowSettingsDim)
-                                            },
+                                            .drawWithContent { if (!pageCovered) drawContent() }
+                                            .graphicsLayer { alpha = 1f - belowSettingsDim },
                                 )
                             }
                         }
