@@ -829,9 +829,6 @@ fun navItemColor(
 // How bright the items that aren't the current page are
 internal const val NavItemUnselectedAlpha = .6f
 
-// How visible the rest of the UI stays while the top menu is shown
-internal const val TopMenuFadedAlpha = .25f
-
 val DrawerState.isOpen: Boolean get() = this.currentValue.isOpen
 
 val DrawerValue.isOpen: Boolean get() = this == DrawerValue.Open

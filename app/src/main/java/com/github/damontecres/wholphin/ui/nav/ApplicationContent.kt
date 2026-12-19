@@ -14,10 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,12 +104,12 @@ fun ApplicationContent(
         // The settings pages are a panel over the page they were opened from (see
         // OverlayPanelSceneStrategy), so the page below them counts as the current one
         val backStack = navigationManager.backStack
-        // Below the settings panel the page fades as it does while the top menu is shown; the
-        // backdrop stays as it is
-        val pageBelowSettingsAlpha by animateFloatAsState(
-            targetValue = if (settingsOpen) TopMenuFadedAlpha else 1f,
+        // Below the settings panel the page and backdrop get an even dark layer, as under the
+        // search panel (SearchPanel's ResultsDimAlpha)
+        val belowSettingsDim by animateFloatAsState(
+            targetValue = if (settingsOpen) SettingsDimAlpha else 0f,
             animationSpec = spring(stiffness = DrawerAnimationStiffness),
-            label = "pageBelowSettingsAlpha",
+            label = "belowSettingsDim",
         )
         val current =
             backStack.lastOrNull { it !is Destination.Settings }
@@ -187,7 +187,10 @@ fun ApplicationContent(
                                     modifier =
                                         Modifier
                                             .fillMaxSize()
-                                            .graphicsLayer { alpha = pageBelowSettingsAlpha },
+                                            .drawWithContent {
+                                                drawContent()
+                                                if (belowSettingsDim > 0f) drawRect(Color.Black, alpha = belowSettingsDim)
+                                            },
                                 )
                             }
                         }
@@ -199,7 +202,7 @@ fun ApplicationContent(
 }
 
 /**
- * Around a settings panel: keeps focus in the panel (the page below fades, see pageBelowSettingsAlpha)
+ * Around a settings panel: keeps focus in the panel (the page below is darkened, see belowSettingsDim)
  */
 @Composable
 private fun SettingsPanelScrim(content: @Composable () -> Unit) {
@@ -225,3 +228,6 @@ private fun SettingsPanelScrim(content: @Composable () -> Unit) {
 
 // How dark the backdrop gets while the top menu is shown
 private const val TopMenuBackdropDim = .75f
+
+// How dark the layer over the page and backdrop below the settings panel is (as under the search panel)
+private const val SettingsDimAlpha = .74f
