@@ -1299,14 +1299,14 @@ class SearchViewModel
         @Volatile
         private var hintPeople: List<String> = emptyList()
 
-        // The examples and people found last time, kept on disk for a month per server user and
+        // The examples and people found last time, kept on disk for a week per server user and
         // language, so the hint has real examples straight away
         private fun hintFile(): File? {
             val userId = serverRepository.currentUser?.id ?: return null
             return File(context.filesDir, "search_hints_${userId}_${Locale.getDefault().language}.txt")
         }
 
-        /** Reads the saved examples; true when they are still fresh (less than a month old) */
+        /** Reads the saved examples; true when they are still fresh (less than a week old) */
         private fun readSavedHints(): Boolean {
             val file = hintFile()?.takeIf { it.exists() } ?: return false
             return try {
@@ -1335,7 +1335,7 @@ class SearchViewModel
 
         private suspend fun loadHintWords() {
             if (hintWords != null) return
-            // Saved less than a month ago: used as they are. Older ones are shown while new ones
+            // Saved less than a week ago: used as they are. Older ones are shown while new ones
             // are made
             if (readSavedHints()) {
                 hintWords = emptyList()
@@ -2044,8 +2044,8 @@ private const val HINT_LABEL_MAX = 18
 // without the plugin
 private const val HINT_CANDIDATES = 12
 
-// How long the tried examples are kept before they are made again: about a month
-private const val HINT_KEEP_MS = 30L * 24 * 60 * 60 * 1000
+// How long the tried examples are kept before they are made again: a week
+private const val HINT_KEEP_MS = 7L * 24 * 60 * 60 * 1000
 private const val HINT_FALLBACK_WORDS = 20
 private const val HINT_PREFIXES = "abdfhklmprst"
 private const val HINT_PREFIX_COUNT = 6
