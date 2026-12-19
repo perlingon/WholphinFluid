@@ -59,8 +59,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -202,11 +204,20 @@ class SearchViewModel
         }
 
         private fun init() {
+            // Again whenever the libraries change: made at app start, the model can come before
+            // the libraries are known, and would then search no movies or shows at all
             viewModelScope.launchDefault {
-                userLibraryTypes =
-                    navDrawerService.state.value.allLibraries
-                        .flatMap { it.collectionType.baseItemKinds }
-                        .toSet()
+                navDrawerService.state
+                    .map { state -> state.allLibraries.flatMap { it.collectionType.baseItemKinds }.toSet() }
+                    .distinctUntilChanged()
+                    .collect { types -> setSearchableTypes(types) }
+            }
+        }
+
+        private suspend fun setSearchableTypes(libraryTypes: Set<BaseItemKind>) {
+            run {
+                // One block, so the state below is set together
+                userLibraryTypes = libraryTypes
 
                 // WholphinFluid: search always includes every type. The search options were
                 // removed with the search side panel, so earlier exclusions are ignored
@@ -240,6 +251,8 @@ class SearchViewModel
                     )
                 }
             }
+            // A search made before the libraries were known is done again
+            currentQuery?.let { search(it, combinedMode, force = true) }
         }
 
         private fun determineSearchableTypes(excludedSearchableTypes: List<BaseItemKind>): List<BaseItemKind> {
