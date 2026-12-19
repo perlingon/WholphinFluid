@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -219,6 +220,12 @@ fun SearchPanel(
         if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
     }
 
+    // The results' background comes once something is typed (or picked, or said), not on opening
+    val resultsBackground by animateFloatAsState(
+        targetValue = if (query.isNotBlank()) 1f else 0f,
+        animationSpec = tween(ResultsBackgroundMillis),
+        label = "resultsBackground",
+    )
     Row(
         modifier =
             modifier
@@ -226,9 +233,9 @@ fun SearchPanel(
                     // The page shows through beside the panel under a dark version of the results'
                     // colour tint. Laid out over the whole screen, so the tint lines up with the
                     // backdrop's
-                    // The results' colour tint is there from the moment the panel opens, coming
-                    // and going as it slides
-                    val alpha = ResultsTintAlpha * shown()
+                    // The results' colour tint comes and goes as the panel slides
+                    val background = shown() * resultsBackground
+                    val alpha = ResultsTintAlpha * background
                     if (alpha > 0f) {
                         drawTint(
                             lerp(baseColor, Color.Black, ResultsDarken),
@@ -238,14 +245,18 @@ fun SearchPanel(
                             alpha,
                         )
                     }
-                    // Darkest at the top, so the search's words always stand out
-                    drawRect(
-                        brush =
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = HeadingFadeAlpha * shown()),
-                                HeadingFadeEnd to Color.Transparent,
-                            ),
-                    )
+                    // Darkest at the top, so the search's words always stand out, and at the bottom
+                    if (background > 0f) {
+                        drawRect(
+                            brush =
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = HeadingFadeAlpha * background),
+                                    HeadingFadeEnd to Color.Transparent,
+                                    BottomFadeStart to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = BottomFadeAlpha * background),
+                                ),
+                        )
+                    }
                 }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
                     onExit = {
@@ -766,8 +777,15 @@ private const val ResultsTintAlpha = .45f
 
 // The dark fade behind the results' heading: how dark at the top, and where it ends (share of
 // the height)
-private const val HeadingFadeAlpha = .6f
+private const val HeadingFadeAlpha = .8f
 private const val HeadingFadeEnd = .35f
+
+// The dark fade at the bottom: where it starts (share of the height) and how dark at the edge
+private const val BottomFadeStart = .6f
+private const val BottomFadeAlpha = .75f
+
+// How fast the results' background comes once something is typed
+private const val ResultsBackgroundMillis = 300
 private const val ResultsDarken = .4f
 
 /**

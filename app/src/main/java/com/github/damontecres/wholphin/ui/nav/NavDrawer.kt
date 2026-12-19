@@ -11,9 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -28,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -51,8 +47,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,7 +54,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -309,10 +302,6 @@ fun NavDrawer(
     hidden: Boolean = false,
     settingsOpen: Boolean = false,
     onTopMenuFocusChange: (Boolean) -> Unit = {},
-    // A blurred picture of the screen for behind the search panel (see LocalBlurredScreen)
-    blurredScreen: suspend () -> ImageBitmap? = { null },
-    // Told when the search panel opens and closes, before the frame that draws it
-    onSearchShownChange: (Boolean) -> Unit = {},
     viewModel: NavDrawerViewModel =
         hiltViewModel(
             LocalView.current.findViewTreeViewModelStoreOwner()!!,
@@ -460,16 +449,8 @@ fun NavDrawer(
             )
         }
 
-    // Under the open search panel, a blurred picture of the screen as it was when the panel opened
+    // The search panel is open and shown
     val searchShown = searchOpen && !hidden
-    var blurredBehindSearch by remember { mutableStateOf<ImageBitmap?>(null) }
-    SideEffect { onSearchShownChange(searchShown) }
-    LaunchedEffect(searchShown) {
-        if (searchShown) {
-            blurredBehindSearch = null
-            blurredBehindSearch = blurredScreen()
-        }
-    }
     Box(
         modifier = modifier,
     ) {
@@ -605,22 +586,6 @@ fun NavDrawer(
                         .padding(top = Spacing.xl - Spacing.md, end = Spacing.xxl - Spacing.lg)
                         .graphicsLayer { alpha = 1f - menuReveal },
             )
-        }
-        AnimatedVisibility(
-            visible = searchShown && blurredBehindSearch != null,
-            enter = fadeIn(tween(SearchPanelBlurMillis)),
-            exit = fadeOut(tween(SearchPanelBlurMillis)),
-        ) {
-            blurredBehindSearch?.let {
-                Image(
-                    bitmap = it,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    // Smoothly stretched, so the small picture stays soft
-                    filterQuality = FilterQuality.Low,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
         }
         AnimatedVisibility(
             visible = !hidden && searchOpen,
@@ -816,9 +781,6 @@ val LocalOpenSearch = compositionLocalOf<() -> Unit> { {} }
 
 /** How far the top menu is shown, from 0 (hidden) to 1, for parts of a page that hide meanwhile */
 val LocalTopMenuReveal = compositionLocalOf<() -> Float> { { 0f } }
-
-// How fast the blurred screen fades in under the search panel
-internal const val SearchPanelBlurMillis = 300
 
 // How long the search panel takes to slide in or out
 private const val SearchPanelSlideMillis = 300

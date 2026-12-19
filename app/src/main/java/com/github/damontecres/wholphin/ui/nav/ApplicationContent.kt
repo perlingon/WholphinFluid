@@ -14,13 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,22 +70,8 @@ fun ApplicationContent(
 ) {
     // The top menu is shown when the app starts, with focus in it
     var drawerOpenOnStart by remember { mutableStateOf(true) }
-    // Everything drawn here (backdrop and page) is kept in a layer, so a blurred picture of it can
-    // be taken for behind the search panel (see LocalBlurredScreen)
-    val screenLayer = rememberGraphicsLayer()
-    // While the search panel is open the layer keeps the last screen without it, so the blurred
-    // picture never has the panel (or its results) in it
-    var searchPanelShown by remember { mutableStateOf(false) }
     Box(
-        modifier =
-            modifier.drawWithContent {
-                if (searchPanelShown) {
-                    drawContent()
-                } else {
-                    screenLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(screenLayer)
-                }
-            },
+        modifier = modifier,
     ) {
         val backdropStyle = preferences.appPreferences.interfacePreferences.backdropStyle
         val settingsOpen = navigationManager.backStack.lastOrNull() is Destination.Settings
@@ -163,8 +146,6 @@ fun ApplicationContent(
             hidden = current.fullScreen,
             settingsOpen = settingsOpen,
             onTopMenuFocusChange = { topMenuHasFocus = it },
-            blurredScreen = { blurredSnapshot(screenLayer) },
-            onSearchShownChange = { searchPanelShown = it },
         ) { contentModifier ->
             NavDisplay(
                 backStack = navigationManager.backStack,
