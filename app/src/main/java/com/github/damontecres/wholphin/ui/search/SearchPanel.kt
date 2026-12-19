@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,10 +62,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -481,14 +478,28 @@ private fun SearchHint(
     }
 }
 
-/** More on how to search: what can be searched (left) and how to write it (right) */
+/**
+ * More on how to search: a few whole searches, each with a short note on what it shows, and how
+ * the heading's words work. [person] and [collection] are filled in from the library; an example
+ * that needs one the library hasn't got is left out
+ */
 @Composable
 private fun SearchHelpDialog(
     person: String?,
     collection: String?,
     onDismiss: () -> Unit,
 ) {
-    val rows = stringArrayResource(R.array.search_help_rows)
+    val examples =
+        stringArrayResource(R.array.search_help_examples).mapNotNull { row ->
+            val search = row.substringBefore('|')
+            val note = row.substringAfter('|')
+            when {
+                "[person]" in search -> person?.let { search.replace("[person]", it) }
+                "[collection]" in search -> collection?.let { search.replace("[collection]", it) }
+                else -> search
+            }?.let { it to note }
+        }
+    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha)
     BasicDialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -498,89 +509,51 @@ private fun SearchHelpDialog(
                 text = stringResource(R.string.search_help_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = Spacing.xs),
             )
-            rows.forEach { row ->
-                val what = row.substringBefore('|')
-                val how = row.substringAfter('|')
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = what,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha),
-                        modifier = Modifier.width(HelpWhatWidth),
-                    )
-                    HelpHow(how, person, collection)
+            Text(
+                text = stringResource(R.string.search_help_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+            )
+            examples.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                    pair.forEach { (search, note) ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = search,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier =
+                                    Modifier
+                                        .background(Color.White.copy(alpha = .12f), RoundedCornerShape(50))
+                                        .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                            )
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = muted,
+                                modifier = Modifier.padding(start = Spacing.sm, top = 2.dp),
+                            )
+                        }
+                    }
+                    // An odd last example keeps its column's width
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            Text(
+                text = stringResource(R.string.search_help_heading_tip),
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
             val okFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { okFocus.tryRequestFocus() }
             TextButton(
                 stringRes = R.string.search_help_ok,
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.End).padding(top = Spacing.sm).focusRequester(okFocus),
-            )
-        }
-    }
-}
-
-/**
- * How to write it: {word} as a tag pill, ~word~ muted (like och/eller in the heading), the rest
- * plain. [person] and [collection] in a pill are filled in from the library; a pill that needs
- * one the library hasn't got is left out
- */
-@Composable
-private fun HelpHow(
-    text: String,
-    person: String?,
-    collection: String?,
-) {
-    val style = MaterialTheme.typography.bodyMedium
-    val color = MaterialTheme.colorScheme.onSurface
-    val muted = color.copy(alpha = HelpMutedAlpha)
-    val pills =
-        Regex("\\{([^}]*)\\}")
-            .findAll(text)
-            .mapNotNull { match ->
-                val word = match.groupValues[1]
-                when {
-                    "[person]" in word -> person?.let { word.replace("[person]", it) }
-                    "[collection]" in word -> collection?.let { word.replace("[collection]", it) }
-                    else -> word
-                }
-            }.toList()
-    // The plain text before the pills; its ":" only while pills follow
-    val lead =
-        text
-            .substringBefore('{')
-            .trim()
-            .let { if (pills.isEmpty()) it.removeSuffix(":") else it }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (lead.isNotEmpty()) {
-            Text(
-                text =
-                    buildAnnotatedString {
-                        lead.split('~').forEachIndexed { index, part ->
-                            if (index % 2 == 1) withStyle(SpanStyle(color = muted)) { append(part) } else append(part)
-                        }
-                    },
-                style = style,
-                color = color,
-            )
-        }
-        pills.forEach { word ->
-            Text(
-                text = word,
-                style = style,
-                color = color,
-                maxLines = 1,
-                modifier =
-                    Modifier
-                        .background(Color.White.copy(alpha = .12f), RoundedCornerShape(50))
-                        .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                modifier = Modifier.align(Alignment.End).focusRequester(okFocus),
             )
         }
     }
@@ -610,9 +583,8 @@ private fun endsWithFoundWord(
 private const val FoundWordPauseMs = 2000L
 private const val FoundWordMinLength = 3
 
-// The help dialog's muted text and the width of its left column
+// The help dialog's muted text
 private const val HelpMutedAlpha = .6f
-private val HelpWhatWidth = 200.dp
 
 // The hint's text colour beside the voice button, and the help dialog's width
 private const val HintAlpha = .7f
@@ -622,7 +594,7 @@ private const val HintAlpha = .7f
 private const val HintChangeMillis = 45_000L
 private const val HintChangeTries = 5
 private const val HintFadeMillis = 1200
-private val HelpDialogWidth = 680.dp
+private val HelpDialogWidth = 560.dp
 
 /**
  * A recent search as a pill. While its row has focus, a button to remove it shows before it (left);

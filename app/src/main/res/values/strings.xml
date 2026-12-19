@@ -1325,18 +1325,16 @@
     </string-array>
     <string name="search_help_title">How to search</string>
     <!-- What can be searched | how; in "how", {a} is shown as a tag pill and ~a~ muted (like och/eller in the heading) -->
-    <string-array name="search_help_rows">
-        <item>Title|part of the title is enough</item>
-        <item>People|the last name is often enough: {[person]} {[person] in the 90s}</item>
-        <item>Genre, tag or collection|{horror} {space} {[collection]}</item>
-        <item>Only movies or shows|{movies from the 90s} {shows with horses}</item>
-        <item>Years and decades|{2024} {released in the 90s} {2010 to 2015}</item>
-        <item>When it is set|{set in the 80s} {1800s}</item>
-        <item>Your lists|{on my list} {my favorites}</item>
-        <item>Every word must match|horror ~and~ comedy</item>
-        <item>Any of the words|horror ~or~ comedy</item>
-        <item>Require or remove a word|press the word in the heading</item>
+    <string-array name="search_help_examples">
+        <item>[person] in the 90s|person and years</item>
+        <item>horror or thriller|any of the words</item>
+        <item>shows with horses|only shows</item>
+        <item>set in the 80s|when it is set</item>
+        <item>[collection]|collection</item>
+        <item>comedy on my list|your list</item>
     </string-array>
+    <string name="search_help_intro">Type or say it the way you think, for example:</string>
+    <string name="search_help_heading_tip">Press a word in the heading to require or remove it.</string>
     <string name="search_help_ok">OK</string>
     <string name="search_new">New search</string>
     <!-- The hint beside the voice button: an example search in quotes, made from the library's own genres and tags when it can -->
