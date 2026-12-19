@@ -311,16 +311,16 @@ fun SearchPanel(
                             .onFocusChanged { hintFocused = it.hasFocus },
                 )
                 if (helpOpen) {
-                    val examples = remember { viewModel.helpExamples() }
+                    val fixed = remember { viewModel.helpExamples() }
                     val tried = remember { viewModel.triedExamples() }
                     SearchHelpDialog(
-                        person = examples.first,
-                        collection = examples.second,
+                        current = example,
                         tried = tried,
-                        onExample = { example ->
+                        fixed = fixed,
+                        onExample = { search ->
                             helpOpen = false
-                            query = example
-                            searchNow(example)
+                            query = search
+                            searchNow(search)
                         },
                         onDismiss = { helpOpen = false },
                     )
@@ -491,26 +491,24 @@ private fun SearchHint(
  */
 @Composable
 private fun SearchHelpDialog(
-    person: String?,
-    collection: String?,
+    current: String,
     tried: List<HintExample>,
+    fixed: List<HintExample>,
     onExample: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val fixed =
-        stringArrayResource(R.array.search_help_examples).mapNotNull { row ->
-            val search = row.substringBefore('|')
-            val note = row.substringAfter('|')
-            when {
-                "[person]" in search -> person?.let { search.replace("[person]", it) }
-                "[collection]" in search -> collection?.let { search.replace("[collection]", it) }
-                else -> search
-            }?.let { HintExample(it, note) }
-        }
-    // The library's own tried examples first, one of each kind, then the app's own of other kinds
-    val ownKinds = tried.distinctBy { it.note }.shuffled().take(HELP_TRIED_EXAMPLES)
+    // The example the hint shows now first, so it is found here again; then the library's own
+    // tried examples, one of each kind, then the app's own (also tried) of other kinds
+    val shown = tried.firstOrNull { it.text == current } ?: fixed.firstOrNull { it.text == current } ?: HintExample(current, "")
+    val ownKinds =
+        tried
+            .filter { it.note != shown.note }
+            .distinctBy { it.note }
+            .shuffled()
+            .take(HELP_TRIED_EXAMPLES - 1)
+    val kinds = ownKinds.map { it.note } + shown.note
     val examples =
-        (ownKinds + fixed.filter { example -> ownKinds.none { it.note == example.note } })
+        (listOf(shown) + ownKinds + fixed.filter { it.note !in kinds })
             .distinctBy { it.text.lowercase() }
             .take(HELP_EXAMPLES)
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha)

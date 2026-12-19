@@ -1316,6 +1316,10 @@ class SearchViewModel
                     lines.filter { it.startsWith("E\t") }.mapNotNull { line ->
                         line.split('\t').takeIf { it.size == 3 }?.let { HintExample(it[2], it[1]) }
                     }
+                helpFixed =
+                    lines.filter { it.startsWith("F\t") }.mapNotNull { line ->
+                        line.split('\t').takeIf { it.size == 3 }?.let { HintExample(it[2], it[1]) }
+                    }
                 hintPeople = lines.filter { it.startsWith("P\t") }.map { it.substring(2) }
                 System.currentTimeMillis() - at < HINT_KEEP_MS && hintExamples.isNotEmpty()
             } catch (ex: Exception) {
@@ -1330,6 +1334,7 @@ class SearchViewModel
                 val lines =
                     listOf(System.currentTimeMillis().toString()) +
                         hintExamples.map { "E\t${it.note}\t${it.text}" } +
+                        helpFixed.map { "F\t${it.note}\t${it.text}" } +
                         hintPeople.map { "P\t$it" }
                 file.writeText(lines.joinToString("\n"))
             } catch (ex: Exception) {
@@ -1405,25 +1410,54 @@ class SearchViewModel
                         .awaitAll()
                         .filterNotNull()
                 }
-            if (found.isNotEmpty()) {
+            // The app's own examples for the help, with a person and a collection of the library,
+            // tried the same way
+            val surname = hintPeople.randomOrNull()?.trim()?.substringAfterLast(' ')
+            val collection =
+                CollectionNames
+                    .allShown()
+                    .filter { it.length <= HINT_LABEL_MAX && '·' !in it && it.none(Char::isDigit) }
+                    .randomOrNull()
+            val fixed =
+                context.resources.getStringArray(R.array.search_help_examples).mapNotNull { row ->
+                    val search = row.substringBefore('|')
+                    when {
+                        "[person]" in search -> surname?.let { search.replace("[person]", it) }
+                        "[collection]" in search -> collection?.let { search.replace("[collection]", it) }
+                        else -> search
+                    }?.let { HintExample(it, row.substringAfter('|')) }
+                }
+            val fixedFound =
+                coroutineScope {
+                    fixed.map { example -> async { example.takeIf { findsSomething(it.text) } } }.awaitAll().filterNotNull()
+                }
+            if (found.isNotEmpty() || fixedFound.isNotEmpty()) {
                 hintExamples = found
+                helpFixed = fixedFound
                 saveHints()
             }
-            Timber.d("Search hints: %d of %d examples find something", found.size, candidates.size)
+            Timber.d("Search hints: %d of %d examples find something", found.size + fixedFound.size, candidates.size + fixed.size)
         }
 
         // Example searches known to find something (see loadHintWords)
         @Volatile
         private var hintExamples: List<HintExample> = emptyList()
 
+        // The app's own help examples that find something in this library (see loadHintWords)
+        @Volatile
+        private var helpFixed: List<HintExample> = emptyList()
+
         /** Whether [example] finds any movie or show, as the search would */
         private suspend fun findsSomething(example: String): Boolean =
             try {
-                val people = peopleIn(example)
-                val phrases = phrasesIn(example)
-                listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES).any { type ->
-                    moviesOrShows(example, type, HashMap(), people, phrases, emptySet()).isNotEmpty()
-                }
+                // "serier med hästar": only the shows, for "hästar"
+                val typed = typeFilter(example, libraryNamesAtStart(example))
+                val text = typed?.second ?: example
+                val people = peopleIn(text)
+                val phrases = phrasesIn(text)
+                listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES)
+                    .filter { typed == null || it in typed.first }
+                    .any { type -> moviesOrShows(text, type, HashMap(), people, phrases, emptySet()).isNotEmpty() }
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
@@ -1485,19 +1519,8 @@ class SearchViewModel
             return kinds.random().invoke()
         }
 
-        /**
-         * Examples from the library for the help dialog: a last name of someone in many titles,
-         * and a short collection name; null where there is none
-         */
-        fun helpExamples(): Pair<String?, String?> {
-            val surname = hintPeople.randomOrNull()?.trim()?.substringAfterLast(' ')
-            val collection =
-                CollectionNames
-                    .allShown()
-                    .filter { it.length <= HINT_LABEL_MAX && '·' !in it && it.none(Char::isDigit) }
-                    .randomOrNull()
-            return surname to collection
-        }
+        /** The app's own help examples that find something here, a person and collection filled in */
+        fun helpExamples(): List<HintExample> = helpFixed
 
         /**
          * The library's tag, genre and collection names of two words or more that [query] starts
