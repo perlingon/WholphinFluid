@@ -1382,10 +1382,6 @@ class SearchViewModel
         }
 
         /**
-         * Whether the library has a tag or genre named exactly [text] (any case). Only once the
-         * tags and genres have been read (at the start); until then false
-         */
-        /**
          * The library's tag, genre and collection names of two words or more that [query] starts
          * with (lower case), so "Filmer om film" or "film noir" isn't read as a type word
          */
@@ -1397,6 +1393,10 @@ class SearchViewModel
                 .filterTo(HashSet()) { ' ' in it && (text == it || text.startsWith("$it ")) }
         }
 
+        /**
+         * Whether the library has a tag or genre named exactly [text] (any case). Only once the
+         * tags and genres have been read (at the start); until then false
+         */
         fun isLibraryLabel(text: String): Boolean {
             val known = labels ?: return false
             return known.tags.any { it.equals(text, ignoreCase = true) } || known.genres.any { it.equals(text, ignoreCase = true) }
