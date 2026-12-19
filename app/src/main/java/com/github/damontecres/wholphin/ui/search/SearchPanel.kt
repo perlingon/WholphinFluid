@@ -215,7 +215,6 @@ fun SearchPanel(
         }
     }
 
-
     BackHandler {
         if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
     }
@@ -727,7 +726,6 @@ private const val PanelDarken = .55f
 // backdrop's tint it is
 private const val ResultsTintAlpha = .45f
 private const val ResultsDarken = .4f
-
 
 /**
  * Ignores the OK press that was already held down when this appeared (its repeats and its
