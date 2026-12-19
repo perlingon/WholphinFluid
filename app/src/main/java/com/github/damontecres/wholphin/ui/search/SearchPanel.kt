@@ -777,7 +777,7 @@ private const val PanelDarken = .55f
 
 // How strongly the results' colour tint shows over the page, and how much darker than the
 // backdrop's tint it is
-private const val ResultsTintAlpha = .7f
+private const val ResultsTintAlpha = 1f
 
 // The dark fade behind the results' heading: how dark at the top, and where it ends (share of
 // the height)
