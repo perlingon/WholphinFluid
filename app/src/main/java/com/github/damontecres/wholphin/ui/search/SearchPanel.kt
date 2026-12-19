@@ -234,6 +234,10 @@ fun SearchPanel(
                     // The page shows through beside the panel under a dark version of the results'
                     // colour tint. Laid out over the whole screen, so the tint lines up with the
                     // backdrop's
+                    // An even dark layer, as dark as the bottom of the top menu's fade, there from
+                    // the moment the panel opens; the colour tint goes over it
+                    val fade = shown()
+                    if (fade > 0f) drawRect(color = Color.Black, alpha = ResultsDimAlpha * fade)
                     // The results' colour tint comes and goes as the panel slides
                     val background = shown() * resultsBackground
                     val alpha = ResultsTintAlpha * background
@@ -244,20 +248,6 @@ fun SearchPanel(
                             lerp(tint.second, Color.Black, ResultsDarken),
                             lerp(tint.third, Color.Black, ResultsDarken),
                             alpha,
-                        )
-                    }
-                    // Darkest at the top, so the search's words always stand out, and at the bottom;
-                    // there from the moment the panel opens
-                    val fade = shown()
-                    if (fade > 0f) {
-                        drawRect(
-                            brush =
-                                Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = HeadingFadeAlpha * fade),
-                                    HeadingFadeEnd to Color.Transparent,
-                                    BottomFadeStart to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = BottomFadeAlpha * fade),
-                                ),
                         )
                     }
                 }.focusProperties {
@@ -779,14 +769,8 @@ private const val PanelDarken = .55f
 // backdrop's tint it is
 private const val ResultsTintAlpha = 1f
 
-// The dark fade behind the results' heading: how dark at the top, and where it ends (share of
-// the height)
-private const val HeadingFadeAlpha = .8f
-private const val HeadingFadeEnd = .35f
-
-// The dark fade at the bottom: where it starts (share of the height) and how dark at the edge
-private const val BottomFadeStart = .6f
-private const val BottomFadeAlpha = .75f
+// How dark the even layer behind the results is (as the bottom of the top menu's fade, TopMenuFade)
+private const val ResultsDimAlpha = .74f
 
 // How fast the results' background comes once something is typed
 private const val ResultsBackgroundMillis = 300
