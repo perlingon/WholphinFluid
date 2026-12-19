@@ -919,13 +919,14 @@
         <item>Prova: drama släppt på 80-talet</item>
     </string-array>
     <string name="search_help_title">Så kan du söka</string>
-    <string-array name="search_help_lines">
-        <item>Titel, eller en del av den</item>
-        <item>Personer: för- och efternamn</item>
-        <item>Genre, tema eller samling: \"skräck\", \"rymden\"</item>
-        <item>År och decennier: \"släppt på 90-talet\", \"2024\"</item>
-        <item>\"och\" kräver alla ord, \"eller\" räcker med ett</item>
-        <item>Tryck på ett ord i rubriken för att ta bort det eller kräva det</item>
+    <string-array name="search_help_rows">
+        <item>Titel|en del av titeln räcker</item>
+        <item>Personer|för- och efternamn</item>
+        <item>Genre, tema, samling|{skräck} {rymden}</item>
+        <item>År och decennier|{släppt på 90-talet} {2024}</item>
+        <item>Alla orden|skräck ~och~ komedi</item>
+        <item>Något av orden|skräck ~eller~ komedi</item>
+        <item>Kräva eller ta bort ord|tryck på ordet i rubriken</item>
     </string-array>
     <string name="search_help_ok">OK</string>
 </resources>

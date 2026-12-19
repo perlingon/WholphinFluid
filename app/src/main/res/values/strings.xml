@@ -1326,13 +1326,15 @@
         <item>Try: drama released in the 80s</item>
     </string-array>
     <string name="search_help_title">How to search</string>
-    <string-array name="search_help_lines">
-        <item>A title, or part of one</item>
-        <item>People: first and last name</item>
-        <item>Genre, theme or collection: \"horror\", \"space\"</item>
-        <item>Years and decades: \"released in the 90s\", \"2024\"</item>
-        <item>\"and\" needs every word, \"or\" needs one of them</item>
-        <item>Press a word in the heading to remove it or make it required</item>
+    <!-- What can be searched | how; in "how", {a} is shown as a tag pill and ~a~ muted (like och/eller in the heading) -->
+    <string-array name="search_help_rows">
+        <item>Title|part of the title is enough</item>
+        <item>People|first and last name</item>
+        <item>Genre, theme, collection|{horror} {space}</item>
+        <item>Years and decades|{released in the 90s} {2024}</item>
+        <item>Every word|horror ~and~ comedy</item>
+        <item>Any of the words|horror ~or~ comedy</item>
+        <item>Require or remove a word|press the word in the heading</item>
     </string-array>
     <string name="search_help_ok">OK</string>
 </resources>

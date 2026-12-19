@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,7 +57,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -427,10 +431,10 @@ private fun SearchHint(
     }
 }
 
-/** More on how to search: a title and a few short lines */
+/** More on how to search: what can be searched (left) and how to write it (right) */
 @Composable
 private fun SearchHelpDialog(onDismiss: () -> Unit) {
-    val lines = stringArrayResource(R.array.search_help_lines)
+    val rows = stringArrayResource(R.array.search_help_rows)
     BasicDialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -440,13 +444,20 @@ private fun SearchHelpDialog(onDismiss: () -> Unit) {
                 text = stringResource(R.string.search_help_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = Spacing.xs),
             )
-            lines.forEach { line ->
-                Text(
-                    text = "•  $line",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            rows.forEach { row ->
+                val what = row.substringBefore('|')
+                val how = row.substringAfter('|')
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = what,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha),
+                        modifier = Modifier.width(HelpWhatWidth),
+                    )
+                    HelpHow(how)
+                }
             }
             val okFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { okFocus.tryRequestFocus() }
@@ -459,27 +470,44 @@ private fun SearchHelpDialog(onDismiss: () -> Unit) {
     }
 }
 
-/**
- * Whether [query] ends with a whole word or phrase the search found: a tag or genre, a person or a
- * tag of several words
- */
-private fun endsWithFoundWord(
-    query: String,
-    labelWords: Set<String>,
-    people: Set<String>,
-    phrases: Set<String>,
-): Boolean {
-    if (query.isBlank() || query.last().isWhitespace()) return false
-    val text = query.lowercase()
-    return (labelWords + people + phrases).any { found ->
-        found.isNotBlank() &&
-            text.endsWith(found) &&
-            text.length.let { it == found.length || !text[it - found.length - 1].isLetterOrDigit() }
+/** How to write it: {word} as a tag pill, ~word~ muted (like och/eller in the heading), the rest plain */
+@Composable
+private fun HelpHow(text: String) {
+    val pills = Regex("\\{([^}]*)\\}").findAll(text).map { it.groupValues[1] }.toList()
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurface
+    if (pills.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            pills.forEach { word ->
+                Text(
+                    text = word,
+                    style = style,
+                    color = color,
+                    modifier =
+                        Modifier
+                            .background(Color.White.copy(alpha = .12f), RoundedCornerShape(50))
+                            .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                )
+            }
+        }
+    } else {
+        val muted = color.copy(alpha = HelpMutedAlpha)
+        Text(
+            text =
+                buildAnnotatedString {
+                    text.split('~').forEachIndexed { index, part ->
+                        if (index % 2 == 1) withStyle(SpanStyle(color = muted)) { append(part) } else append(part)
+                    }
+                },
+            style = style,
+            color = color,
+        )
     }
 }
 
-// How long a pause after a found word makes the next letter start a new word
-private const val FoundWordPauseMs = 1000L
+// The help dialog's muted text and the width of its left column
+private const val HelpMutedAlpha = .6f
+private val HelpWhatWidth = 184.dp
 
 // The hint's text colour beside the voice button, and the help dialog's width
 private const val HintAlpha = .7f
