@@ -459,6 +459,9 @@ fun SearchPanel(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    // The results go with the tint as the panel closes, rather than staying until
+                    // it has gone (they fade out in the first part of the slide)
+                    .graphicsLayer { alpha = ((shown() - ResultsFadeStart) / (1f - ResultsFadeStart)).coerceIn(0f, 1f) }
                     // With the panel folded away the results keep a margin at the screen's edge
                     .layout { measurable, constraints ->
                         val inset = (SearchResultsEdgeInset.roundToPx() * collapse).roundToInt()
@@ -781,6 +784,9 @@ private val RemoveButtonSize = 40.dp
 // How much of the screen's width the panel takes; the results get the rest. The panel's own
 // keyboard fits this width
 private const val SearchPanelWidthFraction = .3f
+
+// How far the panel still is in when the results have faded out as it closes (my guess)
+private const val ResultsFadeStart = .5f
 
 // How fast the panel folds away and back (my guess, as fast as it slides in)
 private const val SearchPanelCollapseMillis = 300
