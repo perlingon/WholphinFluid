@@ -490,7 +490,10 @@ fun SearchPanel(
             if (query.isNotBlank()) {
                 // The results start next to the panel, not at the screen's left edge, so rows
                 // line up with the heading rather than the screen's left margin
-                CompositionLocalProvider(LocalHeadlineInset provides Spacing.md) {
+                CompositionLocalProvider(
+                    LocalHeadlineInset provides Spacing.md,
+                    LocalResultsHiddenEnd provides { with(density) { resultsShift(panelWidth) * (1f - collapse) } },
+                ) {
                     SearchPage(
                         initialQuery = query,
                         userPreferences = preferences,

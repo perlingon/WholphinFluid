@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -539,6 +541,8 @@ fun SearchPage(
                                 val phrases by viewModel.searchPhrases.collectAsState()
                                 val required by viewModel.requiredWords.collectAsState()
                                 val optional by viewModel.optionalWords.collectAsState()
+                                var newSearchWidth by remember { mutableIntStateOf(0) }
+                                val hiddenEnd = LocalResultsHiddenEnd.current
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     SearchWordsHeading(
                                         query = query,
@@ -558,9 +562,13 @@ fun SearchPage(
                                     )
                                     // A new search is running; the results below are still the last one's
                                     if (!searchDone) {
+                                        // Moved in from the right while the search panel is out
+                                        // and the results' right end is off screen
                                         CircularProgress(
                                             Modifier
-                                                .padding(end = Spacing.md, bottom = Spacing.md)
+                                                .graphicsLayer {
+                                                    translationX = -(hiddenEnd() - newSearchWidth - Spacing.md.toPx()).coerceAtLeast(0f)
+                                                }.padding(end = Spacing.md, bottom = Spacing.md)
                                                 .size(SearchSpinnerSize),
                                         )
                                     }
@@ -573,7 +581,10 @@ fun SearchPage(
                                         icon = Icons.Default.Close,
                                         transparent = true,
                                         // Level with the words (the heading has this much below them)
-                                        modifier = Modifier.padding(end = Spacing.md, bottom = Spacing.md),
+                                        modifier =
+                                            Modifier
+                                                .onSizeChanged { newSearchWidth = it.width }
+                                                .padding(end = Spacing.md, bottom = Spacing.md),
                                     )
                                 }
                             }
@@ -1083,6 +1094,12 @@ private const val PlaceholderShade = .12f
 private const val PlaceholderAlphaLow = .5f
 private const val PlaceholderAlphaHigh = 1f
 private const val PlaceholderPulseMillis = 700
+
+/**
+ * How much of the results' right end is off screen (px), while the search panel is out and the
+ * results reach past the screen's edge (see SearchPanel)
+ */
+val LocalResultsHiddenEnd = compositionLocalOf<() -> Float> { { 0f } }
 
 // The spinner by the heading while a new search runs, and how faded the last results are meanwhile
 private val SearchSpinnerSize = 28.dp
