@@ -1252,6 +1252,7 @@
     <string name="menu_start">Start</string>
     <string name="search_panel_placeholder">Search movies, shows, people</string>
     <string name="clear_search_history">Clear search history</string>
+    <string name="clear_search_history_question">Clear search history?</string>
     <string name="keyboard_space">Space</string>
     <string name="keyboard_backspace">Backspace</string>
     <string name="keyboard_symbols_mode">\?123</string>

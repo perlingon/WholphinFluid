@@ -847,6 +847,7 @@
     <string name="menu_start">Start</string>
     <string name="search_panel_placeholder">Sök film, serie, person</string>
     <string name="clear_search_history">Rensa sökhistorik</string>
+    <string name="clear_search_history_question">Rensa sökhistoriken?</string>
     <string name="keyboard_space">Mellanslag</string>
     <string name="keyboard_backspace">Radera</string>
     <plurals name="search_row_movies">

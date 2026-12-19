@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,23 +42,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -67,7 +58,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
-import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
+import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
@@ -81,14 +72,13 @@ private const val SuggestionDelayMs = 150L
 /**
  * Search as a side panel over the current page, opened from Search in the top menu
  *
- * The panel on the left has the search box, the recent searches and a button to clear them. The
- * on-screen keyboard is placed on the left too, under the panel, so the results show live on the
- * right while typing. The panel opens with focus in the search box, which works as the search bar
- * at the top did before. The search options are fixed: one combined list of results, the voice
+ * The panel on the left has the voice search button at the top, the panel's own keyboard (always
+ * shown) and the recent searches, which scroll on their own under it. What is typed shows in the
+ * results' heading on the right, which update live while typing. The panel opens with focus on the
+ * keyboard's first key. The search options are fixed: one combined list of results, the voice
  * button shown and every type searched
  *
- * Back closes the keyboard, then goes back to the search box (from the recent searches or the
- * results), then closes the panel
+ * Back goes back to the keyboard (from the recent searches or the results), then closes the panel
  *
  * @param onClose close the panel, without opening anything
  * @param onOpenResult a result is being opened: close the panel
@@ -106,39 +96,54 @@ fun SearchPanel(
             .collectAsState(preferences)
             .value.appPreferences.interfacePreferences.searchPreferences
     val recentSearches = searchPrefs.recentSearchesList
-    val textFieldFocusRequester = remember { FocusRequester() }
+    val keyboardFocusRequester = remember { FocusRequester() }
+    var keyboardHasFocus by remember { mutableStateOf(false) }
+    // Each recent search's remove button
+    val removeFocusRequesters = remember(recentSearches.size) { List(recentSearches.size) { FocusRequester() } }
     val recentFocusRequesters = remember(recentSearches.size) { List(recentSearches.size) { FocusRequester() } }
-    // After removing a recent search, which one to focus once the list has updated
+    // After removing a recent search, the next one's remove button takes focus (the one before, at
+    // the end) once the list has updated
     var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(recentSearches) {
         val index = focusAfterRemove ?: return@LaunchedEffect
         focusAfterRemove = null
-        withFrameNanos { }
-        recentFocusRequesters
-            .getOrNull(index.coerceAtMost(recentFocusRequesters.size - 1))
-            ?.tryRequestFocus()
-            ?: textFieldFocusRequester.tryRequestFocus()
-    }
-
-    var query by rememberSaveable { mutableStateOf("") }
-    var isTextFieldFocused by remember { mutableStateOf(false) }
-    // The panel's own keyboard, at the bottom of the panel: shown and focused by OK on the search box
-    var keyboardShown by rememberSaveable { mutableStateOf(false) }
-    val keyboardFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(keyboardShown) {
-        if (keyboardShown) {
-            // It may not be laid out on the first frame
-            repeat(30) {
-                if (keyboardFocusRequester.tryRequestFocus()) return@LaunchedEffect
+        val target = index.coerceAtMost(recentSearches.size - 1)
+        if (target < 0) {
+            keyboardFocusRequester.tryRequestFocus()
+            return@LaunchedEffect
+        }
+        // The remove button only takes focus while its row has it: first the row, then the button
+        repeat(30) {
+            withFrameNanos { }
+            if (recentFocusRequesters.getOrNull(target)?.tryRequestFocus() == true) {
                 withFrameNanos { }
+                removeFocusRequesters.getOrNull(target)?.tryRequestFocus()
+                return@LaunchedEffect
             }
         }
     }
+
+    // Long press on a remove button asks before clearing the whole history
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        ConfirmDialog(
+            title = stringResource(R.string.clear_search_history_question),
+            body = null,
+            onCancel = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                viewModel.clearRecentSearches()
+                keyboardFocusRequester.tryRequestFocus()
+            },
+        )
+    }
+
+    var query by rememberSaveable { mutableStateOf("") }
     // Words offered above the keyboard for the word being typed
     val typing = currentWord(query)
-    val suggestions by produceState(emptyList<String>(), typing, keyboardShown) {
+    val suggestions by produceState(emptyList<String>(), typing) {
         value =
-            if (!keyboardShown || typing.isBlank()) {
+            if (typing.isBlank()) {
                 emptyList()
             } else {
                 // Typing on: only ask once the keys pause a moment
@@ -155,36 +160,22 @@ fun SearchPanel(
 
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
-        keyboardShown = false
         viewModel.addRecentSearch(searchQuery)
         searchNowSignal++
     }
 
-    // Opens with focus in the search box; OK opens the keyboard. The box may not be laid out on
-    // the first frame, so keep trying for a few frames
+    // Opens with focus on the keyboard's first key. It may not be laid out on the first frame, so
+    // keep trying for a few frames
     LaunchedEffect(Unit) {
         repeat(30) {
-            if (isTextFieldFocused) return@LaunchedEffect
-            textFieldFocusRequester.tryRequestFocus()
+            if (keyboardHasFocus) return@LaunchedEffect
+            keyboardFocusRequester.tryRequestFocus()
             withFrameNanos { }
         }
     }
 
     BackHandler {
-        when {
-            keyboardShown -> {
-                keyboardShown = false
-                textFieldFocusRequester.tryRequestFocus()
-            }
-
-            !isTextFieldFocused -> {
-                textFieldFocusRequester.tryRequestFocus()
-            }
-
-            else -> {
-                onClose()
-            }
-        }
+        if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
     }
 
     Row(
@@ -207,87 +198,53 @@ fun SearchPanel(
                 }.focusGroup(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(SearchPanelWidthFraction)
                     .background(SearchPanelColor)
-                    .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl, bottom = Spacing.lg)
+                    .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
                     .focusGroup(),
         ) {
+            VoiceSearchButton(
+                onSpeechResult = { spokenText ->
+                    query = spokenText
+                    searchNow(spokenText)
+                },
+                voiceInputManager = viewModel.voiceInputManager,
+                buttonSize = VoiceButtonSize,
+                iconSize = VoiceIconSize,
+            )
+            // The app's own keyboard, as the system keyboard can't be placed beside the results on
+            // every device
+            PanelKeyboard(
+                onType = { query += it },
+                onBackspace = { query = query.dropLast(1) },
+                onClear = { query = "" },
+                onSearch = { searchNow(query) },
+                suggestions = suggestions,
+                onSuggestion = { word, required ->
+                    viewModel.suggestionPicked(word, required)
+                    query = replaceCurrentWord(query, word)
+                },
+                modifier =
+                    Modifier
+                        .padding(top = Spacing.lg, bottom = Spacing.lg)
+                        .onFocusChanged { keyboardHasFocus = it.hasFocus }
+                        .focusRequester(keyboardFocusRequester),
+            )
+            // The recent searches scroll on their own, under the keyboard
             Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 modifier =
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .focusGroup()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = Spacing.lg),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    VoiceSearchButton(
-                        onSpeechResult = { spokenText ->
-                            query = spokenText
-                            searchNow(spokenText)
-                        },
-                        voiceInputManager = viewModel.voiceInputManager,
-                    )
-                    SearchEditTextBox(
-                        value = query,
-                        onValueChange = { query = it },
-                        onSearchClick = { searchNow(query) },
-                        // Typed into with the panel's own keyboard, so the d-pad moves focus, never the
-                        // cursor, and the system keyboard doesn't open
-                        readOnly = true,
-                        placeholder = stringResource(R.string.search_panel_placeholder),
-                        iconAtEnd = true,
-                        // While the panel's keyboard types, a blinking caret at the end shows the box is
-                        // being typed into, and where a space was typed
-                        visualTransformation = if (keyboardShown) rememberCaret(MaterialTheme.colorScheme.onPrimaryContainer) else null,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .focusRequester(textFieldFocusRequester)
-                                .onFocusChanged { isTextFieldFocused = it.isFocused }
-                                .onPreviewKeyEvent { event ->
-                                    val isActivationKey = event.key in listOf(Key.DirectionCenter, Key.Enter)
-                                    if (isActivationKey) {
-                                        if (event.type == KeyEventType.KeyUp) keyboardShown = true
-                                        true
-                                    } else if (event.key == Key.DirectionRight && query.isBlank()) {
-                                        // With no results to the right, right closes the panel
-                                        if (event.type == KeyEventType.KeyDown) onClose()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                },
-                    )
-                }
-                // The app's own keyboard, as the system keyboard can't be placed beside the results
-                // on every device. Focus stays on it until back closes it or the search key searches
-                if (keyboardShown) {
-                    PanelKeyboard(
-                        onType = { query += it },
-                        onBackspace = { query = query.dropLast(1) },
-                        onClear = { query = "" },
-                        onSearch = { searchNow(query) },
-                        suggestions = suggestions,
-                        onSuggestion = { word, required ->
-                            viewModel.suggestionPicked(word, required)
-                            query = replaceCurrentWord(query, word)
-                        },
-                        modifier =
-                            Modifier
-                                .padding(vertical = Spacing.sm)
-                                .focusRequester(keyboardFocusRequester),
-                    )
-                }
                 recentSearches.forEachIndexed { index, recent ->
                     key(recent) {
                         RecentSearchRow(
@@ -297,19 +254,14 @@ fun SearchPanel(
                                 searchNow(recent)
                             },
                             onRemove = {
-                                // Focus moves on to the next one (or the one before, at the end)
                                 focusAfterRemove = index
                                 viewModel.removeRecentSearch(recent)
                             },
-                            modifier = Modifier.focusRequester(recentFocusRequesters.getOrElse(index) { FocusRequester.Default }),
+                            onRemoveAll = { confirmClear = true },
+                            focusRequester = recentFocusRequesters.getOrElse(index) { FocusRequester.Default },
+                            removeFocusRequester = removeFocusRequesters.getOrElse(index) { FocusRequester.Default },
                         )
                     }
-                }
-                if (recentSearches.isNotEmpty()) {
-                    ClearHistoryButton(
-                        onClick = viewModel::clearRecentSearches,
-                        modifier = Modifier.padding(top = Spacing.md),
-                    )
                 }
             }
         }
@@ -336,8 +288,8 @@ fun SearchPanel(
                         },
                         onQueryChange = {
                             query = it
-                            // The last word removed: the results go, so focus goes back to the box
-                            if (it.isBlank()) textFieldFocusRequester.tryRequestFocus()
+                            // The last word removed: the results go, so focus goes back to the keyboard
+                            if (it.isBlank()) keyboardFocusRequester.tryRequestFocus()
                         },
                         modifier =
                             Modifier
@@ -350,29 +302,18 @@ fun SearchPanel(
     }
 }
 
-@Composable
-private fun ClearHistoryButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    PanelButton(onClick = onClick, modifier = modifier) {
-        Text(
-            text = stringResource(R.string.clear_search_history),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        )
-    }
-}
-
 /**
- * A recent search as a button. While it has focus, a button to remove it shows beside it (right)
+ * A recent search as a pill. While its row has focus, a button to remove it shows before it (left);
+ * the space for it is kept, so the pills line up
  */
 @Composable
 private fun RecentSearchRow(
     text: String,
     onClick: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier,
+    onRemoveAll: () -> Unit,
+    focusRequester: FocusRequester,
+    removeFocusRequester: FocusRequester,
 ) {
     var rowHasFocus by remember { mutableStateOf(false) }
     Row(
@@ -380,49 +321,65 @@ private fun RecentSearchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
+                .fillMaxWidth()
                 .onFocusChanged { rowHasFocus = it.hasFocus }
                 .focusGroup(),
     ) {
-        // A long search is cut short (…) so the remove button still fits beside it
-        PanelButton(onClick = onClick, modifier = modifier.weight(1f, fill = false)) {
+        Box(modifier = Modifier.size(RemoveButtonSize)) {
+            if (rowHasFocus) {
+                PanelButton(
+                    onClick = onRemove,
+                    onLongClick = onRemoveAll,
+                    shape = CircleShape,
+                    transparent = true,
+                    modifier = Modifier.fillMaxSize().focusRequester(removeFocusRequester),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.remove_recent_search),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+        // A long search is cut short (…)
+        PanelButton(
+            onClick = onClick,
+            shape = CircleShape,
+            modifier = Modifier.weight(1f, fill = false).focusRequester(focusRequester),
+        ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
             )
         }
-        if (rowHasFocus) {
-            PanelButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.remove_recent_search),
-                    modifier =
-                        Modifier
-                            .padding(Spacing.sm)
-                            .size(20.dp),
-                )
-            }
-        }
     }
 }
 
 /**
- * The panel's buttons: a dim rounded box, filled with the text colour while focused
+ * The panel's buttons: a dim box (or none), filled with the text colour while focused
  */
 @Composable
 private fun PanelButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(8.dp),
+    transparent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        onLongClick = onLongClick,
+        shape = ClickableSurfaceDefaults.shape(shape),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = .12f),
+                containerColor = if (transparent) Color.Transparent else Color.White.copy(alpha = .12f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.surface,
@@ -433,6 +390,10 @@ private fun PanelButton(
         content()
     }
 }
+
+private val VoiceButtonSize = 72.dp
+private val VoiceIconSize = 28.sp
+private val RemoveButtonSize = 40.dp
 
 // How much of the screen's width the panel takes; the results get the rest. The panel's own
 // keyboard fits this width
@@ -470,47 +431,3 @@ private val SearchPanelColor = Color(0xFF12110F)
 
 // Over the page beside the panel, until there are results
 private val SearchPanelPageDim = Color.Black.copy(alpha = .5f)
-
-/** How long the typing caret stays on, and off */
-private const val CARET_BLINK_MS = 530L
-
-/**
- * A blinking caret drawn after the text, for a box typed into with the panel's own keyboard (the
- * box itself doesn't have focus then, so it shows no cursor of its own)
- */
-@Composable
-private fun rememberCaret(color: Color): VisualTransformation {
-    var on by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(CARET_BLINK_MS)
-            on = !on
-        }
-    }
-    return remember(on, color) { CaretTransformation(if (on) color else Color.Transparent) }
-}
-
-private class CaretTransformation(
-    private val color: Color,
-) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val shown =
-            buildAnnotatedString {
-                append(text)
-                withStyle(SpanStyle(color = color, fontWeight = FontWeight.Light)) { append("|") }
-            }
-        val length = text.length
-        return TransformedText(
-            shown,
-            object : OffsetMapping {
-                override fun originalToTransformed(offset: Int) = offset
-
-                override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(length)
-            },
-        )
-    }
-
-    override fun equals(other: Any?) = other is CaretTransformation && other.color == color
-
-    override fun hashCode() = color.hashCode()
-}

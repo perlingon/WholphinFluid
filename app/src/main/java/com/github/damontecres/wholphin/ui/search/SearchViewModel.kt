@@ -2158,7 +2158,7 @@ internal fun wholeWords(text: String) =
 // similar name
 private const val FREQUENT_PERSON_MIN_MATCH = 310
 
-private const val MAX_RECENT_SEARCHES = 8
+private const val MAX_RECENT_SEARCHES = 20
 
 // Collections asked for by a word, and the most of them a word stands for
 private const val COLLECTION_LOOKUP_LIMIT = 20
