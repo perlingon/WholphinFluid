@@ -670,7 +670,7 @@ private const val PanelGlowShare = .6f
 private const val PanelDarken = .35f
 
 // How strongly the results' colour tint shows over the page, and how fast it fades in
-private const val ResultsTintAlpha = .2f
+private const val ResultsTintAlpha = .4f
 private const val ResultsTintMillis = 400
 
 // How far the panel slides in from the left as it opens, as a share of its width, and how long
