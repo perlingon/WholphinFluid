@@ -138,13 +138,20 @@ fun NavButton(
     large: Boolean = false,
     // An icon before the text
     icon: ImageVector? = null,
+    // No background until focused
+    transparent: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = if (selected) NavButtonSelectedAlpha else NavButtonAlpha),
+                containerColor =
+                    when {
+                        transparent -> Color.Transparent
+                        selected -> Color.White.copy(alpha = NavButtonSelectedAlpha)
+                        else -> Color.White.copy(alpha = NavButtonAlpha)
+                    },
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.surface,
