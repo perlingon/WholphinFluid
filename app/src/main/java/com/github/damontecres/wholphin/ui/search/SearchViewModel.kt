@@ -323,6 +323,17 @@ class SearchViewModel
                 }
                 if (combined) {
                     searchJobs += searchCombined(query)
+                } else if (typed == null && searchTypeOf(query!!) != null) {
+                    // Only a type word ("serier"): that kind of titles, the newest added first
+                    val kinds = searchTypeOf(query)!!
+                    state.value.includedSearchableTypes.forEach { type ->
+                        if (type in kinds && type in NewestTypes) {
+                            searchJobs += newestOf(query, type, generation)
+                        } else {
+                            _state.value.results[type] = SearchResult.Success(emptyList())
+                        }
+                    }
+                    return
                 } else {
                     state.value.includedSearchableTypes.forEach { type ->
                         if (typed != null && type !in typed.first) {
@@ -558,6 +569,37 @@ class SearchViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception searching for $type")
+                    if (generation == searchGeneration) _state.value.results[type] = SearchResult.Error(ex)
+                }
+            }
+
+        /** The newest added titles of [type], for a search of only a type word */
+        private fun newestOf(
+            query: String,
+            type: BaseItemKind,
+            generation: Int,
+        ): Job =
+            viewModelScope.launchIO {
+                try {
+                    val request =
+                        GetItemsRequest(
+                            recursive = true,
+                            includeItemTypes = listOf(type),
+                            fields = SlimItemFields,
+                            sortBy = listOf(ItemSortBy.DATE_CREATED),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            limit = SEARCH_LIMIT,
+                            enableTotalRecordCount = false,
+                        )
+                    val items = api.libraryApi.getItems(request).toBaseItems(api, false)
+                    if (generation == searchGeneration) {
+                        _state.value.results[type] = SearchResult.Success(items)
+                        rememberIfDone(query, generation)
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.e(ex, "Exception listing the newest $type")
                     if (generation == searchGeneration) _state.value.results[type] = SearchResult.Error(ex)
                 }
             }
@@ -1299,14 +1341,14 @@ class SearchViewModel
         @Volatile
         private var hintPeople: List<String> = emptyList()
 
-        // The examples and people found last time, kept on disk for a week per server user and
+        // The examples and people found last time, kept on disk for 25 days per server user and
         // language, so the hint has real examples straight away
         private fun hintFile(): File? {
             val userId = serverRepository.currentUser?.id ?: return null
             return File(context.filesDir, "search_hints_${userId}_${Locale.getDefault().language}.txt")
         }
 
-        /** Reads the saved examples; true when they are still fresh (less than a week old) */
+        /** Reads the saved examples; true when they are still fresh (less than 25 days old) */
         private fun readSavedHints(): Boolean {
             val file = hintFile()?.takeIf { it.exists() } ?: return false
             return try {
@@ -1346,7 +1388,7 @@ class SearchViewModel
 
         private suspend fun loadHintWords() {
             if (hintWords != null) return
-            // Saved less than a week ago: used as they are. Older ones are shown while new ones
+            // Saved less than 25 days ago: used as they are. Older ones are shown while new ones
             // are made
             if (readSavedHints()) {
                 hintWords = emptyList()
@@ -1415,10 +1457,12 @@ class SearchViewModel
             // The app's own examples for the help, with a person and a collection of the library,
             // tried the same way
             val surname = hintPeople.randomOrNull()?.trim()?.substringAfterLast(' ')
+            // A collection in the app's language, without the emoji its name may start with
             val collection =
                 CollectionNames
-                    .allShown()
-                    .filter { it.length <= HINT_LABEL_MAX && '·' !in it && it.none(Char::isDigit) }
+                    .translated()
+                    .map { withoutEmoji(it) }
+                    .filter { it.isNotEmpty() && it.length <= HINT_LABEL_MAX && '·' !in it && it.none(Char::isDigit) }
                     .randomOrNull()
             val fixed =
                 context.resources.getStringArray(R.array.search_help_examples).mapNotNull { row ->
@@ -2086,11 +2130,14 @@ private const val HINT_LABEL_MAX = 18
 // without the plugin
 private const val HINT_CANDIDATES = 16
 
-// The saved hints' layout; older files are made again
-private const val HINT_FILE_VERSION = 2
+// The kinds of titles a search of only a type word lists, newest first
+private val NewestTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE)
 
-// How long the tried examples are kept before they are made again: a week
-private const val HINT_KEEP_MS = 7L * 24 * 60 * 60 * 1000
+// The saved hints' layout; older files are made again
+private const val HINT_FILE_VERSION = 3
+
+// How long the tried examples are kept before they are made again: 25 days
+private const val HINT_KEEP_MS = 25L * 24 * 60 * 60 * 1000
 private const val HINT_FALLBACK_WORDS = 20
 private const val HINT_PREFIXES = "abdfhklmprst"
 private const val HINT_PREFIX_COUNT = 6
@@ -2201,6 +2248,24 @@ internal fun typeFilter(
     val rest = words.drop(i).joinToString(" ")
     return if (rest.isBlank()) null else kinds to rest
 }
+
+/** [text] without emoji (and the joiners and variation marks they come with), trimmed */
+internal fun withoutEmoji(text: String): String =
+    buildString {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val type = Character.getType(cp)
+            val emoji =
+                type == Character.OTHER_SYMBOL.toInt() ||
+                    type == Character.SURROGATE.toInt() ||
+                    cp == 0x200D ||
+                    cp in 0xFE00..0xFE0F ||
+                    cp in 0x1F3FB..0x1F3FF
+            if (!emoji) appendCodePoint(cp)
+            i += Character.charCount(cp)
+        }
+    }.replace(Regex("\\s+"), " ").trim()
 
 /** An example search for the hint and the help, with a short note on what it shows */
 data class HintExample(

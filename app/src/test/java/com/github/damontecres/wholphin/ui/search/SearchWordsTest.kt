@@ -255,4 +255,11 @@ class SearchWordsTest {
             EarliestRelease = null
         }
     }
+
+    @Test
+    fun emojiAreTakenOutOfNames() {
+        assertEquals("Places", withoutEmoji("\uD83C\uDF0D Places"))
+        assertEquals("Boats and ships", withoutEmoji("Boats \u26F5\uFE0F and ships"))
+        assertEquals("Plain name", withoutEmoji("Plain name"))
+    }
 }

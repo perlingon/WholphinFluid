@@ -748,6 +748,9 @@ object CollectionNames {
     /** Every collection's name to show (see [shown]), library names included */
     fun allShown(): List<String> = names.values.toList() + names.keys
 
+    /** The collections' names in the app's language (Media Insights' translations) */
+    fun translated(): List<String> = names.values.toList()
+
     /**
      * The name to show for a collection named [name] in the library. A leading emoji of the
      * library's name stays in front ("⏳ Eras"), as the Collections pages order and size by it

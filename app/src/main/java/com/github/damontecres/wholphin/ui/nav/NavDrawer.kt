@@ -97,6 +97,7 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.main.menuLabel
 import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
 import com.github.damontecres.wholphin.ui.search.SearchPanel
+import com.github.damontecres.wholphin.ui.search.SearchViewModel
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.toServerString
@@ -320,6 +321,9 @@ fun NavDrawer(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
+    // The search panel's model is made at start, not when the panel first opens, so its example
+    // searches are ready (and saved) before the panel is used
+    val searchViewModel: SearchViewModel = hiltViewModel(key = "search_panel_${server.id}_${user.id}")
     val serviceState by viewModel.serviceState.collectAsState()
     val state by viewModel.state.collectAsState()
     // A negative index is a built-in page, >=0 is a library
@@ -638,6 +642,7 @@ fun NavDrawer(
                     searchOpen = false
                 },
                 modifier = Modifier.fillMaxSize(),
+                viewModel = searchViewModel,
             )
         }
     }
