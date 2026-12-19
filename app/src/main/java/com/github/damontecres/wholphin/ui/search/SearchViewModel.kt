@@ -79,6 +79,7 @@ import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import timber.log.Timber
+import java.io.File
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
@@ -1298,8 +1299,48 @@ class SearchViewModel
         @Volatile
         private var hintPeople: List<String> = emptyList()
 
+        // The examples and people found last time, kept on disk for a month per server user and
+        // language, so the hint has real examples straight away
+        private fun hintFile(): File? {
+            val userId = serverRepository.currentUser?.id ?: return null
+            return File(context.filesDir, "search_hints_${userId}_${Locale.getDefault().language}.txt")
+        }
+
+        /** Reads the saved examples; true when they are still fresh (less than a month old) */
+        private fun readSavedHints(): Boolean {
+            val file = hintFile()?.takeIf { it.exists() } ?: return false
+            return try {
+                val lines = file.readLines()
+                val at = lines.firstOrNull()?.toLongOrNull() ?: return false
+                hintExamples = lines.filter { it.startsWith("E\t") }.map { it.substring(2) }
+                hintPeople = lines.filter { it.startsWith("P\t") }.map { it.substring(2) }
+                System.currentTimeMillis() - at < HINT_KEEP_MS && hintExamples.isNotEmpty()
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not read the saved search hints")
+                false
+            }
+        }
+
+        private fun saveHints() {
+            val file = hintFile() ?: return
+            try {
+                file.writeText(
+                    (listOf(System.currentTimeMillis().toString()) + hintExamples.map { "E\t$it" } + hintPeople.map { "P\t$it" })
+                        .joinToString("\n"),
+                )
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not save the search hints")
+            }
+        }
+
         private suspend fun loadHintWords() {
             if (hintWords != null) return
+            // Saved less than a month ago: used as they are. Older ones are shown while new ones
+            // are made
+            if (readSavedHints()) {
+                hintWords = emptyList()
+                return
+            }
             // People: those in the most titles whose names start with a few letters (the plugin),
             // else the app's own list of people in two or more titles, most titles first
             val letters = HINT_PREFIXES.toList().shuffled().take(HINT_PREFIX_COUNT)
@@ -1360,7 +1401,10 @@ class SearchViewModel
                         .awaitAll()
                         .filterNotNull()
                 }
-            hintExamples = found
+            if (found.isNotEmpty()) {
+                hintExamples = found
+                saveHints()
+            }
             Timber.d("Search hints: %d of %d examples find something", found.size, candidates.size)
         }
 
@@ -1999,6 +2043,9 @@ private const val HINT_LABEL_MAX = 18
 // How many example searches are made and tried at the start, and how many library names are used
 // without the plugin
 private const val HINT_CANDIDATES = 12
+
+// How long the tried examples are kept before they are made again: about a month
+private const val HINT_KEEP_MS = 30L * 24 * 60 * 60 * 1000
 private const val HINT_FALLBACK_WORDS = 20
 private const val HINT_PREFIXES = "abdfhklmprst"
 private const val HINT_PREFIX_COUNT = 6
