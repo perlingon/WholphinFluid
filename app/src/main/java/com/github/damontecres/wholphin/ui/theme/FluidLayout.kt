@@ -113,12 +113,22 @@ object FluidLayout {
     /** True while a page that wants the wider backdrop image is shown (see backdropImageWidth) */
     var wideBackdrop by mutableStateOf(false)
 
+    /** True while a card of the home page's current row has focus (see backdropImageWidth) */
+    var smallBackdrop by mutableStateOf(false)
+
+    // Tuning value: the current row's backdrop image as a share of the usual width
+    private const val SMALL_BACKDROP_SHARE = 0.8f
+
     /**
      * Width of the sharp backdrop image: clamp(min, target, max), with the target tied to the
-     * screen's height and min/max shares of the screen width
+     * screen's height and min/max shares of the screen width. The home page's current row shows a
+     * smaller image
      */
     @Composable
-    fun backdropImageWidth(wide: Boolean = wideBackdrop): Dp {
+    fun backdropImageWidth(
+        wide: Boolean = wideBackdrop,
+        small: Boolean = smallBackdrop,
+    ): Dp {
         val configuration = LocalConfiguration.current
         val vw = configuration.screenWidthDp.dp
         val vh = configuration.screenHeightDp.dp
@@ -126,7 +136,8 @@ object FluidLayout {
         val widthTarget = vh * 1.6f
         // The movie page allows a wider image than the rest of the app (home, libraries)
         val widthMax = vw * if (wide) 0.72f else 0.6f
-        return widthTarget.coerceIn(widthMin, widthMax)
+        val width = widthTarget.coerceIn(widthMin, widthMax)
+        return if (small && !wide) width * SMALL_BACKDROP_SHARE else width
     }
 
     /**
@@ -152,7 +163,7 @@ object FluidLayout {
         val widthMin = vw * 0.3f
         val widthMax = vw * 0.45f
         // Always the carousels' image width, so the text is as wide on the movie page as there
-        val imageWidth = backdropImageWidth(wide = false)
+        val imageWidth = backdropImageWidth(wide = false, small = false)
         val imageStart = vw - rightMargin() - imageWidth
         val target = imageStart + imageWidth * reachIntoImage - leftMargin()
         return target.coerceIn(widthMin, widthMax)

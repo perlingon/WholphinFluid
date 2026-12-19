@@ -454,6 +454,18 @@ fun HomePageContent(
     LaunchedEffect(onUpdateBackdrop, focusedItem) {
         focusedItem?.let { onUpdateBackdrop.invoke(it) }
     }
+    // A card of the current row has a smaller backdrop image
+    val focusedRow =
+        if (position.row >= 0) {
+            homeRows.getOrNull(position.row)
+        } else {
+            homeRows.firstOrNull { it is HomeRowLoadingState.Success && it.items.isNotEmpty() }
+        }
+    val currentRowFocused = (focusedRow as? HomeRowLoadingState.Success)?.rowType is HomeRowConfig.Current
+    DisposableEffect(currentRowFocused) {
+        FluidLayout.smallBackdrop = currentRowFocused
+        onDispose { FluidLayout.smallBackdrop = false }
+    }
     // A new movie or series says so in the screen's corner, where the clock is
     val cornerItem = focusedItem?.takeIf { it.cardNoteInCorner }
     DisposableEffect(cornerItem) {
