@@ -59,11 +59,12 @@ fun SearchPageCard(
                 modifier = modifier.padding(horizontal = Spacing.sm),
                 cardHeight = Cards.heightEpisode,
                 imageOverlay = {
-                    // Bottom right: the series logo can be bottom left on an episode's own picture
+                    // Top right: the series logo can be bottom left on an episode's own picture, and
+                    // the episode number is bottom right
                     if (people.isNotEmpty()) {
                         SearchPeopleStack(
                             people = people,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.sm),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.sm),
                         )
                     }
                 },

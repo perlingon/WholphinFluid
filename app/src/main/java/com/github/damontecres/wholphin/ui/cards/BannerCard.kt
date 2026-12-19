@@ -45,6 +45,7 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.joinNotBlank
@@ -218,7 +219,30 @@ fun BannerCard(
                     noteArg?.let { stringResource(res, it) }
                         ?: stringResource(res)
                 }
-            if (played || cornerText != null || cornerTextAlt != null || note != null) {
+            // An episode's number sits in the bottom right corner; notes, the watched mark and
+            // a show's unwatched count stay top right
+            val episodeNumber =
+                if (note == null && item?.type == BaseItemKind.EPISODE) {
+                    when {
+                        prefs.seasonNum && prefs.episodeNum -> listOf(cornerTextAlt, cornerText).joinNotBlank(" ")
+                        prefs.seasonNum -> cornerTextAlt
+                        prefs.episodeNum -> cornerText
+                        else -> null
+                    }?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            val topText =
+                when {
+                    note != null -> note
+                    item?.type == BaseItemKind.EPISODE -> null
+                    // TODO this is based on episodeUnplayedCornerText
+                    prefs.unwatchedCount -> cornerText
+                    else -> null
+                }
+            val showWatched =
+                played && (playPercent <= 0 || playPercent >= 100) && prefs.watchedIndicator.contains(cardImageType)
+            if (showWatched || topText != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -227,27 +251,11 @@ fun BannerCard(
                             .align(Alignment.TopEnd)
                             .padding(Spacing.xs),
                 ) {
-                    if (played && (playPercent <= 0 || playPercent >= 100) && prefs.watchedIndicator.contains(cardImageType)) {
+                    if (showWatched) {
                         WatchedIcon(Modifier.size(24.dp))
                     }
-                    val text =
-                        if (note != null) {
-                            note
-                        } else if (item?.type == BaseItemKind.EPISODE) {
-                            when {
-                                prefs.seasonNum && prefs.episodeNum -> listOf(cornerTextAlt, cornerText).joinNotBlank(" ")
-                                prefs.seasonNum -> cornerTextAlt
-                                prefs.episodeNum -> cornerText
-                                else -> null
-                            }
-                        } else if (prefs.unwatchedCount) {
-                            // TODO this is based on episodeUnplayedCornerText
-                            cornerText
-                        } else {
-                            null
-                        }
-                    if (text != null) {
-                        CardBadge(text)
+                    if (topText != null) {
+                        CardBadge(topText)
                     }
                 }
             }
@@ -290,6 +298,20 @@ fun BannerCard(
                 PlayedPercentBar(
                     percent = playPercent,
                     modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+            if (episodeNumber != null) {
+                CardBadge(
+                    episodeNumber,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                start = Spacing.xs,
+                                end = Spacing.xs,
+                                // Above the progress bar when there is one
+                                bottom = if (showProgress) EpisodeNumberAboveProgress else Spacing.xs,
+                            ),
                 )
             }
             imageOverlay()
@@ -408,3 +430,6 @@ object OpenedFromHeaderRow {
 private const val WIDE_CARD_RATIO = 1.5f
 
 // White text on the accent colour from this contrast up (prefers white over the 4.5 text rule)
+
+// The progress bar's height with its own padding, plus the usual gap
+private val EpisodeNumberAboveProgress = Cards.playedPercentHeight + 12.dp + Spacing.xs

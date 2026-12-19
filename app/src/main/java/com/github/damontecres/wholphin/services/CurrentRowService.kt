@@ -837,8 +837,9 @@ object CurrentRow {
                 }
             }
 
+            // The next episode keeps its episode number
             Kind.NEXT_UP -> {
-                R.string.current_note_next_episode
+                null
             }
 
             Kind.NEW_SEASON -> {
