@@ -1,0 +1,39 @@
+package com.github.damontecres.wholphin.ui.search.words
+
+/** The search's words in Swedish (see [SearchLanguage]) */
+internal val Swedish =
+    SearchLanguage(
+        and = setOf("och"),
+        or = setOf("eller"),
+        releaseVerbs =
+            listOf(
+                "gjord",
+                "gjorda",
+                "släppt",
+                "släppta",
+                "utgiven",
+                "utgivna",
+                "inspelad",
+                "inspelade",
+                "kom ut",
+                "kommit ut",
+                "premiär",
+                "hade premiär",
+                "från",
+            ),
+        settingVerbs =
+            listOf(
+                "utspelar sig",
+                "utspelas",
+                "som utspelar sig",
+                "som utspelas",
+                "utspelade sig",
+                "som utspelade sig",
+                "handlingen utspelar sig",
+            ),
+        prepositions = setOf("på", "i", "under"),
+        between = setOf("mellan"),
+        spanWords = setOf("till"),
+        decadeEndings = mapOf("-tal" to "-talet", "-talet" to "-talet"),
+        shortForms = mapOf("romkom" to "romcom"),
+    )

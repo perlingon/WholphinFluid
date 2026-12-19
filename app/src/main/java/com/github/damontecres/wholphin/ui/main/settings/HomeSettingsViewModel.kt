@@ -792,7 +792,9 @@ class HomeSettingsViewModel
                                     it.config.updateViewOptions(preset.liveTv)
                                 }
 
-                                is HomeRowConfig.CustomEndpoint -> {
+                                is HomeRowConfig.CustomEndpoint,
+                                is HomeRowConfig.Current,
+                                -> {
                                     it.config
                                 }
                             }

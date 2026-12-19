@@ -28,6 +28,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.CollectionTreeService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.NavigationManager
+import com.github.damontecres.wholphin.services.shownName
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
@@ -79,7 +80,7 @@ class InCollectionsViewModel
                         _collections.value =
                             tree.collections.values
                                 .filter { entry -> entry.children.any { it.id == itemId } }
-                                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.dto.name.orEmpty() })
+                                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.dto.shownName.orEmpty() })
                                 .map { entry ->
                                     InCollection(
                                         item = BaseItem(entry.dto, false),

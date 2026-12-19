@@ -1,0 +1,465 @@
+package com.github.damontecres.wholphin.ui.search
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.components.BackdropGlows
+import com.github.damontecres.wholphin.ui.components.ConfirmDialog
+import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
+import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
+import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
+import kotlinx.coroutines.delay
+
+// Suggestions are asked for once the keys pause this long
+private const val SuggestionDelayMs = 150L
+
+/**
+ * Search as a side panel over the current page, opened from Search in the top menu
+ *
+ * The panel on the left has the voice search button at the top, the panel's own keyboard (always
+ * shown) and the recent searches, which scroll on their own under it. What is typed shows in the
+ * results' heading on the right, which update live while typing. The panel opens with focus on the
+ * keyboard's first key. The search options are fixed: one combined list of results, the voice
+ * button shown and every type searched
+ *
+ * Back goes back to the keyboard (from the recent searches or the results), then closes the panel
+ *
+ * @param onClose close the panel, without opening anything
+ * @param onOpenResult a result is being opened: close the panel
+ */
+@Composable
+fun SearchPanel(
+    preferences: UserPreferences,
+    onClose: () -> Unit,
+    onOpenResult: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SearchViewModel = hiltViewModel(key = "search_panel"),
+) {
+    val searchPrefs =
+        viewModel.userPreferencesService.flow
+            .collectAsState(preferences)
+            .value.appPreferences.interfacePreferences.searchPreferences
+    val recentSearches = searchPrefs.recentSearchesList
+    val keyboardFocusRequester = remember { FocusRequester() }
+    var keyboardHasFocus by remember { mutableStateOf(false) }
+    // Each recent search's remove button
+    val removeFocusRequesters = remember(recentSearches.size) { List(recentSearches.size) { FocusRequester() } }
+    val recentFocusRequesters = remember(recentSearches.size) { List(recentSearches.size) { FocusRequester() } }
+    // After removing a recent search, the next one's remove button takes focus (the one before, at
+    // the end) once the list has updated
+    var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(recentSearches) {
+        val index = focusAfterRemove ?: return@LaunchedEffect
+        focusAfterRemove = null
+        val target = index.coerceAtMost(recentSearches.size - 1)
+        if (target < 0) {
+            keyboardFocusRequester.tryRequestFocus()
+            return@LaunchedEffect
+        }
+        // The remove button only takes focus while its row has it: first the row, then the button
+        repeat(30) {
+            withFrameNanos { }
+            if (recentFocusRequesters.getOrNull(target)?.tryRequestFocus() == true) {
+                withFrameNanos { }
+                removeFocusRequesters.getOrNull(target)?.tryRequestFocus()
+                return@LaunchedEffect
+            }
+        }
+    }
+
+    // Long press on a remove button asks before clearing the whole history
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        ConfirmDialog(
+            title = stringResource(R.string.clear_search_history_question),
+            body = null,
+            onCancel = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                viewModel.clearRecentSearches()
+                keyboardFocusRequester.tryRequestFocus()
+            },
+        )
+    }
+
+    var query by rememberSaveable { mutableStateOf("") }
+    // Words offered above the keyboard for the word being typed
+    val typing = currentWord(query)
+    val suggestions by produceState(emptyList<String>(), typing) {
+        value =
+            if (typing.isBlank()) {
+                emptyList()
+            } else {
+                // Typing on: only ask once the keys pause a moment
+                delay(SuggestionDelayMs)
+                viewModel.suggestions(typing)
+            }
+    }
+    // Each new value searches straight away and moves focus into the results
+    var searchNowSignal by remember { mutableIntStateOf(0) }
+    // The results are shown on the colour tint the screen had when the panel opened (the backdrop's
+    // background glows), not on whatever the backdrop changes to while browsing the results
+    val baseColor = MaterialTheme.colorScheme.background
+    val tint = remember { Triple(BackdropGlows.primary, BackdropGlows.secondary, BackdropGlows.tertiary) }
+    // The panel is a darker shade of the results' background: the base colour with the
+    // glow of the panel's corner (top left), darkened
+    val panelColor =
+        remember(baseColor, tint) {
+            val glow = tint.second
+            lerp(lerp(baseColor, glow.copy(alpha = 1f), glow.alpha * PanelGlowShare), Color.Black, PanelDarken)
+        }
+
+    fun searchNow(searchQuery: String) {
+        if (searchQuery.isBlank()) return
+        viewModel.addRecentSearch(searchQuery)
+        searchNowSignal++
+    }
+
+    // Opens with focus on the keyboard's first key. It may not be laid out on the first frame, so
+    // keep trying for a few frames
+    LaunchedEffect(Unit) {
+        repeat(30) {
+            if (keyboardHasFocus) return@LaunchedEffect
+            keyboardFocusRequester.tryRequestFocus()
+            withFrameNanos { }
+        }
+    }
+
+    val slideIn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { slideIn.animateTo(1f, tween(PanelSlideMillis, easing = FastOutSlowInEasing)) }
+
+    BackHandler {
+        if (!keyboardHasFocus) keyboardFocusRequester.tryRequestFocus() else onClose()
+    }
+
+    Row(
+        modifier =
+            modifier
+                .drawBehind {
+                    // Laid out over the whole screen, so the tint lines up with the backdrop's
+                    if (query.isNotBlank()) {
+                        drawTint(baseColor, tint.first, tint.second, tint.third)
+                    } else {
+                        // Until there are results the page shows through beside the panel, under a
+                        // dark fade like the top menu's
+                        drawRect(SearchPanelFade)
+                    }
+                }.focusProperties {
+                    // Focus stays in the panel and its results, it doesn't reach the page behind
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Left ||
+                            requestedFocusDirection == FocusDirection.Right ||
+                            requestedFocusDirection == FocusDirection.Up ||
+                            requestedFocusDirection == FocusDirection.Down
+                        ) {
+                            cancelFocusChange()
+                        }
+                    }
+                }.focusGroup(),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(SearchPanelWidthFraction)
+                    // The panel slides in a little as it opens; the fade behind it stays put, so
+                    // no edge of it is seen moving
+                    .graphicsLayer { translationX = -size.width * PanelSlideShare * (1f - slideIn.value) }
+                    .background(panelColor)
+                    .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
+                    .focusGroup(),
+        ) {
+            VoiceSearchButton(
+                onSpeechResult = { spokenText ->
+                    query = spokenText
+                    searchNow(spokenText)
+                },
+                voiceInputManager = viewModel.voiceInputManager,
+                buttonSize = VoiceButtonSize,
+                iconSize = VoiceIconSize,
+            )
+            // The app's own keyboard, as the system keyboard can't be placed beside the results on
+            // every device
+            PanelKeyboard(
+                onType = { query += it },
+                onBackspace = { query = query.dropLast(1) },
+                onClear = { query = "" },
+                onSearch = { searchNow(query) },
+                suggestions = suggestions,
+                onSuggestion = { word, required ->
+                    viewModel.suggestionPicked(word, required)
+                    query = replaceCurrentWord(query, word)
+                },
+                modifier =
+                    Modifier
+                        .padding(top = Spacing.lg, bottom = Spacing.lg)
+                        .onFocusChanged { keyboardHasFocus = it.hasFocus }
+                        .focusRequester(keyboardFocusRequester),
+            )
+            // The recent searches scroll on their own, under the keyboard
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .focusGroup()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = Spacing.lg),
+            ) {
+                recentSearches.forEachIndexed { index, recent ->
+                    key(recent) {
+                        RecentSearchRow(
+                            text = recent,
+                            onClick = {
+                                query = recent
+                                searchNow(recent)
+                            },
+                            onRemove = {
+                                focusAfterRemove = index
+                                viewModel.removeRecentSearch(recent)
+                            },
+                            onRemoveAll = { confirmClear = true },
+                            focusRequester = recentFocusRequesters.getOrElse(index) { FocusRequester.Default },
+                            removeFocusRequester = removeFocusRequesters.getOrElse(index) { FocusRequester.Default },
+                        )
+                    }
+                }
+            }
+        }
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+        ) {
+            if (query.isNotBlank()) {
+                // The results start next to the panel, not at the screen's left edge, so rows
+                // line up with the heading rather than the screen's left margin
+                CompositionLocalProvider(LocalHeadlineInset provides Spacing.md) {
+                    SearchPage(
+                        initialQuery = query,
+                        userPreferences = preferences,
+                        viewModel = viewModel,
+                        externalQuery = query,
+                        searchNowSignal = searchNowSignal,
+                        onOpenResult = {
+                            viewModel.addRecentSearch(query)
+                            onOpenResult()
+                        },
+                        onQueryChange = {
+                            query = it
+                            // The last word removed: the results go, so focus goes back to the keyboard
+                            if (it.isBlank()) keyboardFocusRequester.tryRequestFocus()
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = Spacing.lg),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A recent search as a pill. While its row has focus, a button to remove it shows before it (left);
+ * the space for it is kept, so the pills line up
+ */
+@Composable
+private fun RecentSearchRow(
+    text: String,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    onRemoveAll: () -> Unit,
+    focusRequester: FocusRequester,
+    removeFocusRequester: FocusRequester,
+) {
+    var rowHasFocus by remember { mutableStateOf(false) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { rowHasFocus = it.hasFocus }
+                .focusGroup(),
+    ) {
+        Box(modifier = Modifier.size(RemoveButtonSize)) {
+            if (rowHasFocus) {
+                PanelButton(
+                    onClick = onRemove,
+                    onLongClick = onRemoveAll,
+                    shape = CircleShape,
+                    transparent = true,
+                    modifier = Modifier.fillMaxSize().focusRequester(removeFocusRequester),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.remove_recent_search),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+        // A long search is cut short (…)
+        PanelButton(
+            onClick = onClick,
+            shape = CircleShape,
+            modifier = Modifier.weight(1f, fill = false).focusRequester(focusRequester),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            )
+        }
+    }
+}
+
+/**
+ * The panel's buttons: a dim box (or none), filled with the text colour while focused
+ */
+@Composable
+private fun PanelButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(8.dp),
+    transparent: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = if (transparent) Color.Transparent else Color.White.copy(alpha = .12f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        modifier = modifier,
+    ) {
+        content()
+    }
+}
+
+private val VoiceButtonSize = 72.dp
+private val VoiceIconSize = 28.sp
+private val RemoveButtonSize = 40.dp
+
+// How much of the screen's width the panel takes; the results get the rest. The panel's own
+// keyboard fits this width
+private const val SearchPanelWidthFraction = .3f
+
+/**
+ * The backdrop's background tint, as the backdrop draws it (see Backdrop): the theme background with
+ * a colour glow in three corners
+ */
+private fun DrawScope.drawTint(
+    base: Color,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+) {
+    drawRect(color = base)
+    listOf(
+        secondary to Offset(0f, 0f),
+        primary to Offset(size.width, size.height),
+        tertiary to Offset(size.width, 0f),
+    ).forEach { (color, center) ->
+        drawRect(
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(color, Color.Transparent),
+                    center = center,
+                    radius = size.width * 0.8f,
+                ),
+        )
+    }
+}
+
+// How much of the corner glow the panel's colour takes, and how much darker than the results it is
+private const val PanelGlowShare = .6f
+private const val PanelDarken = .35f
+
+// How far the panel slides in from the left as it opens, as a share of its width, and how long
+private const val PanelSlideShare = .125f
+private const val PanelSlideMillis = 300
+
+// Over the page while the panel is open and nothing is searched: like the top menu's fade, but
+// from the left (the panel's side)
+private val SearchPanelFade =
+    Brush.horizontalGradient(
+        0f to Color.Black.copy(alpha = .74f),
+        1f to Color.Black.copy(alpha = .18f),
+    )

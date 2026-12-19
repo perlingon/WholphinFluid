@@ -8,6 +8,7 @@ import androidx.compose.runtime.SideEffect
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.cards.LocalEpisodeCardsShowSeason
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ object BackdropPrebaker {
     ) {
         // Each request goes to the front of the queue, so the first item is asked for last
         items.filterNotNull().take(count).asReversed().forEach { item ->
-            request(backdropImageUrl(item, imageUrlService))
+            request(backdropImageUrl(item, imageUrlService, episodeOwnPicture = true))
         }
     }
 
@@ -98,7 +99,7 @@ object BackdropPrebaker {
         timeoutMs: Long,
     ) {
         if (item == null || synchronized(this) { baker } == null) return
-        val imageUrl = backdropImageUrl(item, imageUrlService)
+        val imageUrl = backdropImageUrl(item, imageUrlService, episodeOwnPicture = true)
         if (imageUrl.isNullOrBlank()) return
         withTimeoutOrNull(timeoutMs) {
             finished.first { synchronized(this@BackdropPrebaker) { done.get(imageUrl) } != null }
@@ -142,9 +143,10 @@ object BackdropPrebaker {
 @Composable
 fun PrebakeBackdrop(item: BaseItem?) {
     val imageUrlService = LocalImageUrlService.current
+    val episodeOwnPicture = LocalEpisodeCardsShowSeason.current
     LaunchedEffect(item?.id) {
         if (item != null) {
-            BackdropPrebaker.request(backdropImageUrl(item, imageUrlService))
+            BackdropPrebaker.request(backdropImageUrl(item, imageUrlService, episodeOwnPicture))
         }
     }
 }
@@ -153,7 +155,8 @@ fun PrebakeBackdrop(item: BaseItem?) {
 private fun backdropImageUrl(
     item: BaseItem,
     imageUrlService: ImageUrlService,
-): String? = imageUrlService.getPageBackdropUrl(item)
+    episodeOwnPicture: Boolean,
+): String? = imageUrlService.getPageBackdropUrl(item, episodeOwnPicture)
 
 /**
  * Hands the prebaker the current recipe for baking a backdrop, and takes it away again when the

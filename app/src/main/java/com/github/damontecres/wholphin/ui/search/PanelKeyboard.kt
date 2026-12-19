@@ -1,0 +1,320 @@
+package com.github.damontecres.wholphin.ui.search
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.tryRequestFocus
+
+// The digits and symbols, in place of the letters. Backspace follows the last row
+private val SymbolRows =
+    listOf(
+        "1234567890",
+        "-/:;()&@\"'",
+        ",.!?#%+*=_",
+    )
+
+// Backspace, after the last row of letters, is this many keys wide, and so are the mode switch and
+// the search key in the bottom row (the space bar fills the rest)
+private const val WideKeyWidth = 2
+
+// The search key, at the end of the bottom row
+private const val SearchKeyWidth = WideKeyWidth
+
+private val KeyHeight = 40.dp
+private val KeyGap = Spacing.xs
+
+// A focused key grows a little
+private const val FocusedKeyScale = 1.12f
+
+private class KeySpec(
+    val width: Int,
+    val onClick: () -> Unit,
+    val onLongClick: (() -> Unit)? = null,
+    // The search key stands out in the accent colour
+    val primary: Boolean = false,
+    val content: @Composable () -> Unit,
+)
+
+/**
+ * An on-screen keyboard inside the search panel, used with the d-pad, on a lighter plate. It fits
+ * the panel's width, and its letters follow the app's language (see keyboard.xml). It types
+ * straight into the search, so the results update with each key. Focus stays on it: moving past
+ * the end of a row comes back in at its other end, and past the top or bottom row at the other.
+ * Long press on backspace clears the search
+ *
+ * @param onType adds the text at the end of the search
+ * @param onBackspace removes the last character
+ * @param onClear empties the search
+ * @param onSearch the search key
+ * @param suggestions words offered for the word being typed, in a row above the keys
+ * @param onSuggestion puts a suggestion in place of the word being typed; true when long pressed,
+ *   to add it as a word the results must match
+ */
+@Composable
+fun PanelKeyboard(
+    onType: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+    suggestions: List<String> = emptyList(),
+    onSuggestion: (String, Boolean) -> Unit = { _, _ -> },
+) {
+    var symbols by rememberSaveable { mutableStateOf(false) }
+    val layout = stringResource(R.string.panel_keyboard_rows)
+    val letterRows = remember(layout) { layout.split('|').filter { it.isNotEmpty() } }
+    val charRows = if (symbols) SymbolRows else letterRows
+
+    val backspaceLabel = stringResource(R.string.keyboard_backspace)
+    val searchLabel = stringResource(R.string.search)
+    val spaceLabel = stringResource(R.string.keyboard_space)
+    val modeLabel = stringResource(if (symbols) R.string.keyboard_letters_mode else R.string.keyboard_symbols_mode)
+
+    val rows: List<List<KeySpec>> =
+        charRows.mapIndexed { index, chars ->
+            val keys = chars.map { c -> KeySpec(1, { onType(c.toString()) }) { CharLabel(c) } }
+            if (index == charRows.lastIndex) {
+                keys +
+                    KeySpec(WideKeyWidth, onBackspace, onClear) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_backspace),
+                            contentDescription = backspaceLabel,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+            } else {
+                keys
+            }
+        }
+    // Every key is the same width, set by the widest row, so the keyboard fills the panel's width
+    val columns = maxOf(rows.maxOf { row -> row.sumOf { it.width } }, 2 * WideKeyWidth + 2)
+    val allRows =
+        rows +
+            listOf(
+                listOf(
+                    KeySpec(WideKeyWidth, { symbols = !symbols }) { TextLabel(modeLabel) },
+                    KeySpec(columns - 2 * WideKeyWidth, { onType(" ") }) { TextLabel(spaceLabel) },
+                    KeySpec(SearchKeyWidth, onSearch, primary = true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            TextLabel(searchLabel)
+                        }
+                    },
+                ),
+            )
+    // Every key of the top row, and the one last focused there: down from the suggestions, and
+    // after picking one, focus goes back to it
+    val topKeys = remember(allRows.first().size) { List(allRows.first().size) { FocusRequester() } }
+    var lastTopKey by remember { mutableIntStateOf(0) }
+    val backToTopRow = { (topKeys.getOrNull(lastTopKey) ?: topKeys.first()).tryRequestFocus() }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(KeyGap),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(KeyboardPlateColor, RoundedCornerShape(10.dp))
+                .padding(Spacing.sm)
+                // Focus moves out of the keyboard like anywhere else: right from the last key goes
+                // to the results, up to the search box
+                .focusGroup(),
+    ) {
+        // The row keeps its place while empty, so the keys don't move as suggestions come and go
+        if (suggestions.isEmpty()) {
+            Spacer(Modifier.height(KeyHeight + Spacing.xs - KeyGap))
+        } else {
+            SuggestionRow(
+                suggestions = suggestions,
+                onClick = {
+                    onSuggestion(it, false)
+                    backToTopRow()
+                },
+                // A long press adds the word as one the results must match
+                onLongClick = {
+                    onSuggestion(it, true)
+                    backToTopRow()
+                },
+                down = topKeys.getOrNull(lastTopKey) ?: topKeys.first(),
+            )
+        }
+        allRows.forEachIndexed { rowIndex, keys ->
+            val missing = columns - keys.sumOf { it.width }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(KeyGap),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                // A row with fewer keys than the widest is centred
+                if (missing > 0) Spacer(Modifier.weight(missing / 2f))
+                keys.forEachIndexed { keyIndex, key ->
+                    KeySurface(
+                        onClick = key.onClick,
+                        onLongClick = key.onLongClick,
+                        primary = key.primary,
+                        modifier =
+                            Modifier
+                                .weight(key.width.toFloat())
+                                .then(
+                                    if (rowIndex == 0) {
+                                        Modifier
+                                            .focusRequester(topKeys[keyIndex])
+                                            .onFocusChanged { if (it.isFocused) lastTopKey = keyIndex }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                    ) {
+                        key.content()
+                    }
+                }
+                if (missing > 0) Spacer(Modifier.weight(missing / 2f))
+            }
+        }
+    }
+}
+
+/** The suggestions above the keys, as small pills; down goes back to [down] */
+@Composable
+private fun SuggestionRow(
+    suggestions: List<String>,
+    onClick: (String) -> Unit,
+    onLongClick: (String) -> Unit,
+    down: FocusRequester,
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(KeyGap),
+        contentPadding = PaddingValues(horizontal = Spacing.xs),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = Spacing.xs),
+    ) {
+        items(suggestions, key = { it }) { word ->
+            Surface(
+                onClick = { onClick(word) },
+                onLongClick = { onLongClick(word) },
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+                colors =
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = Color.White.copy(alpha = .12f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContentColor = MaterialTheme.colorScheme.surface,
+                    ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = FocusedKeyScale),
+                modifier =
+                    Modifier
+                        .height(KeyHeight)
+                        .focusProperties { this.down = down },
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxHeight().padding(horizontal = Spacing.sm),
+                ) {
+                    TextLabel(word)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharLabel(c: Char) {
+    Text(
+        text = c.toString(),
+        style = MaterialTheme.typography.titleMedium,
+    )
+}
+
+@Composable
+private fun TextLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun KeySurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    primary: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    // The same look as the panel's other buttons (the search key in the accent colour); the focused
+    // key grows a little (animated)
+    Surface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = if (primary) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .12f),
+                contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+                focusedContentColor = MaterialTheme.colorScheme.surface,
+            ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = FocusedKeyScale),
+        modifier = modifier.height(KeyHeight),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            content()
+        }
+    }
+}
+
+// The plate under the keys, a little lighter than the panel
+private val KeyboardPlateColor = Color.White.copy(alpha = .06f)

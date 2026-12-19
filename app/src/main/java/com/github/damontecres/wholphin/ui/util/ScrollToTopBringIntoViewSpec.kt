@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
  */
 class ScrollToTopBringIntoViewSpec(
     val spaceAbovePx: Float = 100f,
+    /** While true, something already fully in view stays where it is */
+    private val stayIfVisible: () -> Boolean = { false },
 ) : BringIntoViewSpec {
     override fun calculateScrollDistance(
         offset: Float,
@@ -39,6 +41,7 @@ class ScrollToTopBringIntoViewSpec(
 //            size,
 //            containerSize,
 //        )
+        if (stayIfVisible() && offset >= 0f && offset + size <= containerSize) return 0f
         return offset - spaceAbovePx
     }
 }

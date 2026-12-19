@@ -69,6 +69,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CoStarGroup
 import com.github.damontecres.wholphin.data.model.ConnectionPerson
 import com.github.damontecres.wholphin.data.model.ConnectionTheme
+import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.FontAwesome
@@ -507,7 +508,7 @@ fun ThemeCard(
     ) {
         GenreCard(
             genreId = theme.uuid,
-            name = theme.name,
+            name = CollectionNames.shown(theme.name) ?: theme.name,
             imageUrl = imageUrl,
             onClick = onClick,
             onLongClick = onLongClick,

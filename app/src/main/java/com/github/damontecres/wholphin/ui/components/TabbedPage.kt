@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,12 +14,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -27,7 +41,9 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.RememberedTabService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.nav.LocalTopMenuReveal
 import com.github.damontecres.wholphin.ui.nav.rememberDrawerSubmenu
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.ui.util.StringProvider
@@ -126,6 +142,11 @@ fun TabbedPage(
     tabs: List<TabDetails>,
     modifier: Modifier = Modifier,
     showTabs: Boolean = true,
+    buttonTabs: Boolean = false,
+    onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
+    startTab: Int? = null,
+    pageLabel: String? = null,
+    onHome: (() -> Unit)? = null,
     viewModel: TabViewModel =
         hiltViewModel<TabViewModel, TabViewModel.Factory>(
             key = "$itemId-${tabs.size}",
@@ -134,6 +155,14 @@ fun TabbedPage(
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
     val selectedTabIndex by viewModel.state.collectAsState()
+    // Opens at startTab rather than the remembered tab
+    var startTabSet by remember { mutableStateOf(startTab == null) }
+    LaunchedEffect(selectedTabIndex) {
+        if (!startTabSet && selectedTabIndex != UNSET && startTab != null) {
+            startTabSet = true
+            if (selectedTabIndex != startTab) viewModel.updateSelectedTabIndex(startTab)
+        }
+    }
     val isShowClock by viewModel.isShowClock.collectAsState(true)
     TabbedPage(
         selectedTabIndex = selectedTabIndex,
@@ -142,10 +171,20 @@ fun TabbedPage(
         isShowClock = isShowClock,
         modifier = modifier,
         showTabs = showTabs,
+        buttonTabs = buttonTabs,
+        onDownFromTabs = onDownFromTabs,
+        pageLabel = pageLabel,
+        onHome = onHome,
         tabContent = tabContent,
     )
 }
 
+/**
+ * @param buttonTabs show the tabs as a row of buttons (see [NavButtonRow]) instead of a tab row
+ * @param onDownFromTabs called on down from the row of buttons, with the selected tab; true when it
+ * moved focus itself
+ * @param onHome when given, a round Start (home) button before the page's label leads home
+ */
 @Composable
 fun TabbedPage(
     selectedTabIndex: Int,
@@ -154,8 +193,14 @@ fun TabbedPage(
     isShowClock: Boolean,
     modifier: Modifier = Modifier,
     showTabs: Boolean = true,
+    buttonTabs: Boolean = false,
+    onDownFromTabs: ((selectedTabIndex: Int) -> Boolean)? = null,
+    pageLabel: String? = null,
+    onHome: (() -> Unit)? = null,
     tabContent: @Composable (Int, TabDetails) -> Unit,
 ) {
+    val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
+    val currentOnDownFromTabs by rememberUpdatedState(onDownFromTabs)
     val endPadding =
         remember(isShowClock) {
             if (isShowClock) {
@@ -171,22 +216,68 @@ fun TabbedPage(
             selectedIndex = selectedTabIndex,
             onSelect = updateSelectedTabIndex,
         )
+    val topMenuReveal = LocalTopMenuReveal.current
+    val density = LocalDensity.current
+    // Height of the row of buttons, which is hidden while the top menu is shown
+    var buttonRowHeight by remember { mutableIntStateOf(0) }
+    val topMenuShown by remember { derivedStateOf { topMenuReveal() > 0.01f } }
+    val buttonRowAlpha by animateFloatAsState(
+        targetValue = if (topMenuShown) 0f else 1f,
+        animationSpec = tween(ButtonRowFadeMillis),
+        label = "buttonRowAlpha",
+    )
     Column(
-        modifier = modifier,
+        modifier =
+            modifier.graphicsLayer {
+                // While the top menu is shown, the page moves up into the hidden row's place, so
+                // the page's logo comes closer to the menu (keeping some room)
+                if (buttonTabs && showTabs && !tabsInDrawer) {
+                    val keep = with(density) { Spacing.lg.toPx() }
+                    translationY = -topMenuReveal() * (buttonRowHeight - keep).coerceAtLeast(0f)
+                }
+            },
     ) {
         AnimatedVisibility(
             showTabs && !tabsInDrawer,
             enter = expandVertically(),
             exit = shrinkVertically(),
+            modifier = Modifier.onSizeChanged { buttonRowHeight = it.height },
         ) {
-            TabRow(
-                selectedTabIndex = selectedTabIndex,
-                modifier =
-                    Modifier
-                        .padding(top = Spacing.md, bottom = Spacing.md, end = endPadding),
-                tabs = tabs,
-                onClick = updateSelectedTabIndex,
-            )
+            if (buttonTabs) {
+                NavButtonRow(
+                    selectedTabIndex = selectedTabIndex,
+                    tabs = tabs,
+                    onClick = updateSelectedTabIndex,
+                    label = pageLabel,
+                    onHome = onHome,
+                    modifier =
+                        Modifier
+                            // Hidden while the top menu is shown, with a quick fade
+                            .graphicsLayer { alpha = buttonRowAlpha }
+                            .onPreviewKeyEvent { event ->
+                                event.type == KeyEventType.KeyDown &&
+                                    event.key == Key.DirectionDown &&
+                                    currentOnDownFromTabs?.invoke(currentSelectedTabIndex) == true
+                            }
+                            // At the left, in line with the top menu's search button (the screen's
+                            // left margin, less the page's own small indent)
+                            .padding(
+                                start = (FluidLayout.leftMargin() - Spacing.sm).coerceAtLeast(Spacing.lg),
+                                top = Spacing.xl,
+                                bottom = Spacing.md,
+                                end = endPadding,
+                            ),
+                )
+            } else {
+                TabRow(
+                    selectedTabIndex = selectedTabIndex,
+                    modifier =
+                        Modifier
+                            .padding(top = Spacing.md, bottom = Spacing.md, end = endPadding),
+                    tabs = tabs,
+                    onClick = updateSelectedTabIndex,
+                )
+            }
         }
         selectedTabIndex.let { tabIndex ->
             if (tabIndex in tabs.indices) {
@@ -258,3 +349,5 @@ fun <T> KeyedTabbedPage(
         }
     }
 }
+
+private const val ButtonRowFadeMillis = 90

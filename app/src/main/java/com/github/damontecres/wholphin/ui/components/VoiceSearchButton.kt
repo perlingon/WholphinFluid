@@ -42,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -86,6 +88,8 @@ fun VoiceSearchButton(
     onSpeechResult: (String) -> Unit,
     voiceInputManager: VoiceInputManager?,
     modifier: Modifier = Modifier,
+    buttonSize: Dp = MinButtonSize,
+    iconSize: TextUnit = BUTTON_ICON_FONT_SIZE,
 ) {
     if (voiceInputManager == null || !voiceInputManager.isAvailable) return
 
@@ -160,10 +164,10 @@ fun VoiceSearchButton(
         },
         modifier =
             modifier.requiredSizeIn(
-                minWidth = MinButtonSize,
-                minHeight = MinButtonSize,
-                maxWidth = MinButtonSize,
-                maxHeight = MinButtonSize,
+                minWidth = buttonSize,
+                minHeight = buttonSize,
+                maxWidth = buttonSize,
+                maxHeight = buttonSize,
             ),
         contentPadding = PaddingValues(0.dp),
     ) {
@@ -175,7 +179,7 @@ fun VoiceSearchButton(
             Text(
                 text = stringResource(R.string.fa_microphone),
                 fontFamily = FontAwesome,
-                fontSize = BUTTON_ICON_FONT_SIZE,
+                fontSize = iconSize,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { contentDescription = voiceSearchDesc },
             )

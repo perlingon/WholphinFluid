@@ -2,6 +2,9 @@ package com.github.damontecres.wholphin.services
 
 import android.content.Context
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
@@ -10,6 +13,7 @@ import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.MediaInsightsPreferences
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
+import com.github.damontecres.wholphin.ui.components.startsWithEmoji
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -29,6 +33,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
 import java.io.File
 import java.util.Locale
@@ -168,6 +173,7 @@ class MediaInsightsService
          */
         fun prefetch(items: List<BaseItem?>) {
             if (latestSettings.disabled) return
+            refreshCollectionNames()
             val ids =
                 items
                     .filter { it?.type == BaseItemKind.MOVIE || it?.type == BaseItemKind.SERIES }
@@ -348,6 +354,177 @@ class MediaInsightsService
             }?.takeUnless { it.isEmpty }
         }
 
+        /**
+         * The people credited in two or more of the library's titles (any role) whose names match,
+         * best match first, from the plugin's person search. Null when the plugin isn't there (or is
+         * an older one), has library connections turned off, or the request failed
+         */
+        suspend fun searchPeople(
+            query: String,
+            limit: Int = 50,
+        ): List<UUID>? {
+            if (settings().disabled) return null
+            val base = api.baseUrl ?: return null
+            val url =
+                (base.trimEnd('/') + "/MediaInsights/Persons/Search")
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("query", query)
+                    .addQueryParameter("limit", limit.toString())
+                    .build()
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            json
+                                .decodeFromString<PersonSearchAnswer>(res.body.string())
+                                .people
+                                .mapNotNull { it.id.toUUIDOrNull() }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: person search failed")
+                    null
+                }
+            }
+        }
+
+        // Recent label searches by query and language, shared by the rows of one search (each row
+        // asks for the same one) and by searches typed again; kept for LABEL_SEARCH_KEEP_MS
+        private val labelSearches = LinkedHashMap<String, Pair<Long, Deferred<LabelSearch?>>>()
+
+        /**
+         * The library genres and tags whose name or translation into the app's language holds
+         * [query] as whole words, plus each word's matches for a search of several words. Null
+         * when the plugin isn't there, has this turned off or fails. Asked once for each query for a while; a failed answer isn't kept
+         */
+        suspend fun searchLabels(query: String): LabelSearch? {
+            val key = Locale.getDefault().language + "|" + query.trim().lowercase()
+            val now = System.currentTimeMillis()
+            val deferred =
+                synchronized(labelSearches) {
+                    labelSearches[key]
+                        ?.takeIf { (at, _) -> now - at < LABEL_SEARCH_KEEP_MS }
+                        ?.second
+                        ?: prefetchScope.async { fetchLabels(query) }.also {
+                            labelSearches[key] = now to it
+                            while (labelSearches.size > LABEL_SEARCH_CACHE_SIZE) labelSearches.remove(labelSearches.keys.first())
+                        }
+                }
+            val answer = deferred.await()
+            if (answer == null) synchronized(labelSearches) { if (labelSearches[key]?.second === deferred) labelSearches.remove(key) }
+            return answer
+        }
+
+        private suspend fun fetchLabels(query: String): LabelSearch? {
+            if (settings().disabled) return null
+            val base = api.baseUrl ?: return null
+            val url =
+                (base.trimEnd('/') + "/MediaInsights/Labels/Search")
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("query", query)
+                    .addQueryParameter("language", Locale.getDefault().language)
+                    .build()
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            json.decodeFromString<LabelSearch>(res.body.string())
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: genre and tag search failed")
+                    null
+                }
+            }
+        }
+
+        // When the collection names were last asked for
+        @Volatile
+        private var collectionNamesAt = 0L
+
+        /**
+         * Asks the plugin for the collection names in the app's language, in the background, when
+         * they were last asked for more than [RECHECK_MS] ago; [CollectionNames] then shows them
+         */
+        fun refreshCollectionNames() {
+            val now = System.currentTimeMillis()
+            if (now - collectionNamesAt < RECHECK_MS) return
+            collectionNamesAt = now
+            prefetchScope.launch {
+                if (settings().disabled) return@launch
+                val base = api.baseUrl ?: return@launch
+                val language = Locale.getDefault().language
+                val url =
+                    (base.trimEnd('/') + "/MediaInsights/Labels/Collections")
+                        .toHttpUrl()
+                        .newBuilder()
+                        .addQueryParameter("language", language)
+                        .build()
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            CollectionNames.set(json.decodeFromString<CollectionNamesAnswer>(res.body.string()).names)
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: collection names failed")
+                    collectionNamesAt = 0L
+                }
+            }
+        }
+
+        /**
+         * Genres, tags (in the app's language) and people credited in two or more titles with a
+         * word starting with [prefix], best first. Null when the plugin isn't there or fails
+         */
+        suspend fun suggest(
+            prefix: String,
+            limit: Int = 5,
+        ): List<String>? {
+            if (settings().disabled) return null
+            val base = api.baseUrl ?: return null
+            val url =
+                (base.trimEnd('/') + "/MediaInsights/Suggest")
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("prefix", prefix)
+                    .addQueryParameter("language", Locale.getDefault().language)
+                    .addQueryParameter("limit", limit.toString())
+                    .build()
+            return withContext(WholphinDispatchers.IO) {
+                try {
+                    okHttpClient.newCall(Request(url)).execute().use { res ->
+                        if (res.code == 200) {
+                            json
+                                .decodeFromString<SuggestAnswer>(res.body.string())
+                                .suggestions
+                                .map { it.text }
+                                .filter { it.isNotBlank() }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Media Insights: suggestions failed")
+                    null
+                }
+            }
+        }
+
         /** The type, "" when the plugin doesn't know it, or null when the request failed */
         private fun fetchSeriesType(itemId: UUID): String? {
             val base = api.baseUrl ?: return null
@@ -507,6 +684,110 @@ class MediaInsightsService
     }
 
 @kotlinx.serialization.Serializable
+private data class PersonSearchAnswer(
+    val people: List<FoundPersonAnswer> = emptyList(),
+)
+
+/** Genres, tags and collections (library names) a search found, see [MediaInsightsService.searchLabels] */
+@kotlinx.serialization.Serializable
+data class LabelSearch(
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val collections: List<String> = emptyList(),
+    val words: List<LabelWord> = emptyList(),
+)
+
+/** One word's genres, tags and collections in a search of several words */
+@kotlinx.serialization.Serializable
+data class LabelWord(
+    val word: String = "",
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val collections: List<String> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+private data class CollectionNamesAnswer(
+    val names: Map<String, String> = emptyMap(),
+)
+
+/** The name to show for this item: a collection's in the app's language (see [CollectionNames]) */
+val org.jellyfin.sdk.model.api.BaseItemDto.shownName: String?
+    get() = if (type == BaseItemKind.BOX_SET) CollectionNames.shown(name) else name
+
+/**
+ * The library's collection names in the app's language, from the Media Insights plugin (library
+ * name → name to show). Empty until asked for, or without the plugin: the library's names show
+ */
+object CollectionNames {
+    // Snapshot state, so every name on screen read through [shown] updates once the names arrive
+    private var names: Map<String, String> by mutableStateOf(emptyMap())
+
+    fun set(map: Map<String, String>) {
+        val lower = map.mapKeys { it.key.lowercase() }
+        if (lower != names) names = lower
+    }
+
+    /** The library names (lower case) of the collections whose name to show matches [regex] */
+    fun libraryNamesShowing(regex: Regex): List<String> = names.filterValues { regex.containsMatchIn(it) }.keys.toList()
+
+    /** Every collection's name to show (see [shown]), library names included */
+    fun allShown(): List<String> = names.values.toList() + names.keys
+
+    /**
+     * The name to show for a collection named [name] in the library. A leading emoji of the
+     * library's name stays in front ("⏳ Eras"), as the Collections pages order and size by it
+     */
+    fun shown(name: String?): String? {
+        if (name == null) return null
+        // A name with an abbreviation ("BOATS (based on a true story)") stays as it is
+        if (Abbreviation.containsMatchIn(name)) return name
+        val translated = names[name.lowercase()]?.trim()?.takeIf { it.isNotEmpty() } ?: return name
+        val prefix = emojiPrefix(name)
+        return if (prefix.isEmpty() ||
+            translated.startsWith(prefix.trim())
+        ) {
+            translated
+        } else {
+            prefix + translated.removePrefix(emojiPrefix(translated))
+        }
+    }
+
+    // A word of three or more capital letters; "TV" in "TV · Sitcoms" is left to translate
+    private val Abbreviation = Regex("(?<![\\p{L}\\p{N}])\\p{Lu}{3,}(?![\\p{L}\\p{N}])")
+
+    /** The leading emoji of a name with the space after it, or "" */
+    private fun emojiPrefix(name: String): String {
+        var end = 0
+        while (end < name.length) {
+            val rest = name.substring(end)
+            end +=
+                when {
+                    rest.startsWithEmoji() -> Character.charCount(rest.codePointAt(0))
+                    rest[0] == '\uFE0F' || rest[0] == '\u200D' || rest[0] == ' ' -> 1
+                    else -> break
+                }
+        }
+        return name.substring(0, end)
+    }
+}
+
+@kotlinx.serialization.Serializable
+private data class SuggestAnswer(
+    val suggestions: List<SuggestionAnswer> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+private data class SuggestionAnswer(
+    val text: String = "",
+)
+
+@kotlinx.serialization.Serializable
+private data class FoundPersonAnswer(
+    val id: String,
+)
+
+@kotlinx.serialization.Serializable
 private data class SeriesTypeAnswer(
     @kotlinx.serialization.SerialName("seriesType") val seriesType: String? = null,
 )
@@ -530,3 +811,6 @@ private data class ServerPlugin(
     @kotlinx.serialization.SerialName("Version") val version: String? = null,
     @kotlinx.serialization.SerialName("Status") val status: String? = null,
 )
+
+private const val LABEL_SEARCH_KEEP_MS = 10 * 60 * 1000L
+private const val LABEL_SEARCH_CACHE_SIZE = 50

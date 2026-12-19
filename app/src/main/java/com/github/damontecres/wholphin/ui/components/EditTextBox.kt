@@ -39,12 +39,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -219,10 +221,12 @@ fun EditTextBox(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     height: Dp = 40.dp,
+    trailingIcon: @Composable (() -> Unit)? = null,
     isInputValid: (String) -> Boolean = { true },
     supportingText: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    visualTransformation: VisualTransformation? = null,
 ) {
     val colors =
         TextFieldDefaults.colors(
@@ -256,7 +260,7 @@ fun EditTextBox(
             maxLines = 1,
             minLines = 1,
             visualTransformation =
-                if (keyboardOptions.keyboardType == KeyboardType.Password ||
+                visualTransformation ?: if (keyboardOptions.keyboardType == KeyboardType.Password ||
                     keyboardOptions.keyboardType == KeyboardType.NumberPassword
                 ) {
                     PasswordVisualTransformation()
@@ -269,7 +273,7 @@ fun EditTextBox(
                     TextFieldDefaults.DecorationBox(
                         value = value,
                         visualTransformation =
-                            if (keyboardOptions.keyboardType == KeyboardType.Password ||
+                            visualTransformation ?: if (keyboardOptions.keyboardType == KeyboardType.Password ||
                                 keyboardOptions.keyboardType == KeyboardType.NumberPassword
                             ) {
                                 PasswordVisualTransformation()
@@ -280,7 +284,7 @@ fun EditTextBox(
                         placeholder = placeholder,
                         label = null,
                         leadingIcon = leadingIcon,
-                        trailingIcon = null,
+                        trailingIcon = trailingIcon,
                         prefix = null,
                         suffix = null,
                         supportingText = supportingText,
@@ -326,7 +330,18 @@ fun SearchEditTextBox(
     readOnly: Boolean = false,
     height: Dp = 40.dp,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    placeholder: String? = null,
+    iconAtEnd: Boolean = false,
+    keyboardAlignment: KeyboardAlignment = KeyboardAlignment.CENTER,
+    visualTransformation: VisualTransformation? = null,
 ) {
+    val icon: @Composable () -> Unit = {
+        Icon(
+            imageVector = Icons.Default.Search,
+            contentDescription = stringResource(R.string.search),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
     EditTextBox(
         value,
         onValueChange,
@@ -335,6 +350,7 @@ fun SearchEditTextBox(
             KeyboardOptions(
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Search,
+                platformImeOptions = keyboardAlignment.imeOptions,
             ),
         keyboardActions =
             KeyboardActions(
@@ -343,18 +359,37 @@ fun SearchEditTextBox(
                     this.defaultKeyboardAction(ImeAction.Search)
                 },
             ),
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = stringResource(R.string.search),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        },
+        leadingIcon = icon.takeIf { !iconAtEnd },
+        trailingIcon = icon.takeIf { iconAtEnd },
+        placeholder =
+            placeholder?.let {
+                {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .7f),
+                        maxLines = 1,
+                    )
+                }
+            },
         enabled = enabled,
         readOnly = readOnly,
         height = height,
         interactionSource = interactionSource,
+        visualTransformation = visualTransformation,
     )
+}
+
+/**
+ * Where the on-screen keyboard (Gboard on Android TV) is placed along the bottom of the screen.
+ * See https://developer.android.com/training/tv/get-started/onscreen-keyboard
+ */
+enum class KeyboardAlignment(
+    val imeOptions: PlatformImeOptions?,
+) {
+    CENTER(null),
+    LEFT(PlatformImeOptions("horizontalAlignment=left")),
+    RIGHT(PlatformImeOptions("horizontalAlignment=right")),
 }
 
 @PreviewTvSpec

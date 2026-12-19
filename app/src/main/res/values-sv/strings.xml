@@ -24,7 +24,7 @@
     <string name="file_size">Storlek</string>
     <string name="live_tv">Direktsänd TV</string>
     <string name="genres">Genrer</string>
-    <string name="episodes">Episoder</string>
+    <string name="episodes">Avsnitt</string>
     <string name="favorites">Favoriter</string>
     <string name="library">Bibliotek</string>
     <string name="more">Mer</string>
@@ -602,7 +602,7 @@
     <string name="no_more_images">Inga fler bilder</string>
     <string name="go_to_artist">Gå till artist</string>
     <string name="load_from_web_client">Ladda från webbklient</string>
-    <string name="for_episodes">För episoder</string>
+    <string name="for_episodes">För avsnitt</string>
     <string name="increase_all_cards_size">Öka storleken för alla kort</string>
     <string name="decrease_all_cards_size">Minska storleken för alla kort</string>
     <string name="animate">Animera</string>
@@ -843,4 +843,71 @@
     <string name="person_guest_roles">Gästroller</string>
     <string name="person_directed_episodes">Regisserade avsnitt</string>
     <string name="person_often_directs">%1$s regisserar ofta</string>
+    <!-- WholphinFluid top menu and search side panel -->
+    <string name="menu_start">Start</string>
+    <string name="search_panel_placeholder">Sök film, serie, person</string>
+    <string name="clear_search_history">Rensa sökhistorik</string>
+    <string name="clear_search_history_question">Rensa sökhistoriken?</string>
+    <string name="keyboard_space">Mellanslag</string>
+    <string name="keyboard_backspace">Radera</string>
+    <plurals name="search_row_movies">
+        <item quantity="one">%1$s film</item>
+        <item quantity="other">%1$s filmer</item>
+    </plurals>
+    <plurals name="search_row_shows">
+        <item quantity="one">%1$s serie</item>
+        <item quantity="other">%1$s serier</item>
+    </plurals>
+    <plurals name="search_row_episodes">
+        <item quantity="one">%1$s avsnitt</item>
+        <item quantity="other">%1$s avsnitt</item>
+    </plurals>
+    <plurals name="search_row_collections">
+        <item quantity="one">%1$s samling</item>
+        <item quantity="other">%1$s samlingar</item>
+    </plurals>
+    <plurals name="search_row_people">
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s personer</item>
+    </plurals>
+    <string name="search_word_remove">Ta bort</string>
+    <string name="search_word_require">Måste matcha</string>
+    <string name="search_word_require_hint">I titel, tagg eller genre</string>
+    <string name="search_person_require_hint">Med i filmen eller serien</string>
+    <string name="search_word_make_optional">Gör valfritt</string>
+    <string name="search_released_decade">släppt på %1$d-talet</string>
+    <string name="search_released_year">släppt %1$d</string>
+    <string name="search_released_span">släppt %1$d–%2$d</string>
+    <string name="search_no_required_matches">Inga filmer eller serier matchar alla krav.</string>
+    <string name="search_no_word_matches">Inga filmer eller serier hittades för de här orden.</string>
+    <string name="search_make_all_optional">Gör alla ord valfria</string>
+    <string name="search_clear">Rensa sökning</string>
+    <plurals name="search_results_heading">
+        <item quantity="one">\'%1$s\' %2$d sökträff</item>
+        <item quantity="other">\'%1$s\' %2$d sökträffar</item>
+    </plurals>
+    <string name="remove_recent_search">Ta bort från sökhistoriken</string>
+    <string name="watchlist_playlist">Watchlist-spellista</string>
+    <string name="current_row_continue">Fortsätt titta</string>
+    <string name="current_row_new_episodes">Nya avsnitt</string>
+    <string name="current_row_new_movies">Nytt i biblioteket</string>
+    <string name="current_row_mixed">Aktuellt just nu</string>
+    <string name="current_note_new_episode">Nytt avsnitt</string>
+    <string name="current_note_season_finale">Säsongsfinal</string>
+    <string name="current_note_premiere">Premiär</string>
+    <string name="current_note_season_premiere">Säsongspremiär</string>
+    <string name="current_note_next_episode">Nästa avsnitt</string>
+    <string name="current_note_new_season">Ny säsong</string>
+    <string name="current_note_new_series">Ny serie!</string>
+    <string name="current_note_new_movie">Ny film</string>
+    <string name="current_note_new_release">Nysläppt!</string>
+    <string name="current_note_new_in_library">Ny i biblioteket</string>
+    <string name="current_note_whole_series">Hela serien tillagd</string>
+    <string name="current_note_sequel">Dags för uppföljaren</string>
+    <string name="current_note_watchlist">På din lista</string>
+    <string name="current_note_daily_pick">Dagens tips</string>
+    <string name="current_note_hidden_gem">Gömd pärla</string>
+    <string name="current_note_anniversary">Fyller %1$d år</string>
+    <string name="current_note_critics">Hyllad av kritiker</string>
+    <string name="current_note_audience">Publikfavorit</string>
 </resources>
