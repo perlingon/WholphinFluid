@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -177,6 +178,12 @@ fun SearchPanel(
 
     // After Sök the search is done: the caret goes, and typing again starts a new search
     var searchDone by remember { mutableStateOf(false) }
+    // When the last key was typed, and the words the search found, for starting a new word
+    // after a found one (see endsWithFoundWord)
+    var lastKeyAt by remember { mutableLongStateOf(0L) }
+    val labelWords by viewModel.labelWords.collectAsState()
+    val people by viewModel.searchPeople.collectAsState()
+    val phrases by viewModel.searchPhrases.collectAsState()
 
     fun searchNow(searchQuery: String) {
         if (searchQuery.isBlank()) return
@@ -275,8 +282,25 @@ fun SearchPanel(
             // every device
             PanelKeyboard(
                 onType = {
-                    query = if (searchDone) it.trimStart() else query + it
+                    val now = System.currentTimeMillis()
+                    // After a pause, a letter after a word the search found (a tag, genre or
+                    // person) starts a new word, so the found word stays whole
+                    val newWord =
+                        !searchDone &&
+                            now - lastKeyAt >= FoundWordPauseMs &&
+                            it.firstOrNull()?.isLetterOrDigit() == true &&
+                            (
+                                endsWithFoundWord(query, labelWords, people.keys, phrases) ||
+                                    viewModel.isLibraryLabel(currentWord(query))
+                            )
+                    query =
+                        when {
+                            searchDone -> it.trimStart()
+                            newWord -> "$query $it"
+                            else -> query + it
+                        }
                     searchDone = false
+                    lastKeyAt = now
                 },
                 onBackspace = {
                     query = query.dropLast(1)
@@ -434,6 +458,28 @@ private fun SearchHelpDialog(onDismiss: () -> Unit) {
         }
     }
 }
+
+/**
+ * Whether [query] ends with a whole word or phrase the search found: a tag or genre, a person or a
+ * tag of several words
+ */
+private fun endsWithFoundWord(
+    query: String,
+    labelWords: Set<String>,
+    people: Set<String>,
+    phrases: Set<String>,
+): Boolean {
+    if (query.isBlank() || query.last().isWhitespace()) return false
+    val text = query.lowercase()
+    return (labelWords + people + phrases).any { found ->
+        found.isNotBlank() &&
+            text.endsWith(found) &&
+            text.length.let { it == found.length || !text[it - found.length - 1].isLetterOrDigit() }
+    }
+}
+
+// How long a pause after a found word makes the next letter start a new word
+private const val FoundWordPauseMs = 1000L
 
 // The hint's text colour beside the voice button, and the help dialog's width
 private const val HintAlpha = .7f

@@ -1255,6 +1255,15 @@ class SearchViewModel
                 null
             }
 
+        /**
+         * Whether the library has a tag or genre named exactly [text] (any case). Only once the
+         * tags and genres have been read (at the start); until then false
+         */
+        fun isLibraryLabel(text: String): Boolean {
+            val known = labels ?: return false
+            return known.tags.any { it.equals(text, ignoreCase = true) } || known.genres.any { it.equals(text, ignoreCase = true) }
+        }
+
         /** The library's tags and genres with [text] as whole words, plus the plugin's translated matches */
         private fun matching(
             text: String,
