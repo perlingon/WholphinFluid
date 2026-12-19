@@ -300,12 +300,14 @@ fun SearchPanel(
             PanelKeyboard(
                 onType = {
                     val now = System.currentTimeMillis()
-                    // After a pause, a letter after a word the search found (a tag, genre or
-                    // person) starts a new word, so the found word stays whole
+                    // After a pause, a letter after a whole word the search found (a tag, genre
+                    // or person, at least a few letters long) starts a new word, so the found
+                    // word stays whole. A single letter or the start of a word never counts
                     val newWord =
                         !searchDone &&
                             now - lastKeyAt >= FoundWordPauseMs &&
                             it.firstOrNull()?.isLetterOrDigit() == true &&
+                            currentWord(query).length >= FoundWordMinLength &&
                             (
                                 endsWithFoundWord(query, labelWords, people.keys, phrases) ||
                                     viewModel.isLibraryLabel(currentWord(query))
@@ -532,14 +534,16 @@ private fun endsWithFoundWord(
     if (query.isBlank() || query.last().isWhitespace()) return false
     val text = query.lowercase()
     return (labelWords + people + phrases).any { found ->
-        found.isNotBlank() &&
+        found.length >= FoundWordMinLength &&
             text.endsWith(found) &&
             text.length.let { it == found.length || !text[it - found.length - 1].isLetterOrDigit() }
     }
 }
 
-// How long a pause after a found word makes the next letter start a new word
-private const val FoundWordPauseMs = 1000L
+// How long a pause after a found word makes the next letter start a new word, and how long that
+// word must be
+private const val FoundWordPauseMs = 2000L
+private const val FoundWordMinLength = 3
 
 // The help dialog's muted text and the width of its left column
 private const val HelpMutedAlpha = .6f
