@@ -919,10 +919,13 @@
     <string name="search_help_title">Så kan du söka</string>
     <string-array name="search_help_rows">
         <item>Titel|en del av titeln räcker</item>
-        <item>Personer|för- och efternamn</item>
-        <item>Genre, tema, samling|{skräck} {rymden}</item>
-        <item>År och decennier|{släppt på 90-talet} {2024}</item>
-        <item>Alla orden|skräck ~och~ komedi</item>
+        <item>Personer|efternamnet räcker oftast: {[person]} {[person] på 90-talet}</item>
+        <item>Genre, tagg eller samling|{skräck} {rymden} {[collection]}</item>
+        <item>Bara filmer eller serier|{film från 90-talet} {serier med hästar}</item>
+        <item>År och decennier|{2024} {släppt på 90-talet} {2010 till 2015}</item>
+        <item>När det utspelar sig|{som utspelar sig på 80-talet} {1800-talet}</item>
+        <item>Dina listor|{i min lista} {mina favoriter}</item>
+        <item>Alla orden måste matcha|skräck ~och~ komedi</item>
         <item>Något av orden|skräck ~eller~ komedi</item>
         <item>Kräva eller ta bort ord|tryck på ordet i rubriken</item>
     </string-array>

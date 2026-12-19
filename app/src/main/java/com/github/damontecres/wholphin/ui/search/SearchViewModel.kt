@@ -1382,6 +1382,20 @@ class SearchViewModel
         }
 
         /**
+         * Examples from the library for the help dialog: a last name of someone in many titles,
+         * and a short collection name; null where there is none
+         */
+        fun helpExamples(): Pair<String?, String?> {
+            val surname = hintPeople.randomOrNull()?.trim()?.substringAfterLast(' ')
+            val collection =
+                CollectionNames
+                    .allShown()
+                    .filter { it.length <= HINT_LABEL_MAX && '·' !in it && it.none(Char::isDigit) }
+                    .randomOrNull()
+            return surname to collection
+        }
+
+        /**
          * The library's tag, genre and collection names of two words or more that [query] starts
          * with (lower case), so "Filmer om film" or "film noir" isn't read as a type word
          */

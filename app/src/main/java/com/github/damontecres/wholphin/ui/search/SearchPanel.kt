@@ -318,7 +318,10 @@ fun SearchPanel(
                             .padding(start = Spacing.sm)
                             .onFocusChanged { hintFocused = it.hasFocus },
                 )
-                if (helpOpen) SearchHelpDialog(onDismiss = { helpOpen = false })
+                if (helpOpen) {
+                    val examples = remember { viewModel.helpExamples() }
+                    SearchHelpDialog(person = examples.first, collection = examples.second, onDismiss = { helpOpen = false })
+                }
             }
             // The app's own keyboard, as the system keyboard can't be placed beside the results on
             // every device
@@ -480,7 +483,11 @@ private fun SearchHint(
 
 /** More on how to search: what can be searched (left) and how to write it (right) */
 @Composable
-private fun SearchHelpDialog(onDismiss: () -> Unit) {
+private fun SearchHelpDialog(
+    person: String?,
+    collection: String?,
+    onDismiss: () -> Unit,
+) {
     val rows = stringArrayResource(R.array.search_help_rows)
     BasicDialog(onDismissRequest = onDismiss) {
         Column(
@@ -503,7 +510,7 @@ private fun SearchHelpDialog(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = HelpMutedAlpha),
                         modifier = Modifier.width(HelpWhatWidth),
                     )
-                    HelpHow(how)
+                    HelpHow(how, person, collection)
                 }
             }
             val okFocus = remember { FocusRequester() }
@@ -517,38 +524,65 @@ private fun SearchHelpDialog(onDismiss: () -> Unit) {
     }
 }
 
-/** How to write it: {word} as a tag pill, ~word~ muted (like och/eller in the heading), the rest plain */
+/**
+ * How to write it: {word} as a tag pill, ~word~ muted (like och/eller in the heading), the rest
+ * plain. [person] and [collection] in a pill are filled in from the library; a pill that needs
+ * one the library hasn't got is left out
+ */
 @Composable
-private fun HelpHow(text: String) {
-    val pills = Regex("\\{([^}]*)\\}").findAll(text).map { it.groupValues[1] }.toList()
+private fun HelpHow(
+    text: String,
+    person: String?,
+    collection: String?,
+) {
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurface
-    if (pills.isNotEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            pills.forEach { word ->
-                Text(
-                    text = word,
-                    style = style,
-                    color = color,
-                    modifier =
-                        Modifier
-                            .background(Color.White.copy(alpha = .12f), RoundedCornerShape(50))
-                            .padding(horizontal = Spacing.sm, vertical = 2.dp),
-                )
-            }
+    val muted = color.copy(alpha = HelpMutedAlpha)
+    val pills =
+        Regex("\\{([^}]*)\\}")
+            .findAll(text)
+            .mapNotNull { match ->
+                val word = match.groupValues[1]
+                when {
+                    "[person]" in word -> person?.let { word.replace("[person]", it) }
+                    "[collection]" in word -> collection?.let { word.replace("[collection]", it) }
+                    else -> word
+                }
+            }.toList()
+    // The plain text before the pills; its ":" only while pills follow
+    val lead =
+        text
+            .substringBefore('{')
+            .trim()
+            .let { if (pills.isEmpty()) it.removeSuffix(":") else it }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (lead.isNotEmpty()) {
+            Text(
+                text =
+                    buildAnnotatedString {
+                        lead.split('~').forEachIndexed { index, part ->
+                            if (index % 2 == 1) withStyle(SpanStyle(color = muted)) { append(part) } else append(part)
+                        }
+                    },
+                style = style,
+                color = color,
+            )
         }
-    } else {
-        val muted = color.copy(alpha = HelpMutedAlpha)
-        Text(
-            text =
-                buildAnnotatedString {
-                    text.split('~').forEachIndexed { index, part ->
-                        if (index % 2 == 1) withStyle(SpanStyle(color = muted)) { append(part) } else append(part)
-                    }
-                },
-            style = style,
-            color = color,
-        )
+        pills.forEach { word ->
+            Text(
+                text = word,
+                style = style,
+                color = color,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .background(Color.White.copy(alpha = .12f), RoundedCornerShape(50))
+                        .padding(horizontal = Spacing.sm, vertical = 2.dp),
+            )
+        }
     }
 }
 
@@ -578,7 +612,7 @@ private const val FoundWordMinLength = 3
 
 // The help dialog's muted text and the width of its left column
 private const val HelpMutedAlpha = .6f
-private val HelpWhatWidth = 184.dp
+private val HelpWhatWidth = 200.dp
 
 // The hint's text colour beside the voice button, and the help dialog's width
 private const val HintAlpha = .7f
@@ -588,7 +622,7 @@ private const val HintAlpha = .7f
 private const val HintChangeMillis = 45_000L
 private const val HintChangeTries = 5
 private const val HintFadeMillis = 1200
-private val HelpDialogWidth = 480.dp
+private val HelpDialogWidth = 680.dp
 
 /**
  * A recent search as a pill. While its row has focus, a button to remove it shows before it (left);
