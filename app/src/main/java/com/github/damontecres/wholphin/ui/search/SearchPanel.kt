@@ -60,7 +60,6 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
-import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.LocalHeadlineInset
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -183,7 +182,13 @@ fun SearchPanel(
             modifier
                 .drawBehind {
                     // Laid out over the whole screen, so the tint lines up with the backdrop's
-                    if (query.isNotBlank()) drawTint(baseColor, tint.first, tint.second, tint.third)
+                    if (query.isNotBlank()) {
+                        drawTint(baseColor, tint.first, tint.second, tint.third)
+                    } else {
+                        // Until there are results the page shows through, under a dark fade like the
+                        // top menu's, darkest behind the panel
+                        drawRect(SearchPanelFade)
+                    }
                 }.focusProperties {
                     // Focus stays in the panel and its results, it doesn't reach the page behind
                     onExit = {
@@ -203,7 +208,6 @@ fun SearchPanel(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(SearchPanelWidthFraction)
-                    .background(SearchPanelColor)
                     .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xl)
                     .focusGroup(),
         ) {
@@ -269,8 +273,7 @@ fun SearchPanel(
             modifier =
                 Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .ifElse(query.isBlank(), Modifier.background(SearchPanelPageDim)),
+                    .fillMaxHeight(),
         ) {
             if (query.isNotBlank()) {
                 // The results start next to the panel, not at the screen's left edge, so rows
@@ -426,8 +429,10 @@ private fun DrawScope.drawTint(
     }
 }
 
-// The panel's background, near black (from the mockup)
-private val SearchPanelColor = Color(0xFF12110F)
-
-// Over the page beside the panel, until there are results
-private val SearchPanelPageDim = Color.Black.copy(alpha = .5f)
+// Over the page while the panel is open and nothing is searched: like the top menu's fade, but
+// from the left (the panel's side)
+private val SearchPanelFade =
+    Brush.horizontalGradient(
+        0f to Color.Black.copy(alpha = .74f),
+        1f to Color.Black.copy(alpha = .18f),
+    )

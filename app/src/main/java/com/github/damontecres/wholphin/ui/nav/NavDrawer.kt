@@ -333,11 +333,9 @@ fun NavDrawer(
     // The search panel or the settings panel is open over the page
     val panelOpen = searchOpen || settingsOpen
     val currentSettingsOpen by rememberUpdatedState(settingsOpen)
-    LaunchedEffect(menuHasFocus, panelOpen) {
-        // The search panel dims the backdrop; the top menu has its own fade over the page (see
-        // TopMenuFade), and the settings panel keeps the backdrop as it is (only the page below it fades)
-        onTopMenuFocusChange(searchOpen && !settingsOpen)
-    }
+    // The backdrop isn't dimmed: the top menu and the search panel have their own fades over the
+    // page (TopMenuFade, SearchPanelFade), and the settings panel keeps it as it is
+    LaunchedEffect(Unit) { onTopMenuFocusChange(false) }
 
     // While the menu has focus, the rest of the UI moves down out of its way and a dark fade comes
     // in over it
