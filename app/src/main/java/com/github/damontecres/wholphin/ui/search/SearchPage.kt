@@ -539,7 +539,7 @@ fun SearchPage(
                                 val phrases by viewModel.searchPhrases.collectAsState()
                                 val required by viewModel.requiredWords.collectAsState()
                                 val optional by viewModel.optionalWords.collectAsState()
-                                Row(verticalAlignment = Alignment.Top) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     SearchWordsHeading(
                                         query = query,
                                         people = people,
@@ -560,7 +560,7 @@ fun SearchPage(
                                     if (!searchDone) {
                                         CircularProgress(
                                             Modifier
-                                                .padding(top = Spacing.sm, end = Spacing.md)
+                                                .padding(end = Spacing.md, bottom = Spacing.md)
                                                 .size(SearchSpinnerSize),
                                         )
                                     }
@@ -571,7 +571,8 @@ fun SearchPage(
                                         selected = false,
                                         onClick = { onQueryChange("") },
                                         icon = Icons.Default.Close,
-                                        modifier = Modifier.padding(end = Spacing.md),
+                                        // Level with the words (the heading has this much below them)
+                                        modifier = Modifier.padding(end = Spacing.md, bottom = Spacing.md),
                                     )
                                 }
                             }

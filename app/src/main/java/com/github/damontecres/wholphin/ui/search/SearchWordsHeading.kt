@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -231,20 +232,21 @@ private fun SearchWord(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            // Every word the same height, people with their photo too, the text in the middle
             modifier =
-                Modifier.padding(
-                    start =
-                        if (person != null) {
-                            Spacing.xs
-                        } else if (pill) {
-                            Spacing.md
-                        } else {
-                            Spacing.xs
-                        },
-                    end = if (pill) Spacing.md else Spacing.xs,
-                    top = if (person != null) Spacing.xs else 0.dp,
-                    bottom = if (person != null) Spacing.xs else 0.dp,
-                ),
+                Modifier
+                    .height(WordHeight)
+                    .padding(
+                        start =
+                            if (person != null) {
+                                Spacing.xs + Spacing.xs
+                            } else if (pill) {
+                                Spacing.lg
+                            } else {
+                                Spacing.xs
+                            },
+                        end = if (pill) Spacing.lg else Spacing.xs,
+                    ),
         ) {
             if (person != null) {
                 PersonPhoto(
@@ -265,6 +267,10 @@ private fun SearchWord(
         }
     }
 }
+
+// The height of every word in the heading: room for a person's photo, and for a tag's text with
+// some space above and below
+private val WordHeight = 56.dp
 
 /** The menu under a word: remove it, or make it required (or optional again) */
 @Composable
