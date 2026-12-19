@@ -232,11 +232,11 @@ fun BannerCard(
                 } else {
                     null
                 }
+            // TODO the unwatched count is based on episodeUnplayedCornerText
             val topText =
                 when {
                     note != null -> note
                     item?.type == BaseItemKind.EPISODE -> null
-                    // TODO this is based on episodeUnplayedCornerText
                     prefs.unwatchedCount -> cornerText
                     else -> null
                 }
