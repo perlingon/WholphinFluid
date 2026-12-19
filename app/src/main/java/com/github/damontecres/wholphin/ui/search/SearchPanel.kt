@@ -62,11 +62,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -246,9 +249,9 @@ fun SearchPanel(
     }
     LaunchedEffect(coversPage) { onCoversPageChange(coversPage) }
     DisposableEffect(Unit) { onDispose { onCoversPageChange(false) } }
-    // The panel fades away while the results have focus, so they get the whole width: the results
-    // don't move, their rows just reach the screen's edge. It comes back when focus returns to it
-    // (Left at the start of a row, a new search, or the search emptied)
+    // The panel fades away (with a short drift) while the results have focus, and the results move
+    // left to take the whole width. It comes back when focus returns to it (Left at the start of a
+    // row, a new search, or the search emptied)
     var collapsed by remember { mutableStateOf(false) }
     val collapse by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
@@ -458,6 +461,14 @@ fun SearchPanel(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    // Laid out wider by how far they move, once, and moved left as the panel
+                    // fades away (only drawn in another place, nothing laid out again)
+                    .layout { measurable, constraints ->
+                        val shift = resultsShift(panelWidth)
+                        val wide = constraints.maxWidth + shift
+                        val placeable = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
+                        layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
+                    }.graphicsLayer { translationX = -resultsShift(panelWidth) * collapse }
                     // The results go with the tint as the panel closes, rather than staying until
                     // it has gone (they fade out in the first part of the slide)
                     .graphicsLayer { alpha = ((shown() - ResultsFadeStart) / (1f - ResultsFadeStart)).coerceIn(0f, 1f) }
@@ -784,8 +795,14 @@ private const val SearchPanelWidthFraction = .3f
 // How far the panel still is in when the results have faded out as it closes (my guess)
 private const val ResultsFadeStart = .5f
 
-// How fast the panel fades away and back (my guess, as fast as it slides in)
-private const val SearchPanelCollapseMillis = 300
+// How fast the panel fades away and back, and the results move (my guess)
+private const val SearchPanelCollapseMillis = 220
+
+// Where the results' headings are with the panel faded away: this far from the screen's edge (my guess)
+private val SearchResultsEdgeInset = Spacing.xl
+
+/** How far the results move left (px) as the panel fades away: from beside it to the screen's edge */
+private fun Density.resultsShift(panelWidth: Dp): Int = (panelWidth + Spacing.md - SearchResultsEdgeInset).roundToPx().coerceAtLeast(0)
 
 // How far the panel drifts left as it fades away (my guess)
 private val SearchPanelFoldDrift = Spacing.xl
