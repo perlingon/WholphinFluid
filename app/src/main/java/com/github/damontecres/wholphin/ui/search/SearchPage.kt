@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -82,6 +84,7 @@ import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
+import com.github.damontecres.wholphin.ui.components.NavButton
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.components.TabRow
@@ -536,7 +539,7 @@ fun SearchPage(
                                 val phrases by viewModel.searchPhrases.collectAsState()
                                 val required by viewModel.requiredWords.collectAsState()
                                 val optional by viewModel.optionalWords.collectAsState()
-                                Box {
+                                Row(verticalAlignment = Alignment.Top) {
                                     SearchWordsHeading(
                                         query = query,
                                         people = people,
@@ -550,18 +553,26 @@ fun SearchPage(
                                             viewModel.setRequired(newRequired)
                                             onQueryChange(newQuery)
                                         },
-                                        modifier = Modifier.padding(end = SearchSpinnerSize + Spacing.md),
+                                        modifier = Modifier.weight(1f),
                                         showCaret = showCaret,
                                     )
                                     // A new search is running; the results below are still the last one's
                                     if (!searchDone) {
                                         CircularProgress(
                                             Modifier
-                                                .align(Alignment.TopEnd)
                                                 .padding(top = Spacing.sm, end = Spacing.md)
                                                 .size(SearchSpinnerSize),
                                         )
                                     }
+                                    // At the far right: clears the search to start a new one, so a
+                                    // long search needn't be taken apart word by word
+                                    NavButton(
+                                        text = stringResource(R.string.search_new),
+                                        selected = false,
+                                        onClick = { onQueryChange("") },
+                                        icon = Icons.Default.Close,
+                                        modifier = Modifier.padding(end = Spacing.md),
+                                    )
                                 }
                             }
                             item {

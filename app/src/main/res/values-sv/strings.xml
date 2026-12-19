@@ -929,4 +929,5 @@
         <item>Kräva eller ta bort ord|tryck på ordet i rubriken</item>
     </string-array>
     <string name="search_help_ok">OK</string>
+    <string name="search_new">Ny sökning</string>
 </resources>
