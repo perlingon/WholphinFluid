@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,7 +46,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
-// The digits and symbols, in place of the letters. Backspace and the search key follow the last row
+// The digits and symbols, in place of the letters. Backspace follows the last row
 private val SymbolRows =
     listOf(
         "1234567890",
@@ -52,9 +54,12 @@ private val SymbolRows =
         ",.!?#%+*=_",
     )
 
-// Backspace and the search key, after the last row of letters, are this many keys wide each, and
-// so is the mode switch in the bottom row (the space bar fills the rest)
+// Backspace, after the last row of letters, is this many keys wide, and so are the mode switch and
+// the search key in the bottom row (the space bar fills the rest)
 private const val WideKeyWidth = 2
+
+// The search key, at the end of the bottom row
+private const val SearchKeyWidth = WideKeyWidth
 
 private val KeyHeight = 40.dp
 private val KeyGap = Spacing.xs
@@ -66,6 +71,8 @@ private class KeySpec(
     val width: Int,
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
+    // The search key stands out in the accent colour
+    val primary: Boolean = false,
     val content: @Composable () -> Unit,
 )
 
@@ -115,20 +122,32 @@ fun PanelKeyboard(
                             contentDescription = backspaceLabel,
                             modifier = Modifier.size(20.dp),
                         )
-                    } +
-                    KeySpec(WideKeyWidth, onSearch) { TextLabel(searchLabel) }
+                    }
             } else {
                 keys
             }
         }
     // Every key is the same width, set by the widest row, so the keyboard fills the panel's width
-    val columns = maxOf(rows.maxOf { row -> row.sumOf { it.width } }, WideKeyWidth + 2)
+    val columns = maxOf(rows.maxOf { row -> row.sumOf { it.width } }, 2 * WideKeyWidth + 2)
     val allRows =
         rows +
             listOf(
                 listOf(
                     KeySpec(WideKeyWidth, { symbols = !symbols }) { TextLabel(modeLabel) },
-                    KeySpec(columns - WideKeyWidth, { onType(" ") }) { TextLabel(spaceLabel) },
+                    KeySpec(columns - 2 * WideKeyWidth, { onType(" ") }) { TextLabel(spaceLabel) },
+                    KeySpec(SearchKeyWidth, onSearch, primary = true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            TextLabel(searchLabel)
+                        }
+                    },
                 ),
             )
     // Every key of the top row, and the one last focused there: down from the suggestions, and
@@ -178,6 +197,7 @@ fun PanelKeyboard(
                     KeySurface(
                         onClick = key.onClick,
                         onLongClick = key.onLongClick,
+                        primary = key.primary,
                         modifier =
                             Modifier
                                 .weight(key.width.toFloat())
@@ -268,17 +288,19 @@ private fun KeySurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    primary: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // The same look as the panel's other buttons; the focused key grows a little (animated)
+    // The same look as the panel's other buttons (the search key in the accent colour); the focused
+    // key grows a little (animated)
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = .12f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                containerColor = if (primary) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .12f),
+                contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.surface,
             ),
