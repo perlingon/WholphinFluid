@@ -3,8 +3,10 @@ package com.github.damontecres.wholphin.ui.nav
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusGroup
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
@@ -297,6 +300,8 @@ fun NavDrawer(
     hidden: Boolean = false,
     settingsOpen: Boolean = false,
     onTopMenuFocusChange: (Boolean) -> Unit = {},
+    // The search panel opened or closed, so what is under it can be blurred
+    onSearchOpenChange: (Boolean) -> Unit = {},
     viewModel: NavDrawerViewModel =
         hiltViewModel(
             LocalView.current.findViewTreeViewModelStoreOwner()!!,
@@ -441,6 +446,14 @@ fun NavDrawer(
             )
         }
 
+    // The page blurs under the open search panel (Android 12 and later; earlier, it stays sharp)
+    val searchShown = searchOpen && !hidden
+    LaunchedEffect(searchShown) { onSearchOpenChange(searchShown) }
+    val pageBlur by animateDpAsState(
+        targetValue = if (searchShown) SearchPanelBlur else 0.dp,
+        animationSpec = tween(SearchPanelBlurMillis),
+        label = "searchPanelBlur",
+    )
     Box(
         modifier = modifier,
     ) {
@@ -453,6 +466,7 @@ fun NavDrawer(
                 Modifier
                     .fillMaxSize()
                     .then(belowTopMenu)
+                    .ifElse(pageBlur > 0.dp, Modifier.blur(pageBlur))
                     .ifElse(
                         !hidden,
                         Modifier.padding(start = Spacing.sm, end = Spacing.md),
@@ -763,6 +777,10 @@ val LocalOpenSearch = compositionLocalOf<() -> Unit> { {} }
 
 /** How far the top menu is shown, from 0 (hidden) to 1, for parts of a page that hide meanwhile */
 val LocalTopMenuReveal = compositionLocalOf<() -> Float> { { 0f } }
+
+// How much the page and backdrop blur under the open search panel, and how fast
+internal val SearchPanelBlur = 24.dp
+internal const val SearchPanelBlurMillis = 300
 
 /** The dark fade over the page while the top menu is shown */
 private val TopMenuFade =

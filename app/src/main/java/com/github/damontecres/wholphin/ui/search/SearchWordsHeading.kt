@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.search
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +48,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.detail.PersonPhoto
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
+import kotlinx.coroutines.delay
 
 /**
  * The search panel's heading over the results, as big as a library's genre page title: each word
@@ -65,6 +69,7 @@ fun SearchWordsHeading(
     onToggleRequired: (key: String, neededByOperators: Boolean) -> Unit,
     onDropOperators: (query: String, required: Set<String>) -> Unit,
     modifier: Modifier = Modifier,
+    showCaret: Boolean = false,
 ) {
     val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
     val tokens = parsed.tokens
@@ -160,8 +165,33 @@ fun SearchWordsHeading(
                 }
             }
         }
+        // Where the keyboard types, while it has focus
+        if (showCaret) TypingCaret()
     }
 }
+
+/** A blinking bar after the last word, as tall as the words' text */
+@Composable
+private fun TypingCaret() {
+    var visible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(CaretBlinkMillis)
+            visible = !visible
+        }
+    }
+    val lineHeight = MaterialTheme.typography.headlineSmall.lineHeight
+    val height = with(LocalDensity.current) { lineHeight.toDp() }
+    Box(
+        Modifier
+            .size(width = CaretWidth, height = height)
+            .alpha(if (visible) 1f else 0f)
+            .background(MaterialTheme.colorScheme.onBackground),
+    )
+}
+
+private const val CaretBlinkMillis = 530L
+private val CaretWidth = 2.dp
 
 /** One word of the heading: a tag, a person with their photo, or a plain word in quotes */
 @Composable

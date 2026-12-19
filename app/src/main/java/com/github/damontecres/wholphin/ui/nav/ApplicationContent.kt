@@ -1,7 +1,9 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +15,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +36,7 @@ import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
+import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -79,13 +84,22 @@ fun ApplicationContent(
         // the page below does with it meanwhile
         val liveBackdrop by viewModel.backdropService.backdropFlow.collectAsStateWithLifecycle()
         val backdropBelowSettings = remember(settingsOpen) { liveBackdrop.takeIf { settingsOpen } }
-        Backdrop(
-            backdrop = backdropBelowSettings ?: liveBackdrop,
-            drawerIsOpen = false,
-            backdropStyle = backdropStyle,
-            enableTopScrim = enableTopScrim,
-            prebakeColors = viewModel.backdropService::extractColorsFromBackdrop,
+        // Blurred with the page under the open search panel (see NavDrawer)
+        var searchOpen by remember { mutableStateOf(false) }
+        val backdropBlur by animateDpAsState(
+            targetValue = if (searchOpen) SearchPanelBlur else 0.dp,
+            animationSpec = tween(SearchPanelBlurMillis),
+            label = "backdropBlur",
         )
+        Box(Modifier.fillMaxSize().ifElse(backdropBlur > 0.dp, Modifier.blur(backdropBlur))) {
+            Backdrop(
+                backdrop = backdropBelowSettings ?: liveBackdrop,
+                drawerIsOpen = false,
+                backdropStyle = backdropStyle,
+                enableTopScrim = enableTopScrim,
+                prebakeColors = viewModel.backdropService::extractColorsFromBackdrop,
+            )
+        }
         // While the top menu (search bar) is shown, the backdrop is dimmed along with the rest of the UI
         var topMenuHasFocus by remember { mutableStateOf(false) }
         val topMenuDim by animateFloatAsState(
@@ -146,6 +160,7 @@ fun ApplicationContent(
             hidden = current.fullScreen,
             settingsOpen = settingsOpen,
             onTopMenuFocusChange = { topMenuHasFocus = it },
+            onSearchOpenChange = { searchOpen = it },
         ) { contentModifier ->
             NavDisplay(
                 backStack = navigationManager.backStack,

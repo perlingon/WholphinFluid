@@ -135,6 +135,7 @@ fun SearchPage(
     searchNowSignal: Int = 0,
     onOpenResult: () -> Unit = {},
     onQueryChange: (String) -> Unit = {},
+    showCaret: Boolean = false,
 ) {
     val inPanel = externalQuery != null
     val focusManager = LocalFocusManager.current
@@ -550,6 +551,7 @@ fun SearchPage(
                                             onQueryChange(newQuery)
                                         },
                                         modifier = Modifier.padding(end = SearchSpinnerSize + Spacing.md),
+                                        showCaret = showCaret,
                                     )
                                     // A new search is running; the results below are still the last one's
                                     if (!searchDone) {

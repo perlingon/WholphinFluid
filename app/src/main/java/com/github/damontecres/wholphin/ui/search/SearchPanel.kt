@@ -304,6 +304,8 @@ fun SearchPanel(
                         viewModel = viewModel,
                         externalQuery = query,
                         searchNowSignal = searchNowSignal,
+                        // A caret after the words while the keyboard is in use
+                        showCaret = keyboardHasFocus,
                         onOpenResult = {
                             viewModel.addRecentSearch(query)
                             onOpenResult()
