@@ -171,6 +171,9 @@ fun PanelKeyboard(
         }
         allRows.forEachIndexed { rowIndex, keys ->
             val missing = columns - keys.sumOf { it.width }
+            // Left from a row's first key goes round to its last key (right from the last key
+            // still goes to the results)
+            val lastKey = remember(rowIndex, keys.size) { FocusRequester() }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(KeyGap),
                 modifier = Modifier.fillMaxWidth(),
@@ -191,6 +194,12 @@ fun PanelKeyboard(
                                             .onFocusChanged { if (it.isFocused) lastTopKey = keyIndex }
                                     } else {
                                         Modifier
+                                    },
+                                ).then(
+                                    when (keyIndex) {
+                                        keys.lastIndex -> Modifier.focusRequester(lastKey)
+                                        0 -> Modifier.focusProperties { left = lastKey }
+                                        else -> Modifier
                                     },
                                 ),
                     ) {
