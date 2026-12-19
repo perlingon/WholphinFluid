@@ -521,21 +521,11 @@ fun SearchPage(
                 }
 
                 isLibraryTab -> {
-                    LazyColumn(
-                        contentPadding =
-                            PaddingValues(
-                                start = Spacing.md,
-                                end = Spacing.md,
-                                top = Spacing.sm,
-                                bottom = Spacing.xxl,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                        modifier = Modifier.focusGroup(),
-                    ) {
+                    // The heading with the search's words stays at the top; the rows scroll under
+                    // it, cut off a little below it
+                    Column {
                         if (inPanel) {
-                            // A big heading with the words of the search (the size of a library's
-                            // genre page title); each row says how many it found
-                            item {
+                            Box(modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.sm)) {
                                 val labelWords by viewModel.labelWords.collectAsState()
                                 val people by viewModel.searchPeople.collectAsState()
                                 val phrases by viewModel.searchPhrases.collectAsState()
@@ -588,124 +578,138 @@ fun SearchPage(
                                     )
                                 }
                             }
-                            item {
-                                val required by viewModel.requiredWords.collectAsState()
-                                val shown = if (searchDone) state.results else shownResults?.results
-                                val types = state.includedSearchableTypes
-                                val results = types.map { shown?.get(it) }
-                                val done = results.all { it is SearchResult.Success || it is SearchResult.SuccessSeerr }
+                        }
+                        LazyColumn(
+                            contentPadding =
+                                PaddingValues(
+                                    start = Spacing.md,
+                                    end = Spacing.md,
+                                    top = if (inPanel) Spacing.xs else Spacing.sm,
+                                    bottom = Spacing.xxl,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier = Modifier.focusGroup(),
+                        ) {
+                            if (inPanel) {
+                                item {
+                                    val required by viewModel.requiredWords.collectAsState()
+                                    val shown = if (searchDone) state.results else shownResults?.results
+                                    val types = state.includedSearchableTypes
+                                    val results = types.map { shown?.get(it) }
+                                    val done = results.all { it is SearchResult.Success || it is SearchResult.SuccessSeerr }
 
-                                fun empty(type: BaseItemKind) = (shown?.get(type) as? SearchResult.Success)?.items.isNullOrEmpty()
-                                val noMoviesOrShows =
-                                    done && types.filter { it == BaseItemKind.MOVIE || it == BaseItemKind.SERIES }.all { empty(it) }
-                                val nothing = done && types.all { empty(it) }
-                                // With "och" or "eller" every word is needed, as if all were required
-                                val people by viewModel.searchPeople.collectAsState()
-                                val phrases by viewModel.searchPhrases.collectAsState()
-                                val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
-                                val anyNeeded = required.isNotEmpty() || parsed.hasOperators
-                                when {
-                                    // A new search after one that found nothing: placeholder rows
-                                    // instead of the old "nothing found" until it is done
-                                    !searchDone && (noMoviesOrShows || nothing) -> {
-                                        SearchingMessage(Modifier.fillMaxWidth())
-                                    }
+                                    fun empty(type: BaseItemKind) = (shown?.get(type) as? SearchResult.Success)?.items.isNullOrEmpty()
+                                    val noMoviesOrShows =
+                                        done && types.filter { it == BaseItemKind.MOVIE || it == BaseItemKind.SERIES }.all { empty(it) }
+                                    val nothing = done && types.all { empty(it) }
+                                    // With "och" or "eller" every word is needed, as if all were required
+                                    val people by viewModel.searchPeople.collectAsState()
+                                    val phrases by viewModel.searchPhrases.collectAsState()
+                                    val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
+                                    val anyNeeded = required.isNotEmpty() || parsed.hasOperators
+                                    when {
+                                        // A new search after one that found nothing: placeholder rows
+                                        // instead of the old "nothing found" until it is done
+                                        !searchDone && (noMoviesOrShows || nothing) -> {
+                                            SearchingMessage(Modifier.fillMaxWidth())
+                                        }
 
-                                    anyNeeded && noMoviesOrShows -> {
-                                        SearchNoMatches(
-                                            message = stringResource(R.string.search_no_required_matches),
-                                            onMakeAllOptional = {
-                                                viewModel.makeAllOptional()
-                                                // Without "och" and "eller", every word is optional
-                                                if (parsed.hasOperators) onQueryChange(parsed.withoutOperators())
-                                            },
-                                            onClear = { onQueryChange("") },
-                                        )
-                                    }
+                                        anyNeeded && noMoviesOrShows -> {
+                                            SearchNoMatches(
+                                                message = stringResource(R.string.search_no_required_matches),
+                                                onMakeAllOptional = {
+                                                    viewModel.makeAllOptional()
+                                                    // Without "och" and "eller", every word is optional
+                                                    if (parsed.hasOperators) onQueryChange(parsed.withoutOperators())
+                                                },
+                                                onClear = { onQueryChange("") },
+                                            )
+                                        }
 
-                                    !anyNeeded && nothing -> {
-                                        SearchNoMatches(
-                                            message = stringResource(R.string.search_no_word_matches),
-                                            onMakeAllOptional = null,
-                                            onClear = { onQueryChange("") },
-                                        )
+                                        !anyNeeded && nothing -> {
+                                            SearchNoMatches(
+                                                message = stringResource(R.string.search_no_word_matches),
+                                                onMakeAllOptional = null,
+                                                onClear = { onQueryChange("") },
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        itemsIndexed(state.includedSearchableTypes) { index, type ->
-                            val rowIndex = RESULTS_START + index
-                            val shown = if (searchDone) state.results else shownResults?.results
-                            val result = shown?.get(type) ?: SearchResult.NoQuery
-                            val focusRequester =
-                                remember(state.includedSearchableTypes.size) {
-                                    focusRequesters.getOrNull(rowIndex) ?: FocusRequester()
-                                }
-                            SearchRowResult(
-                                title = type.titleStringRes,
-                                // In the side panel each row says how many it found: "4 filmer"
-                                titleText =
-                                    (result as? SearchResult.Success)
-                                        ?.takeIf { inPanel }
-                                        ?.let { rowCountTitle(type, it.items.size) },
-                                result = result,
-                                rowIndex = rowIndex,
-                                position = position,
-                                focusRequester = focusRequester,
-                                onClickItem = onClickItem,
-                                onLongClickItem = { index, item ->
-                                    onLongClickItem(rowIndex, index, item)
-                                },
-                                onClickPosition = { setPosition(it) },
-                                // The last search's results, faded while the new one runs
-                                modifier = Modifier.fillMaxWidth().alpha(if (searchDone) 1f else StaleResultsAlpha),
-                                cardContent = { index, item, mod, onClick, onLongClick ->
-                                    if (type == BaseItemKind.BOX_SET && item != null) {
-                                        // Collections get the same 16:9 card as everywhere else
-                                        // collections are shown: their backdrop with the name on it
-                                        CollectionResultCard(
-                                            item = item,
-                                            imageUrl = viewModel::collectionImageUrl,
-                                            onClick = {
-                                                setPosition(RowColumn(rowIndex, index))
-                                                onClick.invoke()
-                                            },
-                                            onLongClick = onLongClick,
-                                            modifier = mod,
-                                        )
-                                    } else {
-                                        val itemPeople by viewModel.itemPeople.collectAsState()
-                                        SearchPageCard(
-                                            item = item,
-                                            type = type,
-                                            people = item?.let { itemPeople[it.id] }.orEmpty(),
-                                            onClick = {
-                                                setPosition(RowColumn(rowIndex, index))
-                                                onClick.invoke()
-                                            },
-                                            onLongClick = onLongClick,
-                                            modifier = mod,
-                                        )
+                            itemsIndexed(state.includedSearchableTypes) { index, type ->
+                                val rowIndex = RESULTS_START + index
+                                val shown = if (searchDone) state.results else shownResults?.results
+                                val result = shown?.get(type) ?: SearchResult.NoQuery
+                                val focusRequester =
+                                    remember(state.includedSearchableTypes.size) {
+                                        focusRequesters.getOrNull(rowIndex) ?: FocusRequester()
                                     }
-                                },
-                            )
-                        }
-
-                        if (seerrActive && state.discoverEnabled) {
-                            item {
                                 SearchRowResult(
-                                    title = R.string.discover,
-                                    result = if (searchDone) state.seerrResults else shownResults?.seerr ?: SearchResult.NoQuery,
-                                    rowIndex = SEERR_ROW,
+                                    title = type.titleStringRes,
+                                    // In the side panel each row says how many it found: "4 filmer"
+                                    titleText =
+                                        (result as? SearchResult.Success)
+                                            ?.takeIf { inPanel }
+                                            ?.let { rowCountTitle(type, it.items.size) },
+                                    result = result,
+                                    rowIndex = rowIndex,
                                     position = position,
-                                    focusRequester = focusRequesters[SEERR_ROW],
+                                    focusRequester = focusRequester,
                                     onClickItem = onClickItem,
-                                    onLongClickItem = { _, _ -> },
-                                    onClickDiscover = onClickDiscover,
+                                    onLongClickItem = { index, item ->
+                                        onLongClickItem(rowIndex, index, item)
+                                    },
                                     onClickPosition = { setPosition(it) },
-                                    cardContent = { _, _, _, _, _ -> },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    // The last search's results, faded while the new one runs
+                                    modifier = Modifier.fillMaxWidth().alpha(if (searchDone) 1f else StaleResultsAlpha),
+                                    cardContent = { index, item, mod, onClick, onLongClick ->
+                                        if (type == BaseItemKind.BOX_SET && item != null) {
+                                            // Collections get the same 16:9 card as everywhere else
+                                            // collections are shown: their backdrop with the name on it
+                                            CollectionResultCard(
+                                                item = item,
+                                                imageUrl = viewModel::collectionImageUrl,
+                                                onClick = {
+                                                    setPosition(RowColumn(rowIndex, index))
+                                                    onClick.invoke()
+                                                },
+                                                onLongClick = onLongClick,
+                                                modifier = mod,
+                                            )
+                                        } else {
+                                            val itemPeople by viewModel.itemPeople.collectAsState()
+                                            SearchPageCard(
+                                                item = item,
+                                                type = type,
+                                                people = item?.let { itemPeople[it.id] }.orEmpty(),
+                                                onClick = {
+                                                    setPosition(RowColumn(rowIndex, index))
+                                                    onClick.invoke()
+                                                },
+                                                onLongClick = onLongClick,
+                                                modifier = mod,
+                                            )
+                                        }
+                                    },
                                 )
+                            }
+
+                            if (seerrActive && state.discoverEnabled) {
+                                item {
+                                    SearchRowResult(
+                                        title = R.string.discover,
+                                        result = if (searchDone) state.seerrResults else shownResults?.seerr ?: SearchResult.NoQuery,
+                                        rowIndex = SEERR_ROW,
+                                        position = position,
+                                        focusRequester = focusRequesters[SEERR_ROW],
+                                        onClickItem = onClickItem,
+                                        onLongClickItem = { _, _ -> },
+                                        onClickDiscover = onClickDiscover,
+                                        onClickPosition = { setPosition(it) },
+                                        cardContent = { _, _, _, _, _ -> },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }
