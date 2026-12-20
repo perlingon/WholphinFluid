@@ -23,11 +23,15 @@ import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
 import com.github.damontecres.wholphin.ui.formatBytes
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.toLocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
+import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -139,20 +143,39 @@ class SeerrService
         /**
          * Get the combined movie & TV credits of a person as [DiscoverItem]s
          *
-         * The two lists returned by the API are merged, de-duplicated by id since a person can be
-         * both cast and crew on the same title, and sorted by release date descending with undated
-         * entries last
+         * The credits are narrowed to what the person is mainly known for (see
+         * [PersonCreditFilter]), de-duplicated by type and id since a person can have several
+         * credits on the same title, and sorted by release date descending with undated entries last
          */
         suspend fun personCredits(personId: Int): List<DiscoverItem> =
-            api.personApi
-                .personPersonIdCombinedCreditsGet(personId = personId)
-                .let { credits ->
-                    val cast = credits.cast?.map { createDiscoverItem(it) }.orEmpty()
-                    val crew = credits.crew?.map { createDiscoverItem(it) }.orEmpty()
-                    (cast + crew)
-                        .distinctBy { it.id }
-                        .sortedByDescending { it.releaseDate }
-                }
+            coroutineScope {
+                val knownFor =
+                    async {
+                        try {
+                            api.personApi.personPersonIdGet(personId = personId).knownForDepartment
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "Could not get person details for %s", personId)
+                            null
+                        }
+                    }
+                val credits = api.personApi.personPersonIdCombinedCreditsGet(personId = personId)
+                val all =
+                    credits.cast
+                        .orEmpty()
+                        .filter { it.id != null }
+                        .map { it.toPersonCredit() } +
+                        credits.crew
+                            .orEmpty()
+                            .filter { it.id != null }
+                            .map { it.toPersonCredit() }
+                PersonCreditFilter
+                    .filter(all, knownFor.await())
+                    .map { createDiscoverItem(it.value) }
+                    .distinctBy { it.type to it.id }
+                    .sortedByDescending { it.releaseDate }
+            }
 
         /**
          * Create a [DiscoverItem] for a person in the library so that the full grid of their
@@ -498,6 +521,32 @@ class SeerrService
                 jellyfinItemId = credit.mediaInfo?.jellyfinId,
             )
     }
+
+private fun CreditCast.toPersonCredit(): PersonCredit<Any> =
+    PersonCredit(
+        id = id!!,
+        mediaType = mediaType,
+        department = PersonCreditFilter.ACTING,
+        job = null,
+        character = character,
+        genreIds = genreIds.orEmpty(),
+        voteCount = voteCount ?: 0,
+        adult = adult == true,
+        value = this,
+    )
+
+private fun CreditCrew.toPersonCredit(): PersonCredit<Any> =
+    PersonCredit(
+        id = id!!,
+        mediaType = mediaType,
+        department = department ?: "",
+        job = job,
+        character = null,
+        genreIds = genreIds.orEmpty(),
+        voteCount = voteCount ?: 0,
+        adult = adult == true,
+        value = this,
+    )
 
 val MediaInfo.jellyfinId: UUID?
     get() = jellyfinMediaId4k?.toUUIDOrNull() ?: jellyfinMediaId?.toUUIDOrNull()
