@@ -137,16 +137,20 @@ class DiscoverMovieViewModel
                             _state.update { it.copy(recommended = result) }
                         }
                     }
+                    // The cast and the people behind the camera in two rows, as on the
+                    // app's own detail pages
                     val people =
                         movie.credits
                             ?.cast
                             ?.map { seerrService.createDiscoverItem(it) }
-                            .orEmpty() +
-                            movie.credits
-                                ?.crew
-                                ?.map { seerrService.createDiscoverItem(it) }
-                                .orEmpty()
-                    _state.update { it.copy(people = people) }
+                            .orEmpty()
+                    val crew =
+                        movie.credits
+                            ?.crew
+                            ?.map { seerrService.createDiscoverItem(it) }
+                            .orEmpty()
+                            .mergeJobs()
+                    _state.update { it.copy(people = people, crew = crew) }
                     val trailers =
                         movie.relatedVideos
                             ?.filter { it.type == RelatedVideo.Type.TRAILER }
@@ -298,6 +302,7 @@ data class DiscoverMovieState(
     val seasons: List<RequestSeason> = emptyList(),
     val trailers: List<Trailer> = emptyList(),
     val people: List<DiscoverItem> = emptyList(),
+    val crew: List<DiscoverItem> = emptyList(),
     val similar: List<DiscoverItem> = emptyList(),
     val recommended: List<DiscoverItem> = emptyList(),
     val canCancelRequest: Boolean = false,

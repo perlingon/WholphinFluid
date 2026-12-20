@@ -5,6 +5,7 @@ import com.github.damontecres.wholphin.api.seerr.BlocklistApi.MediaTypeBlocklist
 import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.api.seerr.model.Blocklist
 import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
+import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -115,3 +116,21 @@ suspend fun DiscoverViewModel.toggleBlocklist(
         }
     }
 }
+
+/**
+ * One card per person behind the camera, with their jobs joined, such as "Director & Writer", as
+ * on the app's own detail pages
+ */
+fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
+    groupBy { it.id }
+        .values
+        .map { jobs ->
+            jobs.first().copy(
+                subtitle =
+                    jobs
+                        .mapNotNull { it.subtitle?.takeIf { job -> job.isNotBlank() } }
+                        .distinct()
+                        .joinToString(" & ")
+                        .ifBlank { null },
+            )
+        }

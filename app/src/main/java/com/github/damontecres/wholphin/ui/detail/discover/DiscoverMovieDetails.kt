@@ -1,25 +1,20 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -42,6 +37,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.data.model.LocalTrailer
 import com.github.damontecres.wholphin.data.model.RemoteTrailer
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
+import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.data.model.canRequestMovies
@@ -50,23 +46,18 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.SeerrUserConfig
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.ui.Cards
-import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
-import com.github.damontecres.wholphin.ui.cards.DiscoverPersonRow
 import com.github.damontecres.wholphin.ui.cards.ItemCardImageType
-import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
+import com.github.damontecres.wholphin.ui.detail.movie.MovieOverview
 import com.github.damontecres.wholphin.ui.nav.Destination
-import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
-import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
-import com.github.damontecres.wholphin.util.ExceptionHandler
-import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
 
 @Composable
@@ -112,7 +103,9 @@ fun DiscoverMovieDetails(
                 userConfig = userConfig,
                 rating = state.rating,
                 canCancel = state.canCancelRequest,
+                posterUrl = destination.item.posterUrl,
                 people = state.people,
+                crew = state.crew,
                 trailers = state.trailers,
                 similar = state.similar,
                 recommended = state.recommended,
@@ -178,21 +171,16 @@ fun DiscoverMovieDetails(
     }
 }
 
-private const val HEADER_ROW = 0
-private const val PEOPLE_ROW = HEADER_ROW + 1
-private const val CHAPTER_ROW = PEOPLE_ROW + 1
-private const val EXTRAS_ROW = CHAPTER_ROW + 1
-private const val SIMILAR_ROW = EXTRAS_ROW + 1
-private const val RECOMMENDED_ROW = SIMILAR_ROW + 1
-
 @Composable
 fun DiscoverMovieDetailsContent(
     preferences: UserPreferences,
     userConfig: SeerrUserConfig?,
     movie: MovieDetails,
+    posterUrl: String?,
     rating: DiscoverRating?,
     canCancel: Boolean,
     people: List<DiscoverItem>,
+    crew: List<DiscoverItem>,
     trailers: List<Trailer>,
     similar: List<DiscoverItem>,
     recommended: List<DiscoverItem>,
@@ -209,147 +197,87 @@ fun DiscoverMovieDetailsContent(
     toggleBlocklistOnClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    var position by rememberInt(0)
-    val focusRequesters = remember { List(RECOMMENDED_ROW + 1) { FocusRequester() } }
-
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
-        focusRequesters.getOrNull(position)?.tryRequestFocus()
-    }
-    Box(modifier = modifier) {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.sm),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
+    val availability = SeerrAvailability.from(movie.mediaInfo?.status) ?: SeerrAvailability.UNKNOWN
+    val canRequest = userConfig.canRequestMovies
+    val canManageBlocklist = userConfig.hasPermission(SeerrPermission.MANAGE_BLOCKLIST)
+    DiscoverDetailsLayout(
+        firstScreen = { onFocusChanged ->
+            DiscoverMovieDetailsHeader(
+                movie = movie,
+                rating = rating,
+                showLogo = preferences.appPreferences.interfacePreferences.showLogos,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = HeaderUtils.detailTopPadding, bottom = Spacing.sm),
+            )
+            // The plot, as on the movie page
+            movie.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                MovieOverview(
+                    overview = overview,
+                    onClick = overviewOnClick,
+                    onFocusChanged = onFocusChanged,
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewRequester(bringIntoViewRequester),
-                ) {
-                    DiscoverMovieDetailsHeader(
-                        preferences = preferences,
-                        movie = movie,
-                        rating = rating,
-                        bringIntoViewRequester = bringIntoViewRequester,
-                        overviewOnClick = overviewOnClick,
-                        showLogo = preferences.appPreferences.interfacePreferences.showLogos,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = HeaderUtils.topPadding, bottom = Spacing.md),
-                    )
+                            .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
+                            .widthIn(max = FluidLayout.plotWidth()),
+                )
+            }
+        },
+        primaryAction = discoverPrimaryAction(availability, canRequest, canManageBlocklist),
+        primaryOnClick = {
+            onDiscoverPrimaryClick(
+                availability = availability,
+                canManageBlocklist = canManageBlocklist,
+                requestOnClick = requestOnClick,
+                pendingOnClick = {},
+                goToOnClick = goToOnClick,
+                toggleBlocklistOnClick = toggleBlocklistOnClick,
+            )
+        },
+        panelTop = { panelModifier, buttonOnFocusChanged ->
+            DiscoverPosterCard(
+                type = SeerrItemType.MOVIE,
+                title = movie.title,
+                posterUrl = posterUrl,
+                tagline = movie.tagline?.takeIf { it.isNotBlank() },
+                plot = movie.overview?.takeIf { it.isNotBlank() },
+                buttons = {
                     ExpandableDiscoverButtons(
-                        availability =
-                            SeerrAvailability.from(movie.mediaInfo?.status)
-                                ?: SeerrAvailability.UNKNOWN,
+                        availability = availability,
                         requestOnClick = requestOnClick,
                         cancelOnClick = cancelOnClick,
                         moreOnClick = moreOnClick,
                         goToOnClick = goToOnClick,
                         toggleBlocklistOnClick = toggleBlocklistOnClick,
-                        canManageBlocklist = userConfig.hasPermission(SeerrPermission.MANAGE_BLOCKLIST),
-                        buttonOnFocusChanged = {
-                            if (it.isFocused) {
-                                position = HEADER_ROW
-                                scope.launch(ExceptionHandler()) {
-                                    bringIntoViewRequester.bringIntoView()
-                                }
-                            }
-                        },
-                        canRequest = userConfig.canRequestMovies,
+                        canManageBlocklist = canManageBlocklist,
+                        buttonOnFocusChanged = buttonOnFocusChanged,
+                        canRequest = canRequest,
                         canCancel = canCancel,
                         trailers = trailers,
                         trailerOnClick = trailerOnClick,
+                        // Room for the focused button to grow, moved back so the button
+                        // lines up with the text, as on the movie page
+                        startPadding = Spacing.sm,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = Spacing.md)
-                                .focusRequester(focusRequesters[HEADER_ROW]),
+                                .offset(x = -Spacing.sm),
                     )
-                }
-            }
-            if (people.isNotEmpty()) {
-                item {
-                    DiscoverPersonRow(
-                        people = people,
-                        onClick = {
-                            position = PEOPLE_ROW
-                            onClickPerson.invoke(it)
-                        },
-                        onLongClick = { index, person ->
-                            position = PEOPLE_ROW
-                            onLongClickPerson.invoke(index, person)
-                        },
-                        modifier = Modifier.focusRequester(focusRequesters[PEOPLE_ROW]),
-                    )
-                }
-            }
-
-            if (similar.isNotEmpty()) {
-                item {
-                    ItemRow(
-                        title = stringResource(R.string.more_like_this),
-                        items = similar,
-                        onClickItem = { index, item ->
-                            position = SIMILAR_ROW
-                            onClickItem.invoke(index, item)
-                        },
-                        onLongClickItem = { index, similar ->
-                            position = SIMILAR_ROW
-                            onLongClickSimilar.invoke(index, similar)
-                        },
-                        cardContent = { index, item, mod, onClick, onLongClick ->
-                            DiscoverItemCard(
-                                item = item,
-                                onClick = onClick,
-                                onLongClick = onLongClick,
-                                showOverlay = true,
-                                modifier = mod,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequesters[SIMILAR_ROW]),
-                    )
-                }
-            }
-            if (recommended.isNotEmpty()) {
-                item {
-                    ItemRow(
-                        title = stringResource(R.string.recommended),
-                        items = recommended,
-                        onClickItem = { index, item ->
-                            position = RECOMMENDED_ROW
-                            onClickItem.invoke(index, item)
-                        },
-                        onLongClickItem = { index, similar ->
-                            position = RECOMMENDED_ROW
-                            onLongClickSimilar.invoke(index, similar)
-                        },
-                        cardContent = { index, item, mod, onClick, onLongClick ->
-                            DiscoverItemCard(
-                                item = item,
-                                onClick = onClick,
-                                onLongClick = onLongClick,
-                                showOverlay = true,
-                                modifier = mod,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequesters[RECOMMENDED_ROW]),
-                    )
-                }
-            }
-        }
-    }
+                },
+                modifier = panelModifier,
+            )
+        },
+        cast = people,
+        crew = crew,
+        similar = similar,
+        recommended = recommended,
+        onClickItem = onClickItem,
+        onClickPerson = onClickPerson,
+        onLongClickPerson = onLongClickPerson,
+        onLongClickSimilar = onLongClickSimilar,
+        modifier = modifier,
+    )
 }
 
 @Composable

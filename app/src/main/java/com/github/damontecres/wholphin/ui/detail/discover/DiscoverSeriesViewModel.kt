@@ -139,16 +139,20 @@ class DiscoverSeriesViewModel
                             _state.update { it.copy(recommended = result) }
                         }
                     }
+                    // The cast and the people behind the camera in two rows, as on the
+                    // app's own detail pages
                     val people =
                         tv.credits
                             ?.cast
                             ?.map { seerrService.createDiscoverItem(it) }
-                            .orEmpty() +
-                            tv.credits
-                                ?.crew
-                                ?.map { seerrService.createDiscoverItem(it) }
-                                .orEmpty()
-                    _state.update { it.copy(people = people) }
+                            .orEmpty()
+                    val crew =
+                        tv.credits
+                            ?.crew
+                            ?.map { seerrService.createDiscoverItem(it) }
+                            .orEmpty()
+                            .mergeJobs()
+                    _state.update { it.copy(people = people, crew = crew) }
 
                     val trailers =
                         tv.relatedVideos
@@ -469,6 +473,7 @@ data class DiscoverSeriesState(
     val seasons4k: List<RequestSeason> = emptyList(),
     val trailers: List<Trailer> = emptyList(),
     val people: List<DiscoverItem> = emptyList(),
+    val crew: List<DiscoverItem> = emptyList(),
     val similar: List<DiscoverItem> = emptyList(),
     val recommended: List<DiscoverItem> = emptyList(),
     val canCancelRequest: Boolean = false,
