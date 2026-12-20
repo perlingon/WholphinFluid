@@ -69,7 +69,10 @@ import kotlinx.coroutines.launch
 
 private const val HEADER_ROW = 0
 private const val OVERVIEW_ROW = HEADER_ROW + 1
-private const val CAST_ROW = OVERVIEW_ROW + 1
+
+// The seasons (series) or the film series (movie), right under the text and buttons
+private const val FIRST_ROW = OVERVIEW_ROW + 1
+private const val CAST_ROW = FIRST_ROW + 1
 private const val CREW_ROW = CAST_ROW + 1
 private const val SIMILAR_ROW = CREW_ROW + 1
 private const val RECOMMENDED_ROW = SIMILAR_ROW + 1
@@ -83,6 +86,8 @@ private const val RECOMMENDED_ROW = SIMILAR_ROW + 1
  * @param firstScreen the title, details and plot; call the given function when something in it gets focus
  * @param panelTop the text and buttons at the top of the row panel; it gets the modifier to use
  *     and the function to call when one of its buttons gets focus
+ * @param firstRow a row right under the text and buttons, such as the seasons; it gets the
+ *     modifier to use
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -91,6 +96,7 @@ fun DiscoverDetailsLayout(
     primaryAction: DiscoverPrimaryAction,
     primaryOnClick: () -> Unit,
     panelTop: @Composable (modifier: Modifier, buttonOnFocusChanged: (FocusState) -> Unit) -> Unit,
+    firstRow: (@Composable (modifier: Modifier) -> Unit)?,
     cast: List<DiscoverItem>,
     crew: List<DiscoverItem>,
     similar: List<DiscoverItem>,
@@ -211,6 +217,12 @@ fun DiscoverDetailsLayout(
                                     scrollToPanelTop()
                                 }
                             }
+                            firstRow?.invoke(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { if (it.hasFocus) position = FIRST_ROW }
+                                    .focusRequester(focusRequesters[FIRST_ROW]),
+                            )
                             cast.letNotEmpty { people ->
                                 DiscoverPersonRow(
                                     people = people,
@@ -301,12 +313,14 @@ fun DiscoverDetailsLayout(
 }
 
 @Composable
-private fun DiscoverItemRow(
+fun DiscoverItemRow(
     title: String,
     items: List<DiscoverItem>,
     onClickItem: (Int, DiscoverItem) -> Unit,
     onLongClickItem: (Int, DiscoverItem) -> Unit,
     modifier: Modifier = Modifier,
+    // The "Movie" / "TV series" badge on the cards
+    showOverlay: Boolean = true,
 ) {
     ItemRow(
         title = title,
@@ -318,7 +332,7 @@ private fun DiscoverItemRow(
                 item = item,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                showOverlay = true,
+                showOverlay = showOverlay,
                 modifier = mod,
             )
         },

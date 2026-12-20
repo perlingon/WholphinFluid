@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
@@ -81,6 +82,8 @@ fun DiscoverSeriesDetails(
     var seasonDialog by remember { mutableStateOf<DialogParams?>(null) }
     var moreDialog by remember { mutableStateOf<DialogParams?>(null) }
     var showRequestSeasonDialog by remember { mutableStateOf(false) }
+    // The season picked in the seasons row, ticked when the request dialog opens
+    var preselectedSeason by remember { mutableStateOf<Int?>(null) }
 
     when (val st = state.tvSeries) {
         is DataLoadingState.Error -> {
@@ -133,7 +136,19 @@ fun DiscoverSeriesDetails(
                 trailers = state.trailers,
                 requestOnClick = {
                     viewModel.requestOnClick()
+                    preselectedSeason = null
                     showRequestSeasonDialog = true
+                },
+                seasonCards = state.seasonCards,
+                onClickSeason = { season ->
+                    if (season.availability == SeerrAvailability.AVAILABLE) {
+                        // Already in the library: to the series there
+                        viewModel.goTo(item.mediaInfo, BaseItemKind.SERIES)
+                    } else {
+                        viewModel.requestOnClick()
+                        preselectedSeason = season.seasonNumber
+                        showRequestSeasonDialog = true
+                    }
                 },
                 cancelOnClick = {
                     item.id?.let { viewModel.cancelRequest(it) }
@@ -187,6 +202,7 @@ fun DiscoverSeriesDetails(
             loading = state.profileLoading,
             data = state.requestData,
             onDismissRequest = { showRequestSeasonDialog = false },
+            preselectedSeason = preselectedSeason,
         )
     }
 }
@@ -205,6 +221,8 @@ fun DiscoverSeriesDetailsContent(
     trailers: List<Trailer>,
     people: List<DiscoverItem>,
     crew: List<DiscoverItem>,
+    seasonCards: List<DiscoverSeasonCard>,
+    onClickSeason: (DiscoverSeasonCard) -> Unit,
     requestOnClick: () -> Unit,
     cancelOnClick: () -> Unit,
     trailerOnClick: (Trailer) -> Unit,
@@ -277,6 +295,20 @@ fun DiscoverSeriesDetailsContent(
                 modifier = panelModifier,
             )
         },
+        // One card per season, so each season can be requested on its own
+        firstRow =
+            seasonCards.takeIf { it.isNotEmpty() }?.let {
+                @Composable { rowModifier: Modifier ->
+                    DiscoverItemRow(
+                        title = stringResource(R.string.tv_seasons),
+                        items = seasonCards.map { it.item },
+                        onClickItem = { index, _ -> seasonCards.getOrNull(index)?.let(onClickSeason) },
+                        onLongClickItem = { _, _ -> },
+                        showOverlay = false,
+                        modifier = rowModifier,
+                    )
+                }
+            },
         cast = people,
         crew = crew,
         similar = similar,

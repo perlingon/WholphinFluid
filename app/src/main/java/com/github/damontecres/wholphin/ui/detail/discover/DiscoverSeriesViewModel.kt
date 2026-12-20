@@ -25,6 +25,7 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.toLocalDate
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 
 @HiltViewModel(assistedFactory = DiscoverSeriesViewModel.Factory::class)
@@ -305,11 +307,47 @@ class DiscoverSeriesViewModel
 //                    it.editable,
 //                )
 //            }
+            // The cards for the seasons row: the season's poster and air date, with its
+            // availability shown as on the other Discover cards
+            val seasonCards =
+                if (is4k) {
+                    null
+                } else {
+                    requestSeasons
+                        .sortedBy { it.season.seasonNumber ?: 0 }
+                        .mapNotNull { season ->
+                            season.season.seasonNumber?.let { number ->
+                                DiscoverSeasonCard(
+                                    seasonNumber = number,
+                                    availability = season.availability,
+                                    item =
+                                        DiscoverItem(
+                                            id = season.season.id ?: number,
+                                            type = SeerrItemType.TV,
+                                            title = season.season.name,
+                                            subtitle = null,
+                                            overview = season.season.overview,
+                                            availability = season.availability,
+                                            releaseDate = toLocalDate(season.season.airDate),
+                                            posterUrl =
+                                                seerrService.createImageUrl(
+                                                    ImageType.PRIMARY,
+                                                    season.season.posterPath,
+                                                    null,
+                                                ),
+                                            backDropUrl = null,
+                                            logoUrl = null,
+                                            jellyfinItemId = null,
+                                        ),
+                                )
+                            }
+                        }
+                }
             _state.update {
                 if (is4k) {
                     it.copy(seasons4k = requestSeasons)
                 } else {
-                    it.copy(seasons = requestSeasons)
+                    it.copy(seasons = requestSeasons, seasonCards = seasonCards.orEmpty())
                 }
             }
         }
@@ -471,6 +509,7 @@ data class DiscoverSeriesState(
     val rating: DiscoverRating? = null,
     val seasons: List<RequestSeason> = emptyList(),
     val seasons4k: List<RequestSeason> = emptyList(),
+    val seasonCards: List<DiscoverSeasonCard> = emptyList(),
     val trailers: List<Trailer> = emptyList(),
     val people: List<DiscoverItem> = emptyList(),
     val crew: List<DiscoverItem> = emptyList(),
@@ -480,4 +519,11 @@ data class DiscoverSeriesState(
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
     val availability: SeerrAvailability = SeerrAvailability.UNKNOWN,
+)
+
+/** A card in the Discover series page's seasons row */
+data class DiscoverSeasonCard(
+    val seasonNumber: Int,
+    val availability: SeerrAvailability,
+    val item: DiscoverItem,
 )

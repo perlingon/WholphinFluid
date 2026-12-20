@@ -109,6 +109,7 @@ fun DiscoverMovieDetails(
                 trailers = state.trailers,
                 similar = state.similar,
                 recommended = state.recommended,
+                franchise = state.franchise,
                 requestOnClick = {
                     viewModel.requestOnClick()
                     showRequestDialog = true
@@ -184,6 +185,8 @@ fun DiscoverMovieDetailsContent(
     trailers: List<Trailer>,
     similar: List<DiscoverItem>,
     recommended: List<DiscoverItem>,
+    // The film series, this movie included; cards show which are already in the library
+    franchise: List<DiscoverItem>,
     requestOnClick: () -> Unit,
     cancelOnClick: () -> Unit,
     trailerOnClick: (Trailer) -> Unit,
@@ -268,6 +271,21 @@ fun DiscoverMovieDetailsContent(
                 modifier = panelModifier,
             )
         },
+        firstRow =
+            franchise.takeIf { it.isNotEmpty() }?.let {
+                @Composable { rowModifier: Modifier ->
+                    DiscoverItemRow(
+                        title = stringResource(R.string.same_franchise),
+                        items = franchise,
+                        onClickItem = { index, item ->
+                            if (item.id != movie.id) onClickItem.invoke(index, item)
+                        },
+                        onLongClickItem = onLongClickSimilar,
+                        showOverlay = false,
+                        modifier = rowModifier,
+                    )
+                }
+            },
         cast = people,
         crew = crew,
         similar = similar,
