@@ -113,16 +113,18 @@ class SeerrService
                     ?.toIntOrNull()
                     ?.let {
                         when (item.type) {
+                            // TMDB's recommendations (what viewers of this title also watched),
+                            // which match better than its "similar" list
                             BaseItemKind.MOVIE -> {
                                 api.moviesApi
-                                    .movieMovieIdSimilarGet(movieId = it)
+                                    .movieMovieIdRecommendationsGet(movieId = it, page = 1)
                                     .results
                                     ?.map { createDiscoverItem(it) }
                             }
 
                             BaseItemKind.SERIES, BaseItemKind.SEASON, BaseItemKind.EPISODE -> {
                                 api.tvApi
-                                    .tvTvIdSimilarGet(tvId = it)
+                                    .tvTvIdRecommendationsGet(tvId = it, page = 1)
                                     .results
                                     ?.map { createDiscoverItem(it) }
                             }
