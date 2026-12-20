@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.util.DiscoverRequestList
 import kotlinx.coroutines.delay
 
 @Composable
@@ -54,7 +56,11 @@ fun DiscoverItemCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showOverlay: Boolean = true,
+    /**
+     * Show the "TV series" badge on TV cards. Pass [rememberShowTvLabel] for the row or grid, so it
+     * only shows when the row mixes movies and TV series. Movies never get a badge
+     */
+    showTvLabel: Boolean = false,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     width: Dp = Cards.height2x3 * AspectRatios.TALL,
 ) {
@@ -140,42 +146,15 @@ fun DiscoverItemCard(
                     -> {
                     }
                 }
-                if (showOverlay) {
-                    val color =
-                        remember(item?.type) {
-                            when (item?.type) {
-                                SeerrItemType.MOVIE -> AppColors.Discover.Blue
-                                SeerrItemType.TV -> AppColors.Discover.Purple
-                                SeerrItemType.PERSON -> AppColors.Discover.Green
-                                SeerrItemType.UNKNOWN -> Color.Black
-                                null -> Color.Black
-                            }.copy(alpha = .8f)
-                        }
-                    val text =
-                        remember(item?.type) {
-                            when (item?.type) {
-                                SeerrItemType.MOVIE -> R.plurals.movies
-                                SeerrItemType.TV -> R.plurals.tv_shows
-                                SeerrItemType.PERSON -> R.plurals.people
-                                SeerrItemType.UNKNOWN -> null
-                                null -> null
-                            }
-                        }
-                    text?.let {
-                        Text(
-                            text = pluralStringResource(it, 1),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontSize = 10.sp,
-                            modifier =
-                                Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(Spacing.xs)
-                                    .background(
-                                        color = color,
-                                        shape = CircleShape,
-                                    ).padding(Spacing.xs),
-                        )
-                    }
+                if (showTvLabel && item?.type == SeerrItemType.TV) {
+                    CardBadge(
+                        text = pluralStringResource(R.plurals.tv_shows, 1),
+                        icon = stringResource(R.string.fa_tv),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .padding(Spacing.xs),
+                    )
                 }
             }
         }
@@ -206,6 +185,20 @@ fun DiscoverItemCard(
             )
         }
     }
+}
+
+/** True when [items] holds both movies and TV series, the only case where TV cards get a badge */
+fun List<DiscoverItem?>.hasMoviesAndTv(): Boolean {
+    // A paged list only looks at what is loaded, so this never triggers a fetch
+    val loaded: List<DiscoverItem?> = if (this is DiscoverRequestList<*>) loadedItems else this
+    return loaded.any { it?.type == SeerrItemType.MOVIE } && loaded.any { it?.type == SeerrItemType.TV }
+}
+
+/** [hasMoviesAndTv] for a row or grid, updated as more pages load */
+@Composable
+fun rememberShowTvLabel(items: List<DiscoverItem?>): Boolean {
+    val show by remember(items) { derivedStateOf { items.hasMoviesAndTv() } }
+    return show
 }
 
 @Composable

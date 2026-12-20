@@ -51,6 +51,7 @@ import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.RequestOrRestoreFocus
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.cards.DiscoverPersonRow
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.cards.ItemCardImageType
@@ -319,9 +320,8 @@ fun DiscoverItemRow(
     onClickItem: (Int, DiscoverItem) -> Unit,
     onLongClickItem: (Int, DiscoverItem) -> Unit,
     modifier: Modifier = Modifier,
-    // The "Movie" / "TV series" badge on the cards
-    showOverlay: Boolean = true,
 ) {
+    val showTvLabel = rememberShowTvLabel(items)
     ItemRow(
         title = title,
         items = items,
@@ -332,7 +332,7 @@ fun DiscoverItemRow(
                 item = item,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                showOverlay = showOverlay,
+                showTvLabel = showTvLabel,
                 modifier = mod,
             )
         },

@@ -28,6 +28,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.ViewMoreCard
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
@@ -107,6 +108,7 @@ fun DiscoverItemRow(
     val currentOnClickItem by rememberUpdatedState(onClickItem)
     val currentOnLongClickItem by rememberUpdatedState(onLongClickItem)
     val currentOnCardFocus by rememberUpdatedState(onCardFocus)
+    val showTvLabel = rememberShowTvLabel(items)
 
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -171,7 +173,7 @@ fun DiscoverItemRow(
                     item = item,
                     onClick = onClick,
                     onLongClick = onLongClick,
-                    showOverlay = true,
+                    showTvLabel = showTvLabel,
                     modifier = cardModifier,
                 )
             }

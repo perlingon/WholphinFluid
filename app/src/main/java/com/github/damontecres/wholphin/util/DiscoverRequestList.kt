@@ -51,6 +51,9 @@ class DiscoverRequestList<T>(
 
     private var pagesFetched = 0
 
+    /** The items fetched so far, without triggering a fetch */
+    val loadedItems: List<DiscoverItem> get() = items
+
     suspend fun init(initialPosition: Int = 0): DiscoverRequestList<T> {
         if (totalCount < 0) {
             fetchPageBlocking(initialPosition)

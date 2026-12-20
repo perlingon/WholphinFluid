@@ -42,6 +42,7 @@ import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.detail.CardGrid
@@ -380,6 +381,7 @@ fun DiscoverRequestGrid(
             is DataLoadingState.Success<List<DiscoverItem?>> -> {
                 val gridFocusRequester = remember { FocusRequester() }
                 LaunchedEffect(Unit) { gridFocusRequester.tryRequestFocus() }
+                val showTvLabel = rememberShowTvLabel(s.data)
                 CardGrid(
                     initialPosition = state.startIndex,
                     pager = s.data,
@@ -397,6 +399,7 @@ fun DiscoverRequestGrid(
                             item = item,
                             onClick = onClick,
                             onLongClick = onLongClick,
+                            showTvLabel = showTvLabel,
                             modifier = mod,
                             width = Dp.Unspecified,
                         )

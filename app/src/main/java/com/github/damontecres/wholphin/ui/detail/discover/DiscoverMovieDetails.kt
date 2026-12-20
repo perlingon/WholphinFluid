@@ -281,7 +281,6 @@ fun DiscoverMovieDetailsContent(
                             if (item.id != movie.id) onClickItem.invoke(index, item)
                         },
                         onLongClickItem = onLongClickSimilar,
-                        showOverlay = false,
                         modifier = rowModifier,
                     )
                 }

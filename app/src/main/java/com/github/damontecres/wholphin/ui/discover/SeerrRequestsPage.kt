@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.detail.CardGrid
@@ -192,6 +193,7 @@ fun SeerrRequestsPage(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    val showTvLabel = rememberShowTvLabel(remember(state.data) { state.data.map { it.item } })
                     CardGrid(
                         pager = state.data,
                         onClickItem = { index: Int, item: RequestGridItem ->
@@ -211,7 +213,7 @@ fun SeerrRequestsPage(
                                 item = item?.item,
                                 onClick = onClick,
                                 onLongClick = onLongClick,
-                                showOverlay = true,
+                                showTvLabel = showTvLabel,
                                 modifier = mod,
                             )
                         },

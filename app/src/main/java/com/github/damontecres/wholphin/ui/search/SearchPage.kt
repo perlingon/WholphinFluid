@@ -80,6 +80,7 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.cards.ItemRow
@@ -875,6 +876,7 @@ fun SearchCombinedResults(
                     modifier = modifier.padding(Spacing.md),
                 )
             } else {
+                val showTvLabel = rememberShowTvLabel(result.items)
                 SearchGrid(
                     items = result.items,
                     focusRequester = focusRequester,
@@ -888,6 +890,7 @@ fun SearchCombinedResults(
                             item = details.item,
                             onClick = details.onClick,
                             onLongClick = details.onLongClick,
+                            showTvLabel = showTvLabel,
                             modifier = details.mod,
                         )
                     },
@@ -1001,6 +1004,7 @@ fun SearchRowResult(
 
         is SearchResult.SuccessSeerr -> {
             if (r.items.isNotEmpty()) {
+                val showTvLabel = rememberShowTvLabel(r.items)
                 ItemRow(
                     title = stringResource(title),
                     items = r.items,
@@ -1015,7 +1019,7 @@ fun SearchRowResult(
                             item = item,
                             onClick = onClick,
                             onLongClick = onLongClick,
-                            showOverlay = true,
+                            showTvLabel = showTvLabel,
                             modifier = mod,
                         )
                     },

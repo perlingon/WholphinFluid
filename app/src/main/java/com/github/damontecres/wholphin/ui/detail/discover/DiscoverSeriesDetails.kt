@@ -304,7 +304,6 @@ fun DiscoverSeriesDetailsContent(
                         items = seasonCards.map { it.item },
                         onClickItem = { index, _ -> seasonCards.getOrNull(index)?.let(onClickSeason) },
                         onLongClickItem = { _, _ -> },
-                        showOverlay = false,
                         modifier = rowModifier,
                     )
                 }
