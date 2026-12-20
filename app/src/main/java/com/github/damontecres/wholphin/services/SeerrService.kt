@@ -162,8 +162,14 @@ class SeerrService
                     }
                 val credits = api.personApi.personPersonIdCombinedCreditsGet(personId = personId)
                 val all =
-                    credits.cast.orEmpty().filter { it.id != null }.map { it.toPersonCredit() } +
-                        credits.crew.orEmpty().filter { it.id != null }.map { it.toPersonCredit() }
+                    credits.cast
+                        .orEmpty()
+                        .filter { it.id != null }
+                        .map { it.toPersonCredit() } +
+                        credits.crew
+                            .orEmpty()
+                            .filter { it.id != null }
+                            .map { it.toPersonCredit() }
                 PersonCreditFilter
                     .filter(all, knownFor.await())
                     .map { createDiscoverItem(it.value) }
