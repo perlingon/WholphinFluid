@@ -234,8 +234,26 @@ message InterfacePreferences {
   repeated DisplayToggle display_toggles = 15;
   // Phin: focus/accent colour as RGB without alpha, 0 = default
   int32 highlight_color = 100;
+  // Phin: what the Discover (Seerr) page shows
+  DiscoverPreferences discover_preferences = 101;
 
   CardInterfacePreferences card_interface_preferences = 16;
+}
+
+// Phin: Discover (Seerr) visibility
+message DiscoverPreferences {
+  // false (default) = hide titles Seerr marks as available or partly available in the library
+  bool show_in_library = 1;
+  DiscoverFutureTitles future_titles = 2;
+}
+
+enum DiscoverFutureTitles {
+  // Show future titles, in the upcoming carousels only
+  FUTURE_SHOW_SEPARATE = 0;
+  // Hide future titles that have no release date
+  FUTURE_HIDE_NO_DATE = 1;
+  // Hide all future titles (and the upcoming carousels)
+  FUTURE_HIDE_ALL = 2;
 }
 
 message CardInterfacePreferences {

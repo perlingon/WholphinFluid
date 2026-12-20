@@ -1248,4 +1248,14 @@
     <string name="person_guest_roles">Guest roles</string>
     <string name="person_directed_episodes">Directed episodes</string>
     <string name="person_often_directs">%1$s often directs</string>
+    <string name="discover_hide_in_library">Hide titles already in the library</string>
+    <string name="discover_future_titles">Future titles</string>
+    <string name="discover_future_show_separate">Show in their own carousel</string>
+    <string name="discover_future_hide_no_date">Hide those without a release date</string>
+    <string name="discover_future_hide_all">Hide all future titles</string>
+    <string-array name="discover_future_titles_options">
+        <item>@string/discover_future_show_separate</item>
+        <item>@string/discover_future_hide_no_date</item>
+        <item>@string/discover_future_hide_all</item>
+    </string-array>
 </resources>

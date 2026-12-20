@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +36,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.data.model.QuickDetailsData
 import com.github.damontecres.wholphin.data.model.SeerrItemType
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -62,6 +64,12 @@ import com.google.common.cache.CacheBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.ImageType
@@ -76,8 +84,27 @@ class SeerrDiscoverViewModel
         private val seerrService: SeerrService,
         val navigationManager: NavigationManager,
         private val backdropService: BackdropService,
+        preferencesDataStore: DataStore<AppPreferences>,
     ) : ViewModel() {
-        val state = MutableStateFlow<DiscoverState>(DiscoverState())
+        /** Rows as Seerr returned them */
+        private val rawState = MutableStateFlow<DiscoverState>(DiscoverState())
+
+        /** What the Discover settings allow (in-library and future titles) */
+        private val visibility =
+            preferencesDataStore.data
+                .map { DiscoverVisibility.from(it) }
+                .distinctUntilChanged()
+
+        /** Rows after the Discover settings: hidden titles removed, future titles in the upcoming rows */
+        val state: StateFlow<DiscoverState> =
+            combine(rawState, visibility) { raw, vis -> raw.applyVisibility(vis) }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, DiscoverState())
+
+        /** Whether the upcoming rows are shown (hidden when all future titles are hidden) */
+        val showUpcoming: StateFlow<Boolean> =
+            visibility
+                .map { it.showUpcoming }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, true)
         val rating = MutableStateFlow<Map<Int, DiscoverRating>>(mapOf())
 
         init {
@@ -166,7 +193,7 @@ class SeerrDiscoverViewModel
                         Timber.e(ex, "Error getting movie genres")
                         DataLoadingState.Error(ex)
                     }
-                state.update {
+                rawState.update {
                     it.copy(
                         movieGenres = movieGenres,
                     )
@@ -205,7 +232,7 @@ class SeerrDiscoverViewModel
                         Timber.e(ex, "Error getting tv genres")
                         DataLoadingState.Error(ex)
                     }
-                state.update {
+                rawState.update {
                     it.copy(
                         tvGenres = tvGenres,
                     )
@@ -218,16 +245,16 @@ class SeerrDiscoverViewModel
             copyFunc: DiscoverState.(DataLoadingState<List<DiscoverItem>>) -> DiscoverState,
         ) {
             viewModelScope.launchIO {
-                state.update {
+                rawState.update {
                     copyFunc.invoke(it, DataLoadingState.Loading)
                 }
                 try {
                     val results = getData.invoke()
-                    state.update {
+                    rawState.update {
                         copyFunc.invoke(it, DataLoadingState.Success(results))
                     }
                 } catch (ex: Exception) {
-                    state.update {
+                    rawState.update {
                         copyFunc.invoke(it, DataLoadingState.Error(ex))
                     }
                 }
@@ -313,6 +340,10 @@ data class DiscoverRowData(
     }
 }
 
+/** Loaded, but nothing left to show (e.g. everything hidden by the Discover settings) */
+val DiscoverRowData.isEmptyResult: Boolean
+    get() = items.successValue?.isEmpty() == true
+
 data class DiscoverState(
     val movies: DiscoverRowData = DiscoverRowData.EMPTY,
     val tv: DiscoverRowData = DiscoverRowData.EMPTY,
@@ -343,6 +374,7 @@ fun SeerrDiscoverPage(
 ) {
     val state by viewModel.state.collectAsState()
     val ratingMap by viewModel.rating.collectAsState()
+    val showUpcoming by viewModel.showUpcoming.collectAsState()
 
     val focusRequesters = remember { List(LAST_ROW + 1) { FocusRequester() } }
     var position by rememberPosition(0, -1)
@@ -511,10 +543,14 @@ fun SeerrDiscoverPage(
                         .focusRestorer()
                         .fillMaxSize(),
             ) {
-                item { discoverItemRow(ROW_TRENDING, state.trending) }
+                if (!state.trending.isEmptyResult) {
+                    item { discoverItemRow(ROW_TRENDING, state.trending) }
+                }
 
                 // Movies
-                item { discoverItemRow(ROW_MOVIES, state.movies) }
+                if (!state.movies.isEmptyResult) {
+                    item { discoverItemRow(ROW_MOVIES, state.movies) }
+                }
                 item {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
                         DiscoverGenreRow(
@@ -552,10 +588,14 @@ fun SeerrDiscoverPage(
                         )
                     }
                 }
-                item { discoverItemRow(ROW_UPCOMING_MOVIES, state.upcomingMovies) }
+                if (showUpcoming && !state.upcomingMovies.isEmptyResult) {
+                    item { discoverItemRow(ROW_UPCOMING_MOVIES, state.upcomingMovies) }
+                }
 
                 // TV
-                item { discoverItemRow(ROW_TV, state.tv) }
+                if (!state.tv.isEmptyResult) {
+                    item { discoverItemRow(ROW_TV, state.tv) }
+                }
                 item {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
                         DiscoverGenreRow(
@@ -593,7 +633,9 @@ fun SeerrDiscoverPage(
                         )
                     }
                 }
-                item { discoverItemRow(ROW_UPCOMING_TV, state.upcomingTv) }
+                if (showUpcoming && !state.upcomingTv.isEmptyResult) {
+                    item { discoverItemRow(ROW_UPCOMING_TV, state.upcomingTv) }
+                }
             }
         }
     }

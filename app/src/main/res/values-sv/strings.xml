@@ -843,4 +843,9 @@
     <string name="person_guest_roles">Gästroller</string>
     <string name="person_directed_episodes">Regisserade avsnitt</string>
     <string name="person_often_directs">%1$s regisserar ofta</string>
+    <string name="discover_hide_in_library">Dölj titlar som redan finns i biblioteket</string>
+    <string name="discover_future_titles">Framtida titlar</string>
+    <string name="discover_future_show_separate">Visa i en egen karusell</string>
+    <string name="discover_future_hide_no_date">Dölj de utan releasedatum</string>
+    <string name="discover_future_hide_all">Dölj alla framtida titlar</string>
 </resources>
