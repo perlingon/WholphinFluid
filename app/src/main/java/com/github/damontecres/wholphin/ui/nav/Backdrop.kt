@@ -1028,7 +1028,9 @@ fun Backdrop(
                         val bakedFor = bakedImageWidths[image] ?: imageWidth
                         val followImage =
                             Modifier.graphicsLayer {
-                                val resize = shownImageWidth.value / bakedFor
+                                // Never smaller than the screen: shrunk from its top corner it
+                                // would leave a bare rectangle at the left and bottom
+                                val resize = (shownImageWidth.value / bakedFor).coerceAtLeast(1f)
                                 scaleX = resize
                                 scaleY = resize
                                 transformOrigin =

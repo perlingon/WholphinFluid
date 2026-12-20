@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.github.damontecres.wholphin.data.filter.DefaultTvFilterOptions
@@ -26,6 +27,7 @@ import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.components.TabbedPage
 import com.github.damontecres.wholphin.ui.components.ViewOptionsPoster
 import com.github.damontecres.wholphin.ui.data.SeriesSortOptions
+import com.github.damontecres.wholphin.ui.main.HomeFocusRequest
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.nav.TvLibraryTabs
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -57,12 +59,23 @@ fun CollectionFolderTv(
         }
 
     var showHeader by rememberSaveable { mutableStateOf(true) }
+    val carouselFocus = rememberCarouselTabFocus()
+    FocusPageNavigationOnOpen(carouselFocus, tabs[0])
 
     TabbedPage(
         itemId = destination.itemId.toString(),
         tabs = tabs,
         modifier = modifier,
         showTabs = showHeader,
+        buttonTabs = true,
+        onDownFromTabs = { selected -> selected == 0 && carouselFocus.focusFirstCarousel() },
+        // Opened from the top menu: the first tab, with focus on its button
+        startTab = if (carouselFocus.takeFocus) null else 0,
+        pageLabel = rememberLibraryName(destination.itemId),
+        onHome = {
+            HomeFocusRequest.navigation = true
+            viewModel.navigationManager.goToHome()
+        },
     ) { tabIndex, tabDetails ->
         when (tabIndex) {
             // Recommended
@@ -71,12 +84,18 @@ fun CollectionFolderTv(
                     preferences = preferences,
                     parentId = destination.itemId,
                     onFocusPosition = { pos ->
-                        showHeader = pos.row < 1
+                        carouselFocus.row = pos.row
+                        // The page navigation scrolls away while the carousels have focus
+                        showHeader = false
                     },
+                    takeFocus = carouselFocus.takeFocus,
+                    focusFirstItem = carouselFocus.focusFirstItem,
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .focusRequester(tabDetails.contentFocusRequester),
+                            .onPreviewKeyEvent { event ->
+                                carouselFocus.onCarouselKey(event, tabDetails) { showHeader = true }
+                            }.focusRequester(tabDetails.contentFocusRequester),
                 )
             }
 

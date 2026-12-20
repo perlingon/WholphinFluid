@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.data.model
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -7,6 +8,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.ui.abbreviateNumber
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
 import com.github.damontecres.wholphin.ui.detail.music.artistsString
@@ -47,6 +49,16 @@ data class BaseItem(
     val useSeriesForPrimary: Boolean = false,
     val imageUrlOverride: String? = null,
     val destinationOverride: Destination? = null,
+    /** A short note shown on the card instead of the episode number, e.g. why it is in a row */
+    @param:StringRes val cardNote: Int? = null,
+    /** A number filled into [cardNote], e.g. how many years */
+    val cardNoteArg: Int? = null,
+    /** The note says something is new: shown on the accent colour */
+    val cardNoteAccent: Boolean = false,
+    /** The note is shown in the screen's top right corner while the card has focus, not on the card */
+    val cardNoteInCorner: Boolean = false,
+    /** A wide card shows the episode's own still (with the logo) even where episode cards show their season */
+    val ownStillOnCard: Boolean = false,
 ) : CardGridItem {
     val id get() = data.id
 
@@ -60,7 +72,8 @@ data class BaseItem(
 
     val type get() = data.type
 
-    val name get() = data.name
+    // A collection shows its name in the app's language when Media Insights has it
+    val name get() = if (type == BaseItemKind.BOX_SET) CollectionNames.shown(data.name) else data.name
 
     val title get() = if (type == BaseItemKind.EPISODE) data.seriesName else name
 
@@ -97,6 +110,13 @@ data class BaseItem(
     val resumeMs get() = playbackPosition.inWholeMilliseconds
 
     val played get() = data.userData?.played ?: false
+
+    /**
+     * Where episode cards show their season's backdrop and the page the episode's picture, this
+     * episode's card shows its own still and the page its season's backdrop instead: partly
+     * watched or new episodes
+     */
+    val cardShowsOwnStill get() = ownStillOnCard || (playbackPosition > Duration.ZERO && !played)
 
     val favorite get() = data.userData?.isFavorite ?: false
 

@@ -16,7 +16,6 @@ import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.formatTypeName
 import com.github.damontecres.wholphin.ui.toServerString
-import com.github.damontecres.wholphin.ui.util.ResArgStringProvider
 import com.github.damontecres.wholphin.ui.util.ResProviderStringProvider
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.ui.util.StringProvider
@@ -569,6 +568,14 @@ class HomeSettingsService
                     )
                 }
 
+                is HomeRowConfig.Current -> {
+                    HomeRowConfigDisplay(
+                        id = id,
+                        title = ResStringProvider(R.string.current_row_mixed),
+                        config,
+                    )
+                }
+
                 is HomeRowConfig.CustomEndpoint -> {
                     HomeRowConfigDisplay(
                         id = id,
@@ -588,7 +595,7 @@ class HomeSettingsService
                     .getItem(
                         userId = serverRepository.currentUser?.id,
                         itemId = itemId,
-                    ).content.name
+                    ).content.shownName
                     ?.let {
                         if (stringRes == null) {
                             StringStringProvider(it)

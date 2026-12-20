@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.ui.showToast
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
@@ -31,7 +32,12 @@ class WatchLaterService
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
         private val playlistCreator: PlaylistCreator,
+        private val userPreferencesService: UserPreferencesService,
     ) {
+        /** The watchlist playlist's name, from the settings */
+        private suspend fun playlistName(): String =
+            AppPreference.WatchlistPlaylist.getter(userPreferencesService.getCurrent().appPreferences)
+
         private val mutex = Mutex()
 
         suspend fun add(item: BaseItem) =
@@ -43,15 +49,16 @@ class WatchLaterService
                         return@withLock
                     }
                     val (itemId, title) = target
-                    val playlistId = findPlaylist()
+                    val name = playlistName()
+                    val playlistId = findPlaylist(name)
                     if (playlistId == null) {
-                        playlistCreator.createServerPlaylist(PLAYLIST_NAME, listOf(itemId))
-                        showToast(context, "✓ $title saved to $PLAYLIST_NAME", Toast.LENGTH_SHORT)
+                        playlistCreator.createServerPlaylist(name, listOf(itemId))
+                        showToast(context, "✓ $title saved to $name", Toast.LENGTH_SHORT)
                     } else if (contains(playlistId, itemId)) {
-                        showToast(context, "$title is already in $PLAYLIST_NAME", Toast.LENGTH_SHORT)
+                        showToast(context, "$title is already in $name", Toast.LENGTH_SHORT)
                     } else {
                         playlistCreator.addToServerPlaylist(playlistId, itemId)
-                        showToast(context, "✓ $title saved to $PLAYLIST_NAME", Toast.LENGTH_SHORT)
+                        showToast(context, "✓ $title saved to $name", Toast.LENGTH_SHORT)
                     }
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error saving %s to watch later", item.id)
@@ -75,10 +82,10 @@ class WatchLaterService
                 }
             }
 
-        private suspend fun findPlaylist(): UUID? =
+        private suspend fun findPlaylist(name: String): UUID? =
             playlistCreator
-                .getServerPlaylists(PLAYLIST_NAME, null)
-                .firstOrNull { it.name.equals(PLAYLIST_NAME, ignoreCase = true) }
+                .getServerPlaylists(name, null)
+                .firstOrNull { it.name.equals(name, ignoreCase = true) }
                 ?.id
 
         private suspend fun contains(
@@ -91,9 +98,5 @@ class WatchLaterService
                     .getPlaylistItems(GetPlaylistItemsRequest(playlistId = playlistId, userId = userId))
                     .content.items
             return items.any { it.id == itemId }
-        }
-
-        companion object {
-            const val PLAYLIST_NAME = "Watch later"
         }
     }

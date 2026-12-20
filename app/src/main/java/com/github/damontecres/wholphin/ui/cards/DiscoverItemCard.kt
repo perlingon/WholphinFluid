@@ -80,6 +80,7 @@ fun DiscoverItemCard(
         modifier = modifier.size(width, Dp.Unspecified),
     ) {
         Card(
+            border = cardFocusBorder(),
             modifier =
                 Modifier
                     .size(width, Dp.Unspecified)

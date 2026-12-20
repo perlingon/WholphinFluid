@@ -267,7 +267,7 @@ class RecommendedViewModel
 
         fun updateBackdrop(item: BaseItem) {
             viewModelScope.launchIO {
-                backdropService.submit(item)
+                backdropService.submit(item, episodeOwnPicture = true)
             }
         }
 
@@ -352,6 +352,8 @@ fun RecommendedContent(
     modifier: Modifier = Modifier,
     playlistViewModel: AddPlaylistViewModel = hiltViewModel(),
     onFocusPosition: ((RowColumn) -> Unit)? = null,
+    takeFocus: Boolean = true,
+    focusFirstItem: Int = 0,
 ) {
     var showContextMenu by remember { mutableStateOf<ContextMenu?>(null) }
     var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
@@ -448,6 +450,8 @@ fun RecommendedContent(
                 showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                 showViewMore = true,
                 onClickViewMore = viewModel::onClickViewMore,
+                takeFocus = takeFocus,
+                focusFirstItem = focusFirstItem,
                 modifier = modifier,
             )
         }

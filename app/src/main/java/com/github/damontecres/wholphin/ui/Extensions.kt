@@ -11,10 +11,12 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -170,22 +172,27 @@ fun OneTimeLaunchedEffect(runOnceBlock: suspend CoroutineScope.() -> Unit) {
 }
 
 /**
- * Calls [tryRequestFocus] on the provided [FocusRequester] when this composable launches or resumes
+ * Counts how often focus has been handed back to the page, after a panel over it (the search panel)
+ * closed. Pages that remember their focused row through [RequestOrRestoreFocus] focus it again then
+ */
+val LocalFocusReturn = compositionLocalOf { 0 }
+
+/**
+ * Calls [tryRequestFocus] on the provided [FocusRequester] when this composable launches, and again
+ * each time focus is handed back to the page ([LocalFocusReturn])
  */
 @Composable
 fun RequestOrRestoreFocus(
     focusRequester: FocusRequester?,
     debugKey: String? = null,
 ) {
+    val current by rememberUpdatedState(focusRequester)
+    val focusReturn = LocalFocusReturn.current
     if (focusRequester != null) {
-        LaunchedEffect(Unit) {
+        LaunchedEffect(focusReturn) {
             debugKey?.let { Timber.v("RequestOrRestoreFocus: %s", it) }
-            focusRequester.tryRequestFocus()
+            current?.tryRequestFocus()
         }
-//        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-//            debugKey?.let { Timber.v("RequestOrRestoreFocus onResume: %s", it) }
-//            focusRequester.tryRequestFocus()
-//        }
     }
 }
 

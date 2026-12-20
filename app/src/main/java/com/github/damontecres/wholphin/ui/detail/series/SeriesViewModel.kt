@@ -32,6 +32,7 @@ import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.ui.ItemRowFields
+import com.github.damontecres.wholphin.ui.cards.OpenedFromHeaderRow
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -130,6 +131,11 @@ class SeriesViewModel
         // The season shown on the season overview, which has its own backdrop
         @Volatile
         private var currentSeasonNumber: Int? = null
+
+        // Opened from a series card in a row with a big header: the top of the page shows the
+        // series' own backdrop, not the season's
+        private val seriesBackdropAtTop =
+            seriesPageType == SeriesPageType.DETAILS && seasonEpisodeIds == null && OpenedFromHeaderRow.take(seriesId)
 
         init {
             viewModelScope.launchIO {
@@ -357,7 +363,7 @@ class SeriesViewModel
          * The top of the series page: the backdrop of the season to continue in when there is one,
          * else the series'
          */
-        fun showDefaultBackdrop() = showSeasonBackdrop(continueSeasonNumber)
+        fun showDefaultBackdrop() = showSeasonBackdrop(if (seriesBackdropAtTop) null else continueSeasonNumber)
 
         /** The series' own backdrop, as on the overview tab */
         fun showSeriesBackdrop() = showSeasonBackdrop(null)

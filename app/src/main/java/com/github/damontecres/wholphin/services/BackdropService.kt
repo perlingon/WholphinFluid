@@ -54,12 +54,15 @@ class BackdropService
         val backdropFlow = _backdropFlow
 
         /**
-         * Update the backdrop to use the specified item
+         * Update the backdrop to use the specified item. [episodeOwnPicture]: an episode shows its own
+         * picture rather than its season's backdrop (rows whose cards show the season's backdrop)
          */
-        suspend fun submit(item: BaseItem) =
-            withContext(WholphinDispatchers.IO) {
-                submit(item.id.toString(), imageUrlService.getPageBackdropUrl(item))
-            }
+        suspend fun submit(
+            item: BaseItem,
+            episodeOwnPicture: Boolean = false,
+        ) = withContext(WholphinDispatchers.IO) {
+            submit(item.id.toString(), imageUrlService.getPageBackdropUrl(item, episodeOwnPicture))
+        }
 
         /**
          * Update the backdrop to the one for a season of [series]
