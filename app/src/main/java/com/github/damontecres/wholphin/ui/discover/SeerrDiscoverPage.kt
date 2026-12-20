@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -370,6 +371,10 @@ fun SeerrDiscoverPage(
     preferences: UserPreferences,
     positionCallback: (RowColumn) -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the first row takes focus when it loads (false: the page navigation has it) */
+    takeFocus: Boolean = true,
+    /** Each new value above 0 moves focus to the first card of the first row */
+    focusFirstItem: Int = 0,
     viewModel: SeerrDiscoverViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -435,9 +440,17 @@ fun SeerrDiscoverPage(
     LaunchedEffect(focusedItem) {
         viewModel.updateBackdrop(focusedItem)
     }
+    val listState = rememberLazyListState()
+    // The first row of cards, where down from the page navigation goes
+    val firstRow = if (state.trending.isEmptyResult) ROW_MOVIES else ROW_TRENDING
+    LaunchedEffect(focusFirstItem) {
+        if (focusFirstItem > 0) listState.scrollToItem(0)
+    }
     var firstFocused by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.trending) {
-        if (!firstFocused && state.trending.items is DataLoadingState.Success<*>) {
+        if (!firstFocused && !takeFocus) {
+            // The page navigation has focus until a card gets it
+        } else if (!firstFocused && state.trending.items is DataLoadingState.Success<*>) {
             firstFocused = focusRequesters.getOrNull(0)?.tryRequestFocus("discover") == true
         } else if (firstFocused) {
             focusRequesters.getOrNull(position.row)?.tryRequestFocus()
@@ -510,10 +523,12 @@ fun SeerrDiscoverPage(
                     },
                     onLongClickItem = { index, item -> },
                     onCardFocus = { index ->
+                        firstFocused = true
                         position = RowColumn(rowIndex, index)
                         positionCallback.invoke(position)
                     },
                     focusRequester = focusRequesters[rowIndex],
+                    focusStart = if (rowIndex == firstRow) focusFirstItem else 0,
                     enableViewMore = row.type != DiscoverRequestType.UNKNOWN,
                     onClickViewMore = {
                         (row.items as? DataLoadingState.Success<List<DiscoverItem>>)?.data?.size?.let {
@@ -536,6 +551,7 @@ fun SeerrDiscoverPage(
             LocalBringIntoViewSpec provides ScrollToTopBringIntoViewSpec(spaceAbovePx),
         ) {
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, bottom = Spacing.xxl),
                 modifier =
@@ -581,6 +597,7 @@ fun SeerrDiscoverPage(
                                 )
                             },
                             onCardFocus = { index ->
+                                firstFocused = true
                                 position = RowColumn(ROW_GENRES_MOVIE, index)
                                 positionCallback.invoke(position)
                             },
@@ -626,6 +643,7 @@ fun SeerrDiscoverPage(
                                 )
                             },
                             onCardFocus = { index ->
+                                firstFocused = true
                                 position = RowColumn(ROW_GENRES_TV, index)
                                 positionCallback.invoke(position)
                             },
