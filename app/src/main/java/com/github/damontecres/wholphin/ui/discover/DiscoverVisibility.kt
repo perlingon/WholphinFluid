@@ -73,8 +73,7 @@ fun DiscoverState.applyVisibility(
             .flatten()
             .filter { visibility.isFuture(it, today) }
 
-    fun DiscoverRowData.released() =
-        mapItems { list -> list.filter { visibility.shows(it, today) && !visibility.isFuture(it, today) } }
+    fun DiscoverRowData.released() = mapItems { list -> list.filter { visibility.shows(it, today) && !visibility.isFuture(it, today) } }
 
     fun DiscoverRowData.upcoming(type: SeerrItemType) =
         mapItems { list ->
