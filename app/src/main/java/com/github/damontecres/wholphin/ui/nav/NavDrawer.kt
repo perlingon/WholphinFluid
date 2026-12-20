@@ -86,6 +86,7 @@ import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
+import com.github.damontecres.wholphin.ui.LocalFocusReturn
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.main.menuLabel
@@ -338,6 +339,8 @@ fun NavDrawer(
 
     var menuHasFocus by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Counts the times the search panel closed, for the page to focus again what it had before
+    var focusReturn by remember { mutableIntStateOf(0) }
     // The search panel or the settings panel is open over the page
     val panelOpen = searchOpen || settingsOpen
     val currentSettingsOpen by rememberUpdatedState(settingsOpen)
@@ -473,6 +476,7 @@ fun NavDrawer(
             LocalPageMargins provides if (hidden) PaddingValues() else PaddingValues(start = Spacing.sm, end = Spacing.md),
             LocalTopMenuReveal provides { pageReveal },
             LocalOpenSearch provides { searchOpen = true },
+            LocalFocusReturn provides focusReturn,
         ) {
             content(
                 Modifier
@@ -615,8 +619,18 @@ fun NavDrawer(
                 preferences = preferences,
                 onClose = {
                     searchOpen = false
-                    // Back into the page, where focus was before; the top menu stays hidden
-                    scope.launch { enterPage() }
+                    releaseToContent = true
+                    // Back into the page, where focus was before: pages that remember their focused
+                    // row focus it again. Others get focus on the page as a whole; the top menu stays
+                    // hidden
+                    focusReturn++
+                    scope.launch {
+                        repeat(FOCUS_RETURN_FRAMES) {
+                            withFrameNanos { }
+                            if (contentHasFocus) return@launch
+                        }
+                        enterPage()
+                    }
                 },
                 onOpenResult = {
                     // The result's page takes focus once it has opened
@@ -805,6 +819,10 @@ val LocalTopMenuReveal = compositionLocalOf<() -> Float> { { 0f } }
 
 // How long the search panel takes to slide in or out
 private const val SearchPanelSlideMillis = 300
+
+// Frames the page gets to focus its remembered row after the search panel closed, before focus is
+// put on the page as a whole
+private const val FOCUS_RETURN_FRAMES = 6
 
 /** The dark fade over the page while the top menu is shown */
 private val TopMenuFade =
