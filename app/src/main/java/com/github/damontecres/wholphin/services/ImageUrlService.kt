@@ -167,6 +167,18 @@ class ImageUrlService
                             fillHeight = fillHeight,
                             tag = imageTags[ImageType.PRIMARY],
                         )
+                    } else if (itemType == BaseItemKind.EPISODE &&
+                        imageType !in imageTags &&
+                        ImageType.PRIMARY in imageTags
+                    ) {
+                        // An episode without a thumb of its own: its still
+                        getItemImageUrl(
+                            itemId = itemId,
+                            imageType = ImageType.PRIMARY,
+                            fillWidth = fillWidth,
+                            fillHeight = fillHeight,
+                            tag = imageTags[ImageType.PRIMARY],
+                        )
                     } else if (imageType !in imageTags && backdropTags.isNotEmpty()) {
                         // If no thumb, use backdrop if available
                         getItemImageUrl(
@@ -628,14 +640,51 @@ class ImageUrlService
         }
 
         /**
+         * Whether [item]'s backdrop (for an episode, its season's or series') has text in it, such
+         * as the title, if that is known yet (see [backdropHasText]). False when it can't be checked
+         */
+        fun cachedBackdropHasText(item: BaseItem): Boolean? {
+            val analyzer = chapterImageAnalyzer ?: return false
+            val url = backdropAnalysisUrl(item) ?: return false
+            return analyzer.cachedHasTitleText(url)
+        }
+
+        /** Checks whether [item]'s backdrop has text in it; false when it can't be checked */
+        suspend fun backdropHasText(item: BaseItem): Boolean {
+            val analyzer = chapterImageAnalyzer ?: return false
+            val url = backdropAnalysisUrl(item) ?: return false
+            return analyzer.hasTitleText(url) ?: false
+        }
+
+        private fun backdropAnalysisUrl(item: BaseItem): String? =
+            getItemImageUrl(item, ImageType.BACKDROP, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH)
+
+        /**
          * The backdrop shown behind pages. It covers at most about 60% of the screen's width (see
          * FluidLayout.backdropImageWidth), so it is fetched at that size rather than full size,
          * which makes it quicker to download, decode and bake. The screensaver shows backdrops
          * full screen, so it keeps using [getItemImageUrl]
          */
-        fun getPageBackdropUrl(item: BaseItem): String? =
+        fun getPageBackdropUrl(
+            item: BaseItem,
+            episodeOwnPicture: Boolean = false,
+        ): String? =
             if (item.type == BaseItemKind.GENRE) {
                 item.imageUrlOverride
+            } else if (episodeOwnPicture &&
+                item.type == BaseItemKind.EPISODE &&
+                item.data.imageTags?.get(ImageType.PRIMARY) != null &&
+                !item.cardShowsOwnStill
+            ) {
+                // In rows under a page heading an episode's card shows its season's backdrop, so the
+                // page shows the episode's own picture. A partly watched or new episode's card shows
+                // its own picture, so the page shows its season's backdrop
+                getItemImageUrl(
+                    itemId = item.id,
+                    imageType = ImageType.PRIMARY,
+                    fillWidth = pageBackdropWidth,
+                    tag = item.data.imageTags?.get(ImageType.PRIMARY),
+                )
             } else {
                 getItemImageUrl(item, ImageType.BACKDROP, fillWidth = pageBackdropWidth)
             }

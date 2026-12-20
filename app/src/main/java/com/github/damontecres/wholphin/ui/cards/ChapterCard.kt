@@ -61,6 +61,7 @@ fun ChapterCard(
         }
     var width by remember { mutableStateOf(AspectRatios.WIDE * cardHeight) }
     Card(
+        border = cardFocusBorder(),
         modifier = modifier.height(cardHeight),
         onClick = onClick,
         onLongClick = onLongClick,

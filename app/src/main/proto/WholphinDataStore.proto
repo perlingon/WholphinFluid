@@ -110,6 +110,8 @@ message HomePagePreferences{
   bool combine_continue_next = 3 [deprecated = true];
   int32 max_days_next_up = 4;
   bool click_to_play = 5;
+  // Name of the playlist that is the user's watchlist; empty = "Watch later"
+  string watchlist_playlist = 6;
 }
 
 enum ThemeSongVolume {
@@ -208,6 +210,9 @@ message ScreensaverPreferences{
 message SearchPreferences {
   bool combined_search_results = 1;
   bool show_voice_search_button = 2;
+  // Recent searches from the search side panel, newest first (WholphinFluid; a high number so
+  // fields added upstream don't collide)
+  repeated string recent_searches = 100;
 }
 
 enum DisplayToggle{

@@ -62,6 +62,19 @@ sealed interface HomeRowConfig {
     }
 
     /**
+     * The home page's first row: the few things most worth watching right now (unfinished
+     * titles, new episodes and seasons, new movies, the watchlist), see CurrentRowService. Not
+     * saved with the home page settings: the home page always shows it first
+     */
+    @Serializable
+    @SerialName("Current")
+    data class Current(
+        override val viewOptions: HomeRowViewOptions = HomeRowViewOptions.currentDefault,
+    ) : HomeRowConfig {
+        override fun updateViewOptions(viewOptions: HomeRowViewOptions): Current = this.copy(viewOptions = viewOptions)
+    }
+
+    /**
      * Media recently added to a library
      */
     @Serializable
@@ -269,6 +282,16 @@ data class HomeRowViewOptions(
             HomeRowViewOptions(
                 heightDp = Cards.HEIGHT_EPISODE,
                 aspectRatio = AspectRatio.WIDE,
+            )
+
+        // 16:9 pictures, the episodes' own (or the season's backdrop for a new season)
+        val currentDefault =
+            HomeRowViewOptions(
+                aspectRatio = AspectRatio.WIDE,
+                imageType = ViewOptionImageType.THUMB,
+                useSeries = false,
+                episodeAspectRatio = AspectRatio.WIDE,
+                episodeImageType = ViewOptionImageType.THUMB,
             )
 
         val liveTvDefault =

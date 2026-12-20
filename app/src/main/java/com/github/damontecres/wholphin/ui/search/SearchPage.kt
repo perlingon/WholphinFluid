@@ -4,12 +4,18 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,35 +25,49 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -57,11 +77,16 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
+import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
+import com.github.damontecres.wholphin.ui.components.NavButton
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.components.TabRow
@@ -84,6 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 internal const val SEARCH_ROW = 0
@@ -92,13 +118,31 @@ internal const val SEERR_ROW = TAB_ROW + 1
 internal const val COMBINED_ROW = SEERR_ROW
 internal const val RESULTS_START = SEERR_ROW + 1
 
+/**
+ * The search page: a search box with the results below it
+ *
+ * In the search side panel (see [com.github.damontecres.wholphin.ui.nav.SearchPanel]) the panel
+ * has the search box, so this shows only the results for [externalQuery]
+ *
+ * @param externalQuery the query typed in the side panel, or null for the page's own search box
+ * @param searchNowSignal for the side panel: each new value searches straight away, without waiting
+ * for typing to stop, and then moves focus into the results
+ * @param onOpenResult called before a result is opened
+ * @param onQueryChange for the side panel: a word was removed from the search in the heading
+ */
 @Composable
 fun SearchPage(
     initialQuery: String,
     userPreferences: UserPreferences,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
+    externalQuery: String? = null,
+    searchNowSignal: Int = 0,
+    onOpenResult: () -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
+    showCaret: Boolean = false,
 ) {
+    val inPanel = externalQuery != null
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val state by viewModel.state.collectAsState()
@@ -109,11 +153,15 @@ fun SearchPage(
         viewModel.userPreferencesService.flow
             .collectAsState(userPreferences)
             .value.appPreferences.interfacePreferences.searchPreferences
-    val combinedMode = prefs.combinedSearchResults
+    // The side panel always shows the results split by type, a row for each
+    val combinedMode = if (inPanel) false else prefs.combinedSearchResults
     val voiceSearchButtonVisible = prefs.showVoiceSearchButton
 
 //    val query = rememberTextFieldState()
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var query by rememberSaveable { mutableStateOf(externalQuery ?: initialQuery) }
+    LaunchedEffect(externalQuery) {
+        if (externalQuery != null) query = externalQuery
+    }
     val focusRequesters =
         remember(state.includedSearchableTypes.size) { List(RESULTS_START + state.includedSearchableTypes.size) { FocusRequester() } }
 
@@ -159,7 +207,19 @@ fun SearchPage(
         }
     }
     LaunchedEffect(Unit) {
-        focusRequesters.getOrNull(position.row)?.tryRequestFocus()
+        // In the side panel, focus stays in the panel until the user moves into the results
+        if (!inPanel) focusRequesters.getOrNull(position.row)?.tryRequestFocus()
+    }
+    LaunchedEffect(searchNowSignal) {
+        if (searchNowSignal > 0) {
+            // The panel may have changed the query at the same time (a recent search was chosen):
+            // wait for the page to catch up with it, as searchClicked is reset by a new query
+            repeat(2) { withFrameNanos { } }
+            if (query.isNotBlank()) {
+                setPosition(RowColumn(SEARCH_ROW, 0))
+                triggerImmediateSearch(query)
+            }
+        }
     }
     val onClickItem = { _: Int, item: BaseItem ->
         Timber.v("Clicked %s, type=%s", item.id, item.type)
@@ -167,6 +227,7 @@ fun SearchPage(
             viewModel.fetchProgramForDialog(item.id)
             showProgramDialog = true
         } else {
+            onOpenResult()
             viewModel.navigationManager.navigateTo(item.destination())
         }
     }
@@ -175,6 +236,7 @@ fun SearchPage(
         contextMenu.showContextMenu(index, item)
     }
     val onPlayItem = { _: Int, item: BaseItem ->
+        onOpenResult()
         viewModel.navigationManager.navigateTo(Destination.Playback(item))
     }
 
@@ -188,6 +250,7 @@ fun SearchPage(
             } else {
                 Destination.DiscoveredItem(item)
             }
+        onOpenResult()
         viewModel.navigationManager.navigateTo(dest)
     }
 
@@ -304,85 +367,87 @@ fun SearchPage(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            var isSearchActive by remember { mutableStateOf(false) }
-            var isTextFieldFocused by remember { mutableStateOf(false) }
-            val textFieldFocusRequester = remember { FocusRequester() }
-
-            BackHandler(isTextFieldFocused) {
-                when {
-                    isSearchActive -> {
-                        isSearchActive = false
-                        keyboardController?.hide()
-                    }
-
-                    else -> {
-                        focusManager.moveFocus(FocusDirection.Next)
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md)
-                        .focusGroup()
-                        .focusRestorer(textFieldFocusRequester)
-                        .focusRequester(focusRequesters[SEARCH_ROW]),
+        if (!inPanel) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                AnimatedVisibility(
-                    visible = voiceSearchButtonVisible,
-                    enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                    exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
-                ) {
-                    VoiceSearchButton(
-                        onSpeechResult = { spokenText ->
-                            query = spokenText
-                            triggerImmediateSearch(spokenText)
-                        },
-                        voiceInputManager = viewModel.voiceInputManager,
-                        modifier = Modifier.padding(end = Spacing.md),
-                    )
+                var isSearchActive by remember { mutableStateOf(false) }
+                var isTextFieldFocused by remember { mutableStateOf(false) }
+                val textFieldFocusRequester = remember { FocusRequester() }
+
+                BackHandler(isTextFieldFocused) {
+                    when {
+                        isSearchActive -> {
+                            isSearchActive = false
+                            keyboardController?.hide()
+                        }
+
+                        else -> {
+                            focusManager.moveFocus(FocusDirection.Next)
+                        }
+                    }
                 }
 
-                SearchEditTextBox(
-                    value = query,
-                    onValueChange = {
-                        isSearchActive = true
-                        query = it
-                    },
-                    onSearchClick = { triggerImmediateSearch(query) },
-                    readOnly = !isSearchActive,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier =
                         Modifier
-                            .focusRequester(textFieldFocusRequester)
-                            .onFocusChanged { state ->
-                                isTextFieldFocused = state.isFocused
-                                if (!state.isFocused) isSearchActive = false
-                            }.onPreviewKeyEvent { event ->
-                                val isActivationKey =
-                                    event.key in listOf(Key.DirectionCenter, Key.Enter)
-                                if (event.type == KeyEventType.KeyUp && isActivationKey && !isSearchActive) {
-                                    isSearchActive = true
-                                    keyboardController?.show()
-                                    true
-                                } else {
-                                    false
-                                }
+                            .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md)
+                            .focusGroup()
+                            .focusRestorer(textFieldFocusRequester)
+                            .focusRequester(focusRequesters[SEARCH_ROW]),
+                ) {
+                    AnimatedVisibility(
+                        visible = voiceSearchButtonVisible,
+                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+                    ) {
+                        VoiceSearchButton(
+                            onSpeechResult = { spokenText ->
+                                query = spokenText
+                                triggerImmediateSearch(spokenText)
                             },
-                )
+                            voiceInputManager = viewModel.voiceInputManager,
+                            modifier = Modifier.padding(end = Spacing.md),
+                        )
+                    }
 
-                ExpandableFaButton(
-                    title = R.string.view_options,
-                    iconStringRes = R.string.fa_sliders,
-                    onClick = { showViewOptions = true },
-                    modifier = Modifier.padding(start = Spacing.md),
-                )
+                    SearchEditTextBox(
+                        value = query,
+                        onValueChange = {
+                            isSearchActive = true
+                            query = it
+                        },
+                        onSearchClick = { triggerImmediateSearch(query) },
+                        readOnly = !isSearchActive,
+                        modifier =
+                            Modifier
+                                .focusRequester(textFieldFocusRequester)
+                                .onFocusChanged { state ->
+                                    isTextFieldFocused = state.isFocused
+                                    if (!state.isFocused) isSearchActive = false
+                                }.onPreviewKeyEvent { event ->
+                                    val isActivationKey =
+                                        event.key in listOf(Key.DirectionCenter, Key.Enter)
+                                    if (event.type == KeyEventType.KeyUp && isActivationKey && !isSearchActive) {
+                                        isSearchActive = true
+                                        keyboardController?.show()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
+                    )
+
+                    ExpandableFaButton(
+                        title = R.string.view_options,
+                        iconStringRes = R.string.fa_sliders,
+                        onClick = { showViewOptions = true },
+                        modifier = Modifier.padding(start = Spacing.md),
+                    )
+                }
             }
         }
         AnimatedVisibility(
@@ -421,6 +486,8 @@ fun SearchPage(
                 isLibraryTab && combinedMode -> {
                     SearchCombinedResults(
                         result = shownCombinedResults,
+                        collectionImageUrl = viewModel::collectionImageUrl,
+                        query = query.takeIf { inPanel }?.trim(),
                         focusRequester = focusRequesters[COMBINED_ROW],
                         onClickItem = onClickItem,
                         onLongClickItem = { index, item ->
@@ -454,67 +521,197 @@ fun SearchPage(
                 }
 
                 isLibraryTab -> {
-                    LazyColumn(
-                        contentPadding =
-                            PaddingValues(
-                                start = Spacing.md,
-                                end = Spacing.md,
-                                top = Spacing.sm,
-                                bottom = Spacing.xxl,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                        modifier = Modifier.focusGroup(),
-                    ) {
-                        itemsIndexed(state.includedSearchableTypes) { index, type ->
-                            val rowIndex = RESULTS_START + index
-                            val shown = if (searchDone) state.results else shownResults?.results
-                            val result = shown?.get(type) ?: SearchResult.NoQuery
-                            val focusRequester =
-                                remember(state.includedSearchableTypes.size) {
-                                    focusRequesters.getOrNull(rowIndex) ?: FocusRequester()
-                                }
-                            SearchRowResult(
-                                title = type.titleStringRes,
-                                result = result,
-                                rowIndex = rowIndex,
-                                position = position,
-                                focusRequester = focusRequester,
-                                onClickItem = onClickItem,
-                                onLongClickItem = { index, item ->
-                                    onLongClickItem(rowIndex, index, item)
-                                },
-                                onClickPosition = { setPosition(it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                cardContent = { index, item, mod, onClick, onLongClick ->
-                                    SearchPageCard(
-                                        item = item,
-                                        type = type,
-                                        onClick = {
-                                            setPosition(RowColumn(rowIndex, index))
-                                            onClick.invoke()
+                    // The heading with the search's words stays at the top; the rows scroll under
+                    // it, cut off a little below it
+                    Column {
+                        if (inPanel) {
+                            Box(modifier = Modifier.padding(start = FluidLayout.headlineInset(), end = Spacing.md, top = Spacing.sm)) {
+                                val labelWords by viewModel.labelWords.collectAsState()
+                                val people by viewModel.searchPeople.collectAsState()
+                                val phrases by viewModel.searchPhrases.collectAsState()
+                                val required by viewModel.requiredWords.collectAsState()
+                                val optional by viewModel.optionalWords.collectAsState()
+                                var newSearchWidth by remember { mutableIntStateOf(0) }
+                                val hiddenEnd = LocalResultsHiddenEnd.current
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    SearchWordsHeading(
+                                        query = query,
+                                        people = people,
+                                        phrases = phrases,
+                                        labelWords = labelWords,
+                                        required = required,
+                                        optional = optional,
+                                        onQueryChange = onQueryChange,
+                                        onToggleRequired = viewModel::toggleRequired,
+                                        onDropOperators = { newQuery, newRequired ->
+                                            viewModel.setRequired(newRequired)
+                                            onQueryChange(newQuery)
                                         },
-                                        onLongClick = onLongClick,
-                                        modifier = mod,
+                                        modifier = Modifier.weight(1f),
+                                        showCaret = showCaret,
                                     )
-                                },
-                            )
+                                    // A new search is running; the results below are still the last one's
+                                    if (!searchDone) {
+                                        // Moved in from the right while the search panel is out
+                                        // and the results' right end is off screen
+                                        CircularProgress(
+                                            Modifier
+                                                .graphicsLayer {
+                                                    translationX = -(hiddenEnd() - newSearchWidth - Spacing.md.toPx()).coerceAtLeast(0f)
+                                                }.padding(end = Spacing.md, bottom = Spacing.md)
+                                                .size(SearchSpinnerSize),
+                                        )
+                                    }
+                                    // At the far right: clears the search to start a new one, so a
+                                    // long search needn't be taken apart word by word
+                                    NavButton(
+                                        text = stringResource(R.string.search_new),
+                                        selected = false,
+                                        onClick = { onQueryChange("") },
+                                        icon = Icons.Default.Close,
+                                        transparent = true,
+                                        // Level with the words (the heading has this much below them)
+                                        modifier =
+                                            Modifier
+                                                .onSizeChanged { newSearchWidth = it.width }
+                                                .padding(end = Spacing.md, bottom = Spacing.md),
+                                    )
+                                }
+                            }
                         }
+                        LazyColumn(
+                            contentPadding =
+                                PaddingValues(
+                                    // In the search panel the rows reach the screen's edges; their
+                                    // first cards start at the headline inset
+                                    start = if (inPanel) 0.dp else Spacing.md,
+                                    end = if (inPanel) 0.dp else Spacing.md,
+                                    top = if (inPanel) Spacing.xs else Spacing.sm,
+                                    bottom = Spacing.xxl,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier = Modifier.focusGroup(),
+                        ) {
+                            if (inPanel) {
+                                item {
+                                    val required by viewModel.requiredWords.collectAsState()
+                                    val shown = if (searchDone) state.results else shownResults?.results
+                                    val types = state.includedSearchableTypes
+                                    val results = types.map { shown?.get(it) }
+                                    val done = results.all { it is SearchResult.Success || it is SearchResult.SuccessSeerr }
 
-                        if (seerrActive && state.discoverEnabled) {
-                            item {
+                                    fun empty(type: BaseItemKind) = (shown?.get(type) as? SearchResult.Success)?.items.isNullOrEmpty()
+                                    val noMoviesOrShows =
+                                        done && types.filter { it == BaseItemKind.MOVIE || it == BaseItemKind.SERIES }.all { empty(it) }
+                                    val nothing = done && types.all { empty(it) }
+                                    // With "och" or "eller" every word is needed, as if all were required
+                                    val people by viewModel.searchPeople.collectAsState()
+                                    val phrases by viewModel.searchPhrases.collectAsState()
+                                    val parsed = remember(query, people, phrases) { searchQuery(query, people.keys, phrases) }
+                                    val anyNeeded = required.isNotEmpty() || parsed.hasOperators
+                                    when {
+                                        // A new search after one that found nothing: placeholder rows
+                                        // instead of the old "nothing found" until it is done
+                                        !searchDone && (noMoviesOrShows || nothing) -> {
+                                            SearchingMessage(Modifier.fillMaxWidth())
+                                        }
+
+                                        anyNeeded && noMoviesOrShows -> {
+                                            SearchNoMatches(
+                                                message = stringResource(R.string.search_no_required_matches),
+                                                onMakeAllOptional = {
+                                                    viewModel.makeAllOptional()
+                                                    // Without "och" and "eller", every word is optional
+                                                    if (parsed.hasOperators) onQueryChange(parsed.withoutOperators())
+                                                },
+                                                onClear = { onQueryChange("") },
+                                            )
+                                        }
+
+                                        !anyNeeded && nothing -> {
+                                            SearchNoMatches(
+                                                message = stringResource(R.string.search_no_word_matches),
+                                                onMakeAllOptional = null,
+                                                onClear = { onQueryChange("") },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            itemsIndexed(state.includedSearchableTypes) { index, type ->
+                                val rowIndex = RESULTS_START + index
+                                val shown = if (searchDone) state.results else shownResults?.results
+                                val result = shown?.get(type) ?: SearchResult.NoQuery
+                                val focusRequester =
+                                    remember(state.includedSearchableTypes.size) {
+                                        focusRequesters.getOrNull(rowIndex) ?: FocusRequester()
+                                    }
                                 SearchRowResult(
-                                    title = R.string.discover,
-                                    result = if (searchDone) state.seerrResults else shownResults?.seerr ?: SearchResult.NoQuery,
-                                    rowIndex = SEERR_ROW,
+                                    title = type.titleStringRes,
+                                    // In the side panel each row says how many it found: "4 filmer"
+                                    titleText =
+                                        (result as? SearchResult.Success)
+                                            ?.takeIf { inPanel }
+                                            ?.let { rowCountTitle(type, it.items.size) },
+                                    result = result,
+                                    rowIndex = rowIndex,
                                     position = position,
-                                    focusRequester = focusRequesters[SEERR_ROW],
+                                    focusRequester = focusRequester,
                                     onClickItem = onClickItem,
-                                    onLongClickItem = { _, _ -> },
-                                    onClickDiscover = onClickDiscover,
+                                    onLongClickItem = { index, item ->
+                                        onLongClickItem(rowIndex, index, item)
+                                    },
                                     onClickPosition = { setPosition(it) },
-                                    cardContent = { _, _, _, _, _ -> },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    // The last search's results, faded while the new one runs
+                                    modifier = Modifier.fillMaxWidth().alpha(if (searchDone) 1f else StaleResultsAlpha),
+                                    cardContent = { index, item, mod, onClick, onLongClick ->
+                                        if (type == BaseItemKind.BOX_SET && item != null) {
+                                            // Collections get the same 16:9 card as everywhere else
+                                            // collections are shown: their backdrop with the name on it
+                                            CollectionResultCard(
+                                                item = item,
+                                                imageUrl = viewModel::collectionImageUrl,
+                                                onClick = {
+                                                    setPosition(RowColumn(rowIndex, index))
+                                                    onClick.invoke()
+                                                },
+                                                onLongClick = onLongClick,
+                                                modifier = mod,
+                                            )
+                                        } else {
+                                            val itemPeople by viewModel.itemPeople.collectAsState()
+                                            SearchPageCard(
+                                                item = item,
+                                                type = type,
+                                                people = item?.let { itemPeople[it.id] }.orEmpty(),
+                                                onClick = {
+                                                    setPosition(RowColumn(rowIndex, index))
+                                                    onClick.invoke()
+                                                },
+                                                onLongClick = onLongClick,
+                                                modifier = mod,
+                                            )
+                                        }
+                                    },
                                 )
+                            }
+
+                            if (seerrActive && state.discoverEnabled) {
+                                item {
+                                    SearchRowResult(
+                                        title = R.string.discover,
+                                        result = if (searchDone) state.seerrResults else shownResults?.seerr ?: SearchResult.NoQuery,
+                                        rowIndex = SEERR_ROW,
+                                        position = position,
+                                        focusRequester = focusRequesters[SEERR_ROW],
+                                        onClickItem = onClickItem,
+                                        onLongClickItem = { _, _ -> },
+                                        onClickDiscover = onClickDiscover,
+                                        onClickPosition = { setPosition(it) },
+                                        cardContent = { _, _, _, _, _ -> },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }
@@ -597,6 +794,8 @@ fun SearchCombinedResults(
     onClickDiscover: (Int, DiscoverItem) -> Unit,
     positionCallback: (columns: Int, position: Int) -> Unit,
     modifier: Modifier = Modifier,
+    collectionImageUrl: (suspend (UUID, Int) -> String?)? = null,
+    query: String? = null,
 ) {
     when (result) {
         SearchResult.NoQuery -> {}
@@ -624,6 +823,12 @@ fun SearchCombinedResults(
             } else {
                 SearchGrid(
                     items = result.items,
+                    // In the search panel: a big heading with the query and the number of results
+                    // (the size of a library's genre page title) instead of "Results"
+                    title =
+                        query?.let {
+                            pluralStringResource(R.plurals.search_results_heading, result.items.size, it, result.items.size)
+                        },
                     focusRequester = focusRequester,
                     onClickItem = onClickItem,
                     onLongClickItem = onLongClickItem,
@@ -631,13 +836,31 @@ fun SearchCombinedResults(
                     onClickPosition = onClickPosition,
                     positionCallback = positionCallback,
                     cardContent = { details ->
-                        GridCard(
-                            item = details.item,
-                            onClick = details.onClick,
-                            onLongClick = details.onLongClick,
-                            modifier = details.mod,
-                            fillWidth = details.widthPx,
-                        )
+                        val item = details.item
+                        if (item?.type == BaseItemKind.BOX_SET && collectionImageUrl != null) {
+                            // Collections get the same card as everywhere else collections are
+                            // shown: their backdrop with the name on it
+                            val imageUrl by produceState<String?>(null, item.id, details.widthPx) {
+                                value = collectionImageUrl(item.id, details.widthPx)
+                            }
+                            GenreCard(
+                                genreId = item.id,
+                                name = item.name,
+                                imageUrl = imageUrl,
+                                onClick = details.onClick,
+                                onLongClick = details.onLongClick,
+                                aspectRatio = AspectRatios.WIDE,
+                                modifier = details.mod,
+                            )
+                        } else {
+                            GridCard(
+                                item = item,
+                                onClick = details.onClick,
+                                onLongClick = details.onLongClick,
+                                modifier = details.mod,
+                                fillWidth = details.widthPx,
+                            )
+                        }
                     },
                     modifier = modifier,
                 )
@@ -678,6 +901,7 @@ fun SearchCombinedResults(
 @Composable
 private fun <T : CardGridItem> SearchGrid(
     items: List<T?>,
+    title: String? = null,
     focusRequester: FocusRequester,
     onClickItem: (Int, T) -> Unit,
     onLongClickItem: (Int, T) -> Unit,
@@ -691,7 +915,11 @@ private fun <T : CardGridItem> SearchGrid(
         verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = modifier,
     ) {
-        ItemRowTitle(stringResource(R.string.results))
+        if (title != null) {
+            SearchResultsHeading(title)
+        } else {
+            ItemRowTitle(stringResource(R.string.results))
+        }
 
         CardGrid(
             pager = items,
@@ -726,6 +954,7 @@ fun SearchRowResult(
     onLongClickItem: (Int, BaseItem) -> Unit,
     onClickPosition: (RowColumn) -> Unit,
     modifier: Modifier = Modifier,
+    titleText: String? = null,
     onClickDiscover: ((Int, DiscoverItem) -> Unit)? = null,
     cardContent: @Composable (
         index: Int,
@@ -760,7 +989,7 @@ fun SearchRowResult(
         is SearchResult.Success -> {
             if (r.items.isNotEmpty()) {
                 ItemRow(
-                    title = stringResource(title),
+                    title = titleText ?: stringResource(title),
                     items = r.items,
                     onClickItem = onClickItem,
                     onLongClickItem = onLongClickItem,
@@ -797,21 +1026,90 @@ fun SearchRowResult(
 }
 
 /**
- * "Searching…" in the middle of the results area, while a search is running
+ * A results row's title with how many it found ("4 filmer", "50+ filmer" when the row is full),
+ * for the types a library search
+ * shows; other types keep their plain title
+ */
+@Composable
+private fun rowCountTitle(
+    type: BaseItemKind,
+    count: Int,
+): String {
+    val plural =
+        when (type) {
+            BaseItemKind.MOVIE -> R.plurals.search_row_movies
+            BaseItemKind.SERIES -> R.plurals.search_row_shows
+            BaseItemKind.EPISODE -> R.plurals.search_row_episodes
+            BaseItemKind.BOX_SET -> R.plurals.search_row_collections
+            BaseItemKind.PERSON -> R.plurals.search_row_people
+            else -> null
+        }
+    // A full row may have more than it fetched: "50+ filmer"
+    val shown = if (count >= SEARCH_LIMIT) "$count+" else count.toString()
+    return if (plural != null) pluralStringResource(plural, count, shown) else stringResource(type.titleStringRes)
+}
+
+/**
+ * While a first search runs: placeholder rows in the shape of the results (a row title and a row
+ * of cards), gently pulsing
  */
 @Composable
 fun SearchingMessage(modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier,
+    val pulse = rememberInfiniteTransition(label = "search_placeholder")
+    val alpha by pulse.animateFloat(
+        initialValue = PlaceholderAlphaLow,
+        targetValue = PlaceholderAlphaHigh,
+        animationSpec = infiniteRepeatable(tween(PlaceholderPulseMillis), RepeatMode.Reverse),
+        label = "search_placeholder_alpha",
+    )
+    val color = MaterialTheme.colorScheme.onBackground
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.xl),
+        modifier =
+            modifier
+                .padding(start = Spacing.md + FluidLayout.headlineInset(), top = Spacing.lg)
+                .graphicsLayer { this.alpha = alpha },
     ) {
-        Text(
-            text = stringResource(R.string.searching),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        repeat(PlaceholderRows) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Box(
+                    Modifier
+                        .size(width = PlaceholderTitleWidth, height = PlaceholderTitleHeight)
+                        .background(color.copy(alpha = PlaceholderShade), RoundedCornerShape(Spacing.xs)),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    repeat(PlaceholderCards) {
+                        Box(
+                            Modifier
+                                .size(width = Cards.height2x3 * AspectRatios.TALL, height = Cards.height2x3)
+                                .background(color.copy(alpha = PlaceholderShade), RoundedCornerShape(Spacing.sm)),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
+
+// Placeholder rows while a first search runs: how many, their look and their pulse
+private const val PlaceholderRows = 2
+private const val PlaceholderCards = 8
+private val PlaceholderTitleWidth = 120.dp
+private val PlaceholderTitleHeight = 20.dp
+private const val PlaceholderShade = .12f
+private const val PlaceholderAlphaLow = .5f
+private const val PlaceholderAlphaHigh = 1f
+private const val PlaceholderPulseMillis = 700
+
+/**
+ * How much of the results' right end is off screen (px), while the search panel is out and the
+ * results reach past the screen's edge (see SearchPanel)
+ */
+val LocalResultsHiddenEnd = compositionLocalOf<() -> Float> { { 0f } }
+
+// The spinner by the heading while a new search runs, and how faded the last results are meanwhile
+private val SearchSpinnerSize = 28.dp
+private const val StaleResultsAlpha = .5f
 
 @Composable
 fun SearchResultPlaceholder(
@@ -840,3 +1138,50 @@ private data class ShownSearchResults(
     val results: Map<BaseItemKind, SearchResult>,
     val seerr: SearchResult,
 )
+
+/**
+ * The search panel's heading over the results, as big as a library's genre page title
+ */
+@Composable
+private fun SearchResultsHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.displaySmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = Spacing.md, bottom = Spacing.md),
+    )
+}
+
+/**
+ * A collection in a row of results: the 16:9 card used everywhere collections are shown, as high
+ * as the episode cards
+ */
+@Composable
+private fun CollectionResultCard(
+    item: BaseItem,
+    imageUrl: suspend (UUID, Int) -> String?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val height = Cards.heightEpisode
+    val width = height * AspectRatios.WIDE
+    val widthPx = with(LocalDensity.current) { width.roundToPx() }
+    val url by produceState<String?>(null, item.id, widthPx) {
+        value = imageUrl(item.id, widthPx)
+    }
+    GenreCard(
+        genreId = item.id,
+        name = item.name,
+        imageUrl = url,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        aspectRatio = AspectRatios.WIDE,
+        modifier =
+            modifier
+                .padding(horizontal = Spacing.sm)
+                .width(width),
+    )
+}

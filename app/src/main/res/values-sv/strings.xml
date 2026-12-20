@@ -24,7 +24,7 @@
     <string name="file_size">Storlek</string>
     <string name="live_tv">Direktsänd TV</string>
     <string name="genres">Genrer</string>
-    <string name="episodes">Episoder</string>
+    <string name="episodes">Avsnitt</string>
     <string name="favorites">Favoriter</string>
     <string name="library">Bibliotek</string>
     <string name="more">Mer</string>
@@ -602,7 +602,7 @@
     <string name="no_more_images">Inga fler bilder</string>
     <string name="go_to_artist">Gå till artist</string>
     <string name="load_from_web_client">Ladda från webbklient</string>
-    <string name="for_episodes">För episoder</string>
+    <string name="for_episodes">För avsnitt</string>
     <string name="increase_all_cards_size">Öka storleken för alla kort</string>
     <string name="decrease_all_cards_size">Minska storleken för alla kort</string>
     <string name="animate">Animera</string>
@@ -848,4 +848,102 @@
     <string name="discover_future_show_separate">Visa i en egen karusell</string>
     <string name="discover_future_hide_no_date">Dölj de utan releasedatum</string>
     <string name="discover_future_hide_all">Dölj alla framtida titlar</string>
+    <!-- WholphinFluid top menu and search side panel -->
+    <string name="menu_start">Start</string>
+    <string name="search_panel_placeholder">Sök film, serie, person</string>
+    <string name="clear_search_history">Rensa sökhistorik</string>
+    <string name="clear_search_history_question">Rensa sökhistoriken?</string>
+    <string name="keyboard_space">Mellanslag</string>
+    <string name="keyboard_backspace">Radera</string>
+    <plurals name="search_row_movies">
+        <item quantity="one">%1$s film</item>
+        <item quantity="other">%1$s filmer</item>
+    </plurals>
+    <plurals name="search_row_shows">
+        <item quantity="one">%1$s serie</item>
+        <item quantity="other">%1$s serier</item>
+    </plurals>
+    <plurals name="search_row_episodes">
+        <item quantity="one">%1$s avsnitt</item>
+        <item quantity="other">%1$s avsnitt</item>
+    </plurals>
+    <plurals name="search_row_collections">
+        <item quantity="one">%1$s samling</item>
+        <item quantity="other">%1$s samlingar</item>
+    </plurals>
+    <plurals name="search_row_people">
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s personer</item>
+    </plurals>
+    <string name="search_word_remove">Ta bort</string>
+    <string name="search_word_require">Måste matcha</string>
+    <string name="search_word_require_hint">I titel, tagg eller genre</string>
+    <string name="search_person_require_hint">Med i filmen eller serien</string>
+    <string name="search_word_make_optional">Gör valfritt</string>
+    <string name="search_released_decade">släppt på %1$d-talet</string>
+    <string name="search_released_year">släppt %1$d</string>
+    <string name="search_released_span">släppt %1$d–%2$d</string>
+    <string name="search_no_required_matches">Inga filmer eller serier matchar alla krav.</string>
+    <string name="search_no_word_matches">Inga filmer eller serier hittades för de här orden.</string>
+    <string name="search_make_all_optional">Gör alla ord valfria</string>
+    <plurals name="search_results_heading">
+        <item quantity="one">\'%1$s\' %2$d sökträff</item>
+        <item quantity="other">\'%1$s\' %2$d sökträffar</item>
+    </plurals>
+    <string name="remove_recent_search">Ta bort från sökhistoriken</string>
+    <string name="watchlist_playlist">Watchlist-spellista</string>
+    <string name="current_row_continue">Fortsätt titta</string>
+    <string name="current_row_new_episodes">Nya avsnitt</string>
+    <string name="current_row_new_movies">Nytt i biblioteket</string>
+    <string name="current_row_mixed">Aktuellt just nu</string>
+    <string name="current_note_new_episode">Nytt avsnitt</string>
+    <string name="current_note_season_finale">Säsongsfinal</string>
+    <string name="current_note_premiere">Premiär</string>
+    <string name="current_note_season_premiere">Säsongspremiär</string>
+    <string name="current_note_next_episode">Nästa avsnitt</string>
+    <string name="current_note_new_season">Ny säsong</string>
+    <string name="current_note_new_series">Ny serie!</string>
+    <string name="current_note_new_movie">Ny film</string>
+    <string name="current_note_new_release">Nysläppt!</string>
+    <string name="current_note_new_in_library">Ny i biblioteket</string>
+    <string name="current_note_whole_series">Hela serien tillagd</string>
+    <string name="current_note_sequel">Dags för uppföljaren</string>
+    <string name="current_note_watchlist">På din lista</string>
+    <string name="current_note_daily_pick">Dagens tips</string>
+    <string name="current_note_hidden_gem">Gömd pärla</string>
+    <string name="current_note_anniversary">Fyller %1$d år</string>
+    <string name="current_note_critics">Hyllad av kritiker</string>
+    <string name="current_note_audience">Publikfavorit</string>
+    <string-array name="search_hints">
+        <item>komedi 90-talet</item>
+        <item>skräck eller thriller</item>
+        <item>rymden och robotar</item>
+        <item>drama släppt på 80-talet</item>
+        <item>kärlek som utspelar sig på 80-talet</item>
+    </string-array>
+    <string name="search_help_title">Så kan du söka</string>
+    <string-array name="search_help_examples">
+        <item>[person] på 90-talet|person och årtal</item>
+        <item>skräck eller thriller|något av orden</item>
+        <item>serier med hästar|bara serier</item>
+        <item>utspelar sig på 80-talet|när det utspelar sig</item>
+        <item>[person] i [collection]|person i en samling</item>
+        <item>komedi i min lista|din lista</item>
+    </string-array>
+    <string name="search_note_person_decade">person och årtal</string>
+    <string name="search_note_person_and">person och genre</string>
+    <string name="search_note_or">något av orden</string>
+    <string name="search_note_and">alla orden</string>
+    <string name="search_note_released">släppta då</string>
+    <string name="search_note_set_in">när det utspelar sig</string>
+    <string name="search_help_intro">Skriv eller säg som du tänker, till exempel:</string>
+    <string name="search_help_heading_tip">Tryck på ett ord i rubriken för att kräva eller ta bort det.</string>
+    <string name="search_help_ok">OK</string>
+    <string name="search_new">Ny sökning</string>
+    <string name="search_hint_format">Prova \'%1$s\'</string>
+    <string name="search_hint_or">%1$s eller %2$s</string>
+    <string name="search_hint_and">%1$s och %2$s</string>
+    <string name="search_hint_released">%1$s släppt på %2$d0-talet</string>
+    <string name="search_hint_person_decade">%1$s på %2$d0-talet</string>
+    <string name="search_hint_set_in">%1$s som utspelar sig på %2$d0-talet</string>
 </resources>
