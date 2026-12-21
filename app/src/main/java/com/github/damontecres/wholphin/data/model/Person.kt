@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.services.crewJobRank
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
@@ -25,6 +26,8 @@ data class Person(
     val favorite: Boolean,
     // How many movies and series in the library the person is in, 0 when unknown
     val appearances: Int = 0,
+    // Where the person goes in the "Behind the camera" row, null when left out of it
+    val crewRank: Int? = null,
 ) {
     companion object {
         fun fromDto(
@@ -39,6 +42,7 @@ data class Person(
                 type = dto.type,
                 imageUrl = api.imageApi.getItemImageUrl(dto.id, ImageType.PRIMARY, tag = dto.primaryImageTag),
                 favorite = false,
+                crewRank = crewJobRank(dto.role, dto.type),
             )
 
         fun fromDto(
@@ -56,6 +60,7 @@ data class Person(
                 imageUrl = api.imageApi.getItemImageUrl(dto.id, ImageType.PRIMARY, tag = dto.primaryImageTag),
                 favorite = favorite,
                 appearances = appearances,
+                crewRank = crewJobRank(dto.role, dto.type),
             )
     }
 }

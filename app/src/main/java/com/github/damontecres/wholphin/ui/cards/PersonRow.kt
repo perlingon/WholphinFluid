@@ -26,6 +26,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.Person
+import com.github.damontecres.wholphin.services.orderCrew
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.rememberInt
@@ -155,24 +156,17 @@ val personRowCardWidth = 170.dp
 
 /**
  * Splits a title's people into its cast (actors, guest stars and people without a job) and the people behind the
- * camera. Someone with several jobs behind the camera gets one card, with the jobs joined, such
- * as "Director & Writer"
+ * camera. Behind the camera: one card per person with the jobs joined, such as "Director &
+ * Writer", in the same order and with the same limits as on Discover pages (see orderCrew)
  */
 fun List<Person>.splitCastAndCrew(): Pair<List<Person>, List<Person>> {
     val (cast, crew) = partition { it.type == PersonKind.ACTOR || it.type == PersonKind.GUEST_STAR || it.type == PersonKind.UNKNOWN }
     val mergedCrew =
-        crew
-            .groupBy { it.id }
-            .values
-            .map { jobs ->
-                jobs.first().copy(
-                    role =
-                        jobs
-                            .mapNotNull { it.role?.takeIf { role -> role.isNotBlank() } }
-                            .distinct()
-                            .joinToString(" & ")
-                            .ifBlank { null },
-                )
-            }
+        crew.orderCrew(
+            personId = { it.id },
+            rank = { it.crewRank },
+            job = { it.role },
+            withJobs = { person, jobs -> person.copy(role = jobs) },
+        )
     return cast to mergedCrew
 }

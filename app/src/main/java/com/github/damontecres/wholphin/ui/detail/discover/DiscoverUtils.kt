@@ -12,8 +12,10 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.TmdbService
+import com.github.damontecres.wholphin.services.crewJobRank
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.services.jellyfinIdAsString
+import com.github.damontecres.wholphin.services.orderCrew
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.showToast
@@ -119,45 +121,6 @@ suspend fun DiscoverViewModel.toggleBlocklist(
     }
 }
 
-// The jobs shown in the "Behind the camera" row, in this order: directors, writers, director of
-// photography, producers, editors, composers, production and costume design, then effects (see
-// EFFECTS_RANK). Other jobs are left out to keep the row short
-private val crewJobRanks =
-    mapOf(
-        "Director" to 0,
-        "Co-Director" to 0,
-        "Screenplay" to 1,
-        "Writer" to 1,
-        "Teleplay" to 1,
-        "Story" to 1,
-        "Novel" to 1,
-        "Book" to 1,
-        "Author" to 1,
-        "Creator" to 1,
-        "Director of Photography" to 2,
-        "Producer" to 3,
-        "Editor" to 4,
-        "Original Music Composer" to 5,
-        "Music" to 5,
-        "Composer" to 5,
-        "Production Design" to 6,
-        "Costume Design" to 7,
-    )
-
-// How many people each of those groups shows at most (tuning values)
-private val crewMaxPerRank = mapOf(0 to 3, 1 to 3, 2 to 2, 3 to 3, 4 to 2, 5 to 2, 6 to 1, 7 to 1, EFFECTS_RANK to 3)
-
-// Any job with special or visual effects in its name, such as "Visual Effects Supervisor", last
-private const val EFFECTS_RANK = 8
-
-private fun crewJobRank(job: String?): Int? =
-    job?.trim()?.let {
-        crewJobRanks[it]
-            ?: EFFECTS_RANK.takeIf { _ ->
-                it.contains("Visual Effects", ignoreCase = true) || it.contains("Special Effects", ignoreCase = true)
-            }
-    }
-
 /**
  * The "Behind the camera" row: one card per person with their jobs joined, such as "Director &
  * Writer", directors first, then writers, the director of photography, producers, editors,
@@ -165,24 +128,12 @@ private fun crewJobRank(job: String?): Int? =
  * A person is placed by their first job in that order
  */
 fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
-    filter { crewJobRank(it.subtitle) != null }
-        .groupBy { it.id }
-        .values
-        .map { jobs ->
-            val sorted = jobs.sortedBy { crewJobRank(it.subtitle) }
-            val person =
-                sorted.first().copy(
-                    subtitle =
-                        sorted
-                            .mapNotNull { it.subtitle?.takeIf { job -> job.isNotBlank() } }
-                            .distinct()
-                            .joinToString(" & ")
-                            .ifBlank { null },
-                )
-            crewJobRank(sorted.first().subtitle)!! to person
-        }.groupBy({ it.first }, { it.second })
-        .toSortedMap()
-        .flatMap { (rank, people) -> people.take(crewMaxPerRank[rank] ?: 0) }
+    orderCrew(
+        personId = { it.id },
+        rank = { crewJobRank(it.subtitle) },
+        job = { it.subtitle },
+        withJobs = { item, jobs -> item.copy(subtitle = jobs) },
+    )
 
 /**
  * Up to [MAX_DISCOVER_BACKDROPS] backdrop addresses for a Discover page: TMDB's backdrops without
