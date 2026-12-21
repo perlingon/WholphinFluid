@@ -218,6 +218,7 @@ fun PlaybackPageContent(
     }
     val contentScale = videoSize.scale ?: prefs.globalContentScale.scale
     val videoTransform = videoSize.transform
+
     fun saveVideoSize(setting: VideoSizeSetting) {
         videoSize = setting
         videoTransformStore.put(currentMediaId, setting, currentSeriesId)

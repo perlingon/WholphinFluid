@@ -152,7 +152,12 @@ class VideoTransformStore(
         seriesId: String? = null,
     ) {
         if (itemId.isNullOrBlank()) return
-        val edit = prefs.edit().remove(itemKey(itemId)).remove(episodeKey(itemId)).remove(itemId)
+        val edit =
+            prefs
+                .edit()
+                .remove(itemKey(itemId))
+                .remove(episodeKey(itemId))
+                .remove(itemId)
         if (!seriesId.isNullOrBlank()) edit.writeSetting(seriesKey(seriesId), VideoSizeSetting.PLAIN)
         edit.apply()
     }
