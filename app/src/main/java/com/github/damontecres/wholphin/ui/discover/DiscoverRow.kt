@@ -10,10 +10,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -30,6 +32,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.ViewMoreCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.rememberInt
@@ -49,6 +52,8 @@ fun DiscoverRow(
     modifier: Modifier = Modifier,
     enableViewMore: Boolean = false,
     onClickViewMore: () -> Unit = {},
+    /** Each new value above 0 moves focus to the row's first card */
+    focusStart: Int = 0,
 ) {
     when (val state = row.items) {
         is DataLoadingState.Error -> {
@@ -81,6 +86,7 @@ fun DiscoverRow(
                 onCardFocus = onCardFocus,
                 enableViewMore = enableViewMore,
                 onClickViewMore = onClickViewMore,
+                focusStart = focusStart,
                 modifier = modifier.focusRequester(focusRequester),
             )
         }
@@ -98,15 +104,28 @@ fun DiscoverItemRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = Spacing.card,
     onClickViewMore: () -> Unit = {},
+    /** Each new value above 0 moves focus to the row's first card */
+    focusStart: Int = 0,
 ) {
     val state = rememberLazyListState()
     val firstFocus = remember { FocusRequester() }
     val focusRequester = remember { FocusRequester() }
     var position by rememberInt()
+    LaunchedEffect(focusStart) {
+        if (focusStart <= 0 || items.isEmpty()) return@LaunchedEffect
+        position = 0
+        state.scrollToItem(0)
+        // The first card takes the focus requester once it is laid out again
+        repeat(10) {
+            withFrameNanos { }
+            if (firstFocus.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
 
     val currentOnClickItem by rememberUpdatedState(onClickItem)
     val currentOnLongClickItem by rememberUpdatedState(onLongClickItem)
     val currentOnCardFocus by rememberUpdatedState(onCardFocus)
+    val showTvLabel = rememberShowTvLabel(items)
 
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -171,7 +190,7 @@ fun DiscoverItemRow(
                     item = item,
                     onClick = onClick,
                     onLongClick = onLongClick,
-                    showOverlay = true,
+                    showTvLabel = showTvLabel,
                     modifier = cardModifier,
                 )
             }

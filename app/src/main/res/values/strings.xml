@@ -1248,6 +1248,16 @@
     <string name="person_guest_roles">Guest roles</string>
     <string name="person_directed_episodes">Directed episodes</string>
     <string name="person_often_directs">%1$s often directs</string>
+    <string name="discover_hide_in_library">Hide titles already in the library</string>
+    <string name="discover_future_titles">Future titles</string>
+    <string name="discover_future_show_separate">Show in their own carousel</string>
+    <string name="discover_future_hide_no_date">Hide those without a release date</string>
+    <string name="discover_future_hide_all">Hide all future titles</string>
+    <string-array name="discover_future_titles_options">
+        <item>@string/discover_future_show_separate</item>
+        <item>@string/discover_future_hide_no_date</item>
+        <item>@string/discover_future_hide_all</item>
+    </string-array>
     <!-- WholphinFluid top menu and search side panel -->
     <string name="menu_start">Start</string>
     <string name="search_panel_placeholder">Search movies, shows, people</string>
@@ -1350,4 +1360,26 @@
     <string name="search_hint_released">%1$s released in the %2$d0s</string>
     <string name="search_hint_person_decade">%1$s in the %2$d0s</string>
     <string name="search_hint_set_in">%1$s set in the %2$d0s</string>
+    <string name="discover_person_movies_acting">Discover more movies with %1$s</string>
+    <string name="discover_person_series_acting">Discover more series with %1$s</string>
+    <string name="discover_person_mixed_acting">Discover more with %1$s</string>
+    <string name="discover_person_movies_directing">Discover more movies directed by %1$s</string>
+    <string name="discover_person_series_directing">Discover more series directed by %1$s</string>
+    <string name="discover_person_mixed_directing">Discover more directed by %1$s</string>
+    <string name="discover_person_movies_writing">Discover more movies written by %1$s</string>
+    <string name="discover_person_series_writing">Discover more series written by %1$s</string>
+    <string name="discover_person_mixed_writing">Discover more written by %1$s</string>
+    <string name="discover_person_movies_camera">Discover more movies shot by %1$s</string>
+    <string name="discover_person_series_camera">Discover more series shot by %1$s</string>
+    <string name="discover_person_mixed_camera">Discover more shot by %1$s</string>
+    <string name="discover_person_movies_sound">Discover more movies with music by %1$s</string>
+    <string name="discover_person_series_sound">Discover more series with music by %1$s</string>
+    <string name="discover_person_mixed_sound">Discover more with music by %1$s</string>
+    <string name="discover_person_movies_production">Discover more movies produced by %1$s</string>
+    <string name="discover_person_series_production">Discover more series produced by %1$s</string>
+    <string name="discover_person_mixed_production">Discover more produced by %1$s</string>
+    <string name="discover_person_movies_editing">Discover more movies edited by %1$s</string>
+    <string name="discover_person_series_editing">Discover more series edited by %1$s</string>
+    <string name="discover_person_mixed_editing">Discover more edited by %1$s</string>
+    <string name="discover_person_other">Discover more with %1$s</string>
 </resources>

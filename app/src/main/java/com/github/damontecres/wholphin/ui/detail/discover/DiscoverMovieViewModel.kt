@@ -23,6 +23,7 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.SeerrUserConfig
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
+import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 
 @HiltViewModel(assistedFactory = DiscoverMovieViewModel.Factory::class)
@@ -59,6 +61,7 @@ class DiscoverMovieViewModel
         @param:ApplicationContext private val context: Context,
         private val navigationManager: NavigationManager,
         private val backdropService: BackdropService,
+        private val tmdbService: TmdbService,
         val serverRepository: ServerRepository,
         override val seerrService: SeerrService,
         override val seerrServerRepository: SeerrServerRepository,
@@ -105,6 +108,19 @@ class DiscoverMovieViewModel
                     _state.update { it.copy(movie = DataLoadingState.Success(movie)) }
                     val discoveredItem = seerrService.createDiscoverItem(movie)
                     backdropService.submit(discoveredItem)
+                    // Backdrops for the thumbnails and the slideshow, once per page
+                    if (state.value.backdrops.isEmpty()) {
+                        viewModelScope.launchIO {
+                            val backdrops =
+                                discoverBackdropUrls(
+                                    seerrService = seerrService,
+                                    tmdbService = tmdbService,
+                                    isSeries = false,
+                                    tmdbId = item.id,
+                                )
+                            _state.update { it.copy(backdrops = backdrops) }
+                        }
+                    }
 
                     updateCanCancel()
 
@@ -116,6 +132,26 @@ class DiscoverMovieViewModel
                                 )
                             }
                         _state.update { it.copy(rating = rating) }
+                    }
+                    // The other movies of its film series (TMDB collection), in release order
+                    movie.collection?.id?.let { collectionId ->
+                        viewModelScope.launchIO {
+                            try {
+                                val result =
+                                    seerrService.api.collectionApi
+                                        .collectionCollectionIdGet(collectionId = collectionId)
+                                        .parts
+                                        ?.map { seerrService.createDiscoverItem(it) }
+                                        .orEmpty()
+                                        .sortedBy { it.releaseDate ?: LocalDate.MAX }
+                                // Only worth a row with at least one other movie
+                                if (result.size > 1) _state.update { it.copy(franchise = result) }
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w(ex, "Error fetching collection %s", collectionId)
+                            }
+                        }
                     }
                     if (state.value.similar.isEmpty()) {
                         viewModelScope.launchIO {
@@ -137,16 +173,20 @@ class DiscoverMovieViewModel
                             _state.update { it.copy(recommended = result) }
                         }
                     }
+                    // The cast and the people behind the camera in two rows, as on the
+                    // app's own detail pages
                     val people =
                         movie.credits
                             ?.cast
                             ?.map { seerrService.createDiscoverItem(it) }
-                            .orEmpty() +
-                            movie.credits
-                                ?.crew
-                                ?.map { seerrService.createDiscoverItem(it) }
-                                .orEmpty()
-                    _state.update { it.copy(people = people) }
+                            .orEmpty()
+                    val crew =
+                        movie.credits
+                            ?.crew
+                            ?.map { seerrService.createDiscoverItem(it) }
+                            .orEmpty()
+                            .mergeJobs()
+                    _state.update { it.copy(people = people, crew = crew) }
                     val trailers =
                         movie.relatedVideos
                             ?.filter { it.type == RelatedVideo.Type.TRAILER }
@@ -298,9 +338,13 @@ data class DiscoverMovieState(
     val seasons: List<RequestSeason> = emptyList(),
     val trailers: List<Trailer> = emptyList(),
     val people: List<DiscoverItem> = emptyList(),
+    val crew: List<DiscoverItem> = emptyList(),
     val similar: List<DiscoverItem> = emptyList(),
     val recommended: List<DiscoverItem> = emptyList(),
+    val franchise: List<DiscoverItem> = emptyList(),
     val canCancelRequest: Boolean = false,
+    // Up to five backdrops for the thumbnails and the slideshow
+    val backdrops: List<String> = emptyList(),
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
 )

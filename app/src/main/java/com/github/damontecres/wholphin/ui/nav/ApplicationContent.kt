@@ -31,6 +31,7 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
+import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -133,7 +134,10 @@ fun ApplicationContent(
                 ?: Destination.Home()
         // The movie page has a wider backdrop image than the carousels. Set from the destination,
         // so the image starts resizing as soon as the page changes, not when the old page is gone
-        val wideBackdrop = (current as? Destination.MediaItem)?.type == BaseItemKind.MOVIE
+        // The Discover movie page matches the movie page, so it gets the wider image too
+        val wideBackdrop =
+            (current as? Destination.MediaItem)?.type == BaseItemKind.MOVIE ||
+                (current as? Destination.DiscoveredItem)?.item?.type == SeerrItemType.MOVIE
         LaunchedEffect(wideBackdrop) { FluidLayout.wideBackdrop = wideBackdrop }
         // Opening a series or movie page swaps its backdrop in straight away, except from the carousels
         // (the home page and the libraries), where the usual crossfade stays
@@ -145,7 +149,9 @@ fun ApplicationContent(
                         previous is Destination.MediaItem &&
                             (previous.type == BaseItemKind.COLLECTION_FOLDER || previous.type == BaseItemKind.USER_VIEW)
                     )
-            val type = (current as? Destination.MediaItem)?.type
+            val type =
+                (current as? Destination.MediaItem)?.type
+                    ?: (current as? Destination.DiscoveredItem)?.item?.type?.baseItemKind
             if ((type == BaseItemKind.SERIES || type == BaseItemKind.MOVIE) && !fromCarousel) {
                 BackdropInstant.request()
             }

@@ -37,6 +37,8 @@ class DiscoverRequestList<T>(
     private val scope: CoroutineScope,
     private val hideBlocklistedItems: Boolean,
     private val pageSize: Int = SEERR_PAGE_SIZE,
+    /** Extra filter, e.g. the Discover settings (hide titles in the library, future titles) */
+    private val itemFilter: (DiscoverItem) -> Boolean = { true },
 ) : AbstractList<DiscoverItem?>(),
     BlockingList<DiscoverItem?> {
     private var totalCount by mutableIntStateOf(-1)
@@ -48,6 +50,9 @@ class DiscoverRequestList<T>(
         get() = totalCount
 
     private var pagesFetched = 0
+
+    /** The items fetched so far, without triggering a fetch */
+    val loadedItems: List<DiscoverItem> get() = items
 
     suspend fun init(initialPosition: Int = 0): DiscoverRequestList<T> {
         if (totalCount < 0) {
@@ -73,29 +78,41 @@ class DiscoverRequestList<T>(
         }
     }
 
+    /** Items dropped by the filters so far, to estimate how many are left */
+    private var removedCount = 0
+    private var lastPageFetched = false
+
+    /**
+     * Fetches pages until [position] is loaded or there are no more pages. Filtered lists keep going
+     * past the page that [position] would be on without filtering.
+     */
     private suspend fun fetchPageBlocking(position: Int) {
         mutex.withLock {
             val pageNumber = position / pageSize + 1 // Seerr pages are 1-indexed
-            ((pagesFetched + 1)..pageNumber).forEach { pageNumber ->
-                Timber.v("fetchPage: $pageNumber")
-                val rawResult = requestHandler.execute(api, pageNumber)
+            while (!lastPageFetched && (pagesFetched < pageNumber || items.size <= position)) {
+                val nextPage = pagesFetched + 1
+                Timber.v("fetchPage: $nextPage")
+                val rawResult = requestHandler.execute(api, nextPage)
                 val result =
                     rawResult.items
                         .map { transform.invoke(it) }
                         .distinctBy { it.id }
                         .filter { it.id !in itemIds }
-                        .let { list ->
-                            if (hideBlocklistedItems) {
-                                list.filter { it.availability != SeerrAvailability.BLOCKLISTED }
-                            } else {
-                                list
-                            }
-                        }
-                totalCount = rawResult.totalCount ?: result.size
+                        .filter { !hideBlocklistedItems || it.availability != SeerrAvailability.BLOCKLISTED }
+                        .filter(itemFilter)
+                removedCount += rawResult.items.size - result.size
+                val rawTotal = rawResult.totalCount ?: (nextPage * pageSize)
                 itemIds.addAll(result.map { it.id })
                 items.addAll(result)
+                pagesFetched = nextPage
+                lastPageFetched = rawResult.items.isEmpty() || nextPage * pageSize >= rawTotal
+                totalCount =
+                    if (lastPageFetched) {
+                        items.size
+                    } else {
+                        maxOf(items.size, rawTotal - removedCount)
+                    }
             }
-            pagesFetched = pageNumber
         }
     }
 

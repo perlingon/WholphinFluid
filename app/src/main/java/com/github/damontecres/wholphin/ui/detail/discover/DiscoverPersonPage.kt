@@ -26,6 +26,7 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.detail.CardGrid
@@ -116,6 +117,7 @@ fun DiscoverPersonPage(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    val showTvLabel = rememberShowTvLabel(state.data)
                     CardGrid(
                         pager = state.data,
                         onClickItem = { index: Int, item: DiscoverItem ->
@@ -136,7 +138,7 @@ fun DiscoverPersonPage(
                                 item = item,
                                 onClick = onClick,
                                 onLongClick = onLongClick,
-                                showOverlay = true,
+                                showTvLabel = showTvLabel,
                                 modifier = mod,
                             )
                         },

@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +15,7 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.Trailer
@@ -41,95 +42,39 @@ fun ExpandableDiscoverButtons(
     buttonOnFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
     pendingOnClick: () -> Unit = {},
+    // Where the first button starts, as on the app's own detail pages
+    startPadding: Dp = Spacing.sm,
 ) {
     val firstFocus = remember { FocusRequester() }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        contentPadding = PaddingValues(Spacing.sm),
+        contentPadding =
+            PaddingValues(
+                start = startPadding,
+                end = Spacing.sm,
+                top = Spacing.sm,
+                bottom = Spacing.sm,
+            ),
         modifier =
             modifier
                 .focusGroup()
                 .focusRestorer(firstFocus),
     ) {
-        val text =
-            when (availability) {
-                SeerrAvailability.UNKNOWN -> R.string.request
-
-                SeerrAvailability.PENDING,
-                SeerrAvailability.PROCESSING,
-                -> R.string.pending
-
-                SeerrAvailability.PARTIALLY_AVAILABLE,
-                SeerrAvailability.AVAILABLE,
-                -> R.string.go_to
-
-                // TODO
-                SeerrAvailability.DELETED -> R.string.delete
-
-                SeerrAvailability.BLOCKLISTED -> R.string.blocklisted
-            }
-        val icon =
-            when (availability) {
-                SeerrAvailability.UNKNOWN -> R.string.fa_download
-
-                SeerrAvailability.PENDING,
-                SeerrAvailability.PROCESSING,
-                -> R.string.fa_clock
-
-                SeerrAvailability.PARTIALLY_AVAILABLE,
-                SeerrAvailability.AVAILABLE,
-                -> R.string.fa_play
-
-                SeerrAvailability.DELETED -> R.string.fa_video
-
-                SeerrAvailability.BLOCKLISTED -> R.string.fa_xmark
-            }
+        val action = discoverPrimaryAction(availability, canRequest, canManageBlocklist)
         item("first") {
             ExpandableFaButton(
-                title = text,
-                iconStringRes = icon,
-                enabled =
-                    when (availability) {
-                        SeerrAvailability.UNKNOWN -> canRequest
-
-                        SeerrAvailability.PENDING,
-                        SeerrAvailability.PROCESSING,
-                        SeerrAvailability.PARTIALLY_AVAILABLE,
-                        SeerrAvailability.AVAILABLE,
-                        -> true
-
-                        SeerrAvailability.BLOCKLISTED -> canManageBlocklist
-
-                        SeerrAvailability.DELETED,
-                        -> false
-                    },
+                title = action.title,
+                iconStringRes = action.icon,
+                enabled = action.enabled,
                 onClick = {
-                    when (availability) {
-                        SeerrAvailability.UNKNOWN -> {
-                            requestOnClick.invoke()
-                        }
-
-                        SeerrAvailability.PENDING,
-                        SeerrAvailability.PROCESSING,
-                        -> {
-                            pendingOnClick.invoke()
-                        }
-
-                        SeerrAvailability.PARTIALLY_AVAILABLE,
-                        SeerrAvailability.AVAILABLE,
-                        -> {
-                            goToOnClick.invoke()
-                        }
-
-                        SeerrAvailability.BLOCKLISTED -> {
-                            if (canManageBlocklist) toggleBlocklistOnClick.invoke()
-                        }
-
-                        SeerrAvailability.DELETED,
-                        -> {
-                            // TODO
-                        }
-                    }
+                    onDiscoverPrimaryClick(
+                        availability = availability,
+                        canManageBlocklist = canManageBlocklist,
+                        requestOnClick = requestOnClick,
+                        pendingOnClick = pendingOnClick,
+                        goToOnClick = goToOnClick,
+                        toggleBlocklistOnClick = toggleBlocklistOnClick,
+                    )
                 },
                 modifier =
                     Modifier
@@ -210,5 +155,104 @@ fun ExpandableDiscoverButtons(
 //                    .onFocusChanged(buttonOnFocusChanged),
 //            )
 //        }
+    }
+}
+
+/** The label, icon and enabled state of the first Discover button (request, pending, go to…) */
+data class DiscoverPrimaryAction(
+    @param:StringRes val title: Int,
+    @param:StringRes val icon: Int,
+    val enabled: Boolean,
+)
+
+fun discoverPrimaryAction(
+    availability: SeerrAvailability,
+    canRequest: Boolean,
+    canManageBlocklist: Boolean,
+): DiscoverPrimaryAction {
+    val title =
+        when (availability) {
+            SeerrAvailability.UNKNOWN -> R.string.request
+
+            SeerrAvailability.PENDING,
+            SeerrAvailability.PROCESSING,
+            -> R.string.pending
+
+            SeerrAvailability.PARTIALLY_AVAILABLE,
+            SeerrAvailability.AVAILABLE,
+            -> R.string.go_to
+
+            // TODO
+            SeerrAvailability.DELETED -> R.string.delete
+
+            SeerrAvailability.BLOCKLISTED -> R.string.blocklisted
+        }
+    val icon =
+        when (availability) {
+            SeerrAvailability.UNKNOWN -> R.string.fa_download
+
+            SeerrAvailability.PENDING,
+            SeerrAvailability.PROCESSING,
+            -> R.string.fa_clock
+
+            SeerrAvailability.PARTIALLY_AVAILABLE,
+            SeerrAvailability.AVAILABLE,
+            -> R.string.fa_play
+
+            SeerrAvailability.DELETED -> R.string.fa_video
+
+            SeerrAvailability.BLOCKLISTED -> R.string.fa_xmark
+        }
+    val enabled =
+        when (availability) {
+            SeerrAvailability.UNKNOWN -> canRequest
+
+            SeerrAvailability.PENDING,
+            SeerrAvailability.PROCESSING,
+            SeerrAvailability.PARTIALLY_AVAILABLE,
+            SeerrAvailability.AVAILABLE,
+            -> true
+
+            SeerrAvailability.BLOCKLISTED -> canManageBlocklist
+
+            SeerrAvailability.DELETED,
+            -> false
+        }
+    return DiscoverPrimaryAction(title, icon, enabled)
+}
+
+fun onDiscoverPrimaryClick(
+    availability: SeerrAvailability,
+    canManageBlocklist: Boolean,
+    requestOnClick: () -> Unit,
+    pendingOnClick: () -> Unit,
+    goToOnClick: () -> Unit,
+    toggleBlocklistOnClick: () -> Unit,
+) {
+    when (availability) {
+        SeerrAvailability.UNKNOWN -> {
+            requestOnClick.invoke()
+        }
+
+        SeerrAvailability.PENDING,
+        SeerrAvailability.PROCESSING,
+        -> {
+            pendingOnClick.invoke()
+        }
+
+        SeerrAvailability.PARTIALLY_AVAILABLE,
+        SeerrAvailability.AVAILABLE,
+        -> {
+            goToOnClick.invoke()
+        }
+
+        SeerrAvailability.BLOCKLISTED -> {
+            if (canManageBlocklist) toggleBlocklistOnClick.invoke()
+        }
+
+        SeerrAvailability.DELETED,
+        -> {
+            // TODO
+        }
     }
 }

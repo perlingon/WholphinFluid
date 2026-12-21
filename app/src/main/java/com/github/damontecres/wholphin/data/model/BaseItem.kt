@@ -414,6 +414,8 @@ data class QuickDetailsData(
     val officialRating: AnnotatedString? = null,
     val criticRating: AnnotatedString? = null,
     val communityRating: AnnotatedString? = null,
+    // Shown last on the line, such as a movie's length in the carousels
+    val trailing: AnnotatedString? = null,
 )
 
 /**
