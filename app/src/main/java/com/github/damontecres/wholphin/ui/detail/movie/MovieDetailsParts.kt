@@ -474,7 +474,7 @@ fun MovieConsensusCard(
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
         modifier = modifier,
     ) {
-        // The poster with the ratings under it (they are not in the details line on this page)
+        // The poster with the ratings under it
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.md),

@@ -46,12 +46,9 @@ fun MovieDetailsHeader(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.fillMaxWidth(.60f),
             ) {
-                // The time left and end time sit beside the play button instead, and the ratings
-                // under the poster
+                // The time left and end time sit beside the play button instead
                 QuickDetails(
-                    movie.ui.quickDetails.let {
-                        it.copy(basic = it.basicWithoutRuntime, communityRating = null, criticRating = null)
-                    },
+                    movie.ui.quickDetails.let { it.copy(basic = it.basicWithoutRuntime) },
                     null,
                     Modifier.padding(start = HeaderUtils.startPadding),
                 )
