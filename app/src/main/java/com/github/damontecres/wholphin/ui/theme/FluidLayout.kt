@@ -101,6 +101,9 @@ object FluidLayout {
     /** True while a card of the home page's current row has focus (see backdropImageWidth) */
     var smallBackdrop by mutableStateOf(false)
 
+    /** True while the home page is shown: its backdrop image sits higher (lift set in Backdrop) */
+    var homeBackdrop by mutableStateOf(false)
+
     // Tuning value: the current row's backdrop image as a share of the usual width
     private const val SMALL_BACKDROP_SHARE = 0.8f
 
