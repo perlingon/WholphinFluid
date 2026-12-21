@@ -103,4 +103,29 @@ class PersonCreditFilterTest {
         val credits = listOf(cast(1), cast(1, mediaType = "tv"), cast(1))
         assertEquals(2, PersonCreditFilter.filter(credits, "Acting").size)
     }
+
+    @Test
+    fun `actor who directs enough gets a second group`() {
+        val credits =
+            listOf(
+                cast(1),
+                cast(2),
+                crew(3, "Directing", "Director"),
+                crew(4, "Directing", "Director"),
+                crew(5, "Directing", "Director"),
+                crew(6, "Production", "Executive Producer"),
+                crew(7, "Production", "Executive Producer"),
+                crew(8, "Production", "Executive Producer"),
+                crew(9, "Production", "Executive Producer"),
+            )
+        val groups = PersonCreditFilter.groups(credits, "Acting")
+        assertEquals(listOf("Acting", "Directing"), groups.map { it.first })
+        assertEquals(listOf(3, 4, 5), ids(groups[1].second))
+    }
+
+    @Test
+    fun `too few titles in another department give no second group`() {
+        val credits = listOf(cast(1), cast(2), crew(3, "Directing", "Director"), crew(4, "Directing", "Director"))
+        assertEquals(listOf("Acting"), PersonCreditFilter.groups(credits, "Acting").map { it.first })
+    }
 }

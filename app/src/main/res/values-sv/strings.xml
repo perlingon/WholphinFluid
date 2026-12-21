@@ -946,4 +946,26 @@
     <string name="search_hint_released">%1$s släppt på %2$d0-talet</string>
     <string name="search_hint_person_decade">%1$s på %2$d0-talet</string>
     <string name="search_hint_set_in">%1$s som utspelar sig på %2$d0-talet</string>
+    <string name="discover_person_movies_acting">Upptäck fler filmer med %1$s</string>
+    <string name="discover_person_series_acting">Upptäck fler serier med %1$s</string>
+    <string name="discover_person_mixed_acting">Upptäck mer med %1$s</string>
+    <string name="discover_person_movies_directing">Upptäck fler filmer regisserade av %1$s</string>
+    <string name="discover_person_series_directing">Upptäck fler serier regisserade av %1$s</string>
+    <string name="discover_person_mixed_directing">Upptäck mer regisserat av %1$s</string>
+    <string name="discover_person_movies_writing">Upptäck fler filmer skrivna av %1$s</string>
+    <string name="discover_person_series_writing">Upptäck fler serier skrivna av %1$s</string>
+    <string name="discover_person_mixed_writing">Upptäck mer skrivet av %1$s</string>
+    <string name="discover_person_movies_camera">Upptäck fler filmer fotade av %1$s</string>
+    <string name="discover_person_series_camera">Upptäck fler serier fotade av %1$s</string>
+    <string name="discover_person_mixed_camera">Upptäck mer fotat av %1$s</string>
+    <string name="discover_person_movies_sound">Upptäck fler filmer med musik av %1$s</string>
+    <string name="discover_person_series_sound">Upptäck fler serier med musik av %1$s</string>
+    <string name="discover_person_mixed_sound">Upptäck mer med musik av %1$s</string>
+    <string name="discover_person_movies_production">Upptäck fler filmer producerade av %1$s</string>
+    <string name="discover_person_series_production">Upptäck fler serier producerade av %1$s</string>
+    <string name="discover_person_mixed_production">Upptäck mer producerat av %1$s</string>
+    <string name="discover_person_movies_editing">Upptäck fler filmer klippta av %1$s</string>
+    <string name="discover_person_series_editing">Upptäck fler serier klippta av %1$s</string>
+    <string name="discover_person_mixed_editing">Upptäck mer klippt av %1$s</string>
+    <string name="discover_person_other">Upptäck mer med %1$s</string>
 </resources>

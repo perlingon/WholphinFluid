@@ -150,6 +150,31 @@ class SeerrService
          * credits on the same title, and sorted by release date descending with undated entries last
          */
         suspend fun personCredits(personId: Int): List<DiscoverItem> =
+            personDiscoverGroups(personId, secondGroup = false).firstOrNull()?.items.orEmpty()
+
+        /**
+         * A library person's Discover rows (see [personDiscoverGroups]), or null when Seerr isn't
+         * active or the person has no TMDB id
+         */
+        suspend fun personDiscoverGroups(person: BaseItem): List<PersonDiscoverGroup>? =
+            if (active.first()) {
+                person.data.providerIds
+                    ?.get("Tmdb")
+                    ?.toIntOrNull()
+                    ?.let { personDiscoverGroups(it, secondGroup = true) }
+            } else {
+                null
+            }
+
+        /**
+         * A person's credits for Discover rows: their main department first, then, with
+         * [secondGroup], another department they have enough titles in (see
+         * [PersonCreditFilter.groups]). Each sorted by release date descending, undated last
+         */
+        suspend fun personDiscoverGroups(
+            personId: Int,
+            secondGroup: Boolean,
+        ): List<PersonDiscoverGroup> =
             coroutineScope {
                 val knownFor =
                     async {
@@ -173,10 +198,18 @@ class SeerrService
                             .filter { it.id != null }
                             .map { it.toPersonCredit() }
                 PersonCreditFilter
-                    .filter(all, knownFor.await())
-                    .map { createDiscoverItem(it.value) }
-                    .distinctBy { it.type to it.id }
-                    .sortedByDescending { it.releaseDate }
+                    .groups(all, knownFor.await())
+                    .let { if (secondGroup) it else it.take(1) }
+                    .map { (department, group) ->
+                        PersonDiscoverGroup(
+                            department = department,
+                            items =
+                                group
+                                    .map { createDiscoverItem(it.value) }
+                                    .distinctBy { it.type to it.id }
+                                    .sortedByDescending { it.releaseDate },
+                        )
+                    }
             }
 
         /**
@@ -555,3 +588,9 @@ val MediaInfo.jellyfinId: UUID?
 
 val MediaInfo.jellyfinIdAsString: String?
     get() = jellyfinMediaId4k ?: jellyfinMediaId
+
+/** One of a person's Discover rows: the credits of one department (TMDB's name, such as "Directing") */
+data class PersonDiscoverGroup(
+    val department: String,
+    val items: List<DiscoverItem>,
+)

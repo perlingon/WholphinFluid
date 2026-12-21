@@ -73,6 +73,26 @@ object PersonCreditFilter {
         )
 
     /**
+     * Departments that can get a second row of their own, such as an actor who also directs.
+     * Producer and other crew credits are left out: they are too often side jobs
+     */
+    private val SECOND_DEPARTMENTS =
+        setOf(
+            ACTING,
+            "Directing",
+            "Writing",
+            "Sound",
+            "Camera",
+            "Editing",
+            "Art",
+            "Costume & Make-Up",
+            "Visual Effects",
+        )
+
+    /** A second department needs at least this many titles to get a row */
+    const val MIN_SECOND_TITLES = 3
+
+    /**
      * @param knownForDepartment the person's main department from TMDB, if known
      * @return the filtered credits, de-duplicated by media type and id, in the input order
      */
@@ -81,23 +101,62 @@ object PersonCreditFilter {
         knownForDepartment: String?,
     ): List<PersonCredit<T>> {
         if (credits.isEmpty()) return credits
-        val department =
-            knownForDepartment?.takeIf { dep -> credits.any { it.department == dep } }
-                ?: mainDepartment(credits)
+        return filterDepartment(credits, mainDepartment(credits, knownForDepartment), strict = false)
+    }
+
+    /**
+     * The person's credits in up to two groups: their main department first (as [filter]), then
+     * the other department with the most titles, if it has at least [MIN_SECOND_TITLES] and is one
+     * of [SECOND_DEPARTMENTS]
+     *
+     * @return pairs of department and its credits
+     */
+    fun <T> groups(
+        credits: List<PersonCredit<T>>,
+        knownForDepartment: String?,
+    ): List<Pair<String, List<PersonCredit<T>>>> {
+        if (credits.isEmpty()) return emptyList()
+        val main = mainDepartment(credits, knownForDepartment)
+        val first = main to filterDepartment(credits, main, strict = false)
+        val second =
+            credits
+                .map { it.department }
+                .distinct()
+                .filter { it != main && it in SECOND_DEPARTMENTS }
+                .map { it to filterDepartment(credits, it, strict = true) }
+                .filter { it.second.size >= MIN_SECOND_TITLES }
+                .maxByOrNull { it.second.size }
+        return listOfNotNull(first.takeIf { it.second.isNotEmpty() }, second)
+    }
+
+    private fun mainDepartment(
+        credits: List<PersonCredit<*>>,
+        knownForDepartment: String?,
+    ): String =
+        knownForDepartment?.takeIf { dep -> credits.any { it.department == dep } }
+            ?: mainDepartment(credits)
+
+    /**
+     * A department's credits: main jobs only, relevant and not minor. Not [strict], it falls back
+     * to a less strict list rather than leave nothing
+     */
+    private fun <T> filterDepartment(
+        credits: List<PersonCredit<T>>,
+        department: String,
+        strict: Boolean,
+    ): List<PersonCredit<T>> {
         val inDepartment = credits.filter { it.department == department }
         val mainJobs = MAIN_JOBS[department]
         val mainJob =
             if (mainJobs != null && department != ACTING) {
-                inDepartment.filter { it.job in mainJobs }.ifEmpty { inDepartment }
+                inDepartment.filter { it.job in mainJobs }.let { if (strict) it else it.ifEmpty { inDepartment } }
             } else {
                 inDepartment
             }
         val relevant = mainJob.filter { isRelevant(it) }
         val notMinor = relevant.filter { it.voteCount >= MIN_VOTES }
-        return notMinor
-            .ifEmpty { relevant }
-            .ifEmpty { mainJob }
-            .distinctBy { it.mediaType to it.id }
+        val result = if (strict) notMinor else notMinor.ifEmpty { relevant }.ifEmpty { mainJob }
+        return result.distinctBy { it.mediaType to it.id }
     }
 
     /** The department with the most distinct titles */

@@ -1,12 +1,12 @@
 package com.github.damontecres.wholphin.ui.detail
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,13 +53,11 @@ import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.NavigationManager
+import com.github.damontecres.wholphin.services.PersonDiscoverGroup
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.AspectRatios
-import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.ItemRowFields
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
-import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
-import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.LoadingRow
@@ -75,7 +69,6 @@ import com.github.damontecres.wholphin.ui.detail.series.SectionTabStrip
 import com.github.damontecres.wholphin.ui.discover.DiscoverRow
 import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.formatDate
-import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -85,7 +78,7 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.toBaseItems
 import com.github.damontecres.wholphin.ui.tryRequestFocus
-import com.github.damontecres.wholphin.ui.util.ResStringProvider
+import com.github.damontecres.wholphin.ui.util.ResArgStringProvider
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.DiscoverRequestType
@@ -163,10 +156,10 @@ class PersonViewModel
                     viewModelScope.launchIO { fetchEpisodeGroups(person.id) }
                     viewModelScope.launchIO { fetchConnections() }
                     viewModelScope.launchIO {
-                        val results = seerrService.similar(person).orEmpty()
+                        val groups = seerrService.personDiscoverGroups(person).orEmpty()
                         _state.update {
                             it.copy(
-                                discovered = results,
+                                discoverGroups = groups,
                                 discoverPerson = seerrService.discoverPerson(person),
                             )
                         }
@@ -451,7 +444,8 @@ data class PersonState(
     val series: RowLoadingState = RowLoadingState.Pending,
     // Episodes in series the person isn't credited on as a whole, per series; null until loaded
     val episodeGroups: List<EpisodeGroup>? = null,
-    val discovered: List<DiscoverItem> = emptyList(),
+    // The person's main department, then maybe a second one (such as an actor who also directs)
+    val discoverGroups: List<PersonDiscoverGroup> = emptyList(),
     val discoverPerson: DiscoverItem? = null,
 )
 
@@ -485,8 +479,17 @@ fun PersonPage(
             // A long filmography is hard to navigate as a row, so it is cut at the same
             // limit as the home page rows and the rest is left to the full grid
             val maxItems = preferences.appPreferences.homePagePreferences.maxItemsPerRow
-            val discovered =
-                remember(state.discovered, maxItems) { state.discovered.take(maxItems) }
+            val discoverRows =
+                remember(state.discoverGroups, maxItems) {
+                    state.discoverGroups.mapIndexed { index, group ->
+                        PersonDiscoverRow(
+                            title = personDiscoverTitle(group.department, group.items),
+                            items = group.items.take(maxItems),
+                            // The full grid holds the main department's titles
+                            viewMore = index == 0 && group.items.size > maxItems,
+                        )
+                    }
+                }
 
             PersonPageContent(
                 name = name,
@@ -513,7 +516,7 @@ fun PersonPage(
                 favoriteOnClick = {
                     viewModel.setFavorite(!person.favorite)
                 },
-                discovered = discovered,
+                discoverRows = discoverRows,
                 onClickDiscover = { _, item ->
                     viewModel.navigationManager.navigateTo(item.destination)
                 },
@@ -524,7 +527,6 @@ fun PersonPage(
                         )
                     }
                 },
-                enableViewMoreDiscover = state.discovered.size > discovered.size,
                 modifier = modifier,
             )
             AnimatedVisibility(showOverviewDialog) {
@@ -550,6 +552,7 @@ private const val MOVIE_ROW = 1
 private const val SERIES_ROW = 2
 private const val EPISODE_ROW = 3
 private const val DISCOVER_ROW = EPISODE_ROW + 1
+private const val DISCOVER_SECOND_ROW = DISCOVER_ROW + 1
 private const val DIRECTED_ROW = 10
 private const val THEMES_ROW = 11
 private const val COSTARS_ROW = 13
@@ -584,17 +587,18 @@ fun PersonPageContent(
     connectionItems: Map<UUID, BaseItem>,
     themeImages: Map<String, String?>,
     loadFilms: (List<UUID>) -> Unit,
-    discovered: List<DiscoverItem>,
+    discoverRows: List<PersonDiscoverRow>,
     onClickItem: (Int, BaseItem) -> Unit,
     onOpen: (Destination) -> Unit,
     overviewOnClick: () -> Unit,
     favoriteOnClick: () -> Unit,
     onClickDiscover: (Int, DiscoverItem) -> Unit,
     onClickViewMoreDiscover: () -> Unit,
-    enableViewMoreDiscover: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
+    // For the Discover rows that focus isn't going back to
+    val discoverRowFocus = remember { List(2) { FocusRequester() } }
     val headerFocusRequester = remember { FocusRequester() }
     var position by rememberPosition()
 
@@ -975,25 +979,27 @@ fun PersonPageContent(
                 }
             }
         }
-        if (discovered.isNotEmpty()) {
+        discoverRows.forEachIndexed { rowIndex, discoverRow ->
+            val rowId = if (rowIndex == 0) DISCOVER_ROW else DISCOVER_SECOND_ROW
             item {
                 DiscoverRow(
                     row =
                         DiscoverRowData(
-                            ResStringProvider(R.string.discover),
-                            DataLoadingState.Success(discovered),
+                            ResArgStringProvider(discoverRow.title, name),
+                            DataLoadingState.Success(discoverRow.items),
                             DiscoverRequestType.UNKNOWN,
                         ),
                     onClickItem = { index: Int, item: DiscoverItem ->
-                        position = RowColumn(DISCOVER_ROW, index)
+                        position = RowColumn(rowId, index)
                         onClickDiscover.invoke(index, item)
                     },
                     onLongClickItem = { _, _ -> },
                     onCardFocus = {},
-                    focusRequester = focusRequester,
-                    enableViewMore = enableViewMoreDiscover,
+                    // Focus goes back only to the row it was in
+                    focusRequester = if (position.row == rowId) focusRequester else discoverRowFocus[rowIndex.coerceAtMost(1)],
+                    enableViewMore = discoverRow.viewMore,
                     onClickViewMore = {
-                        position = RowColumn(DISCOVER_ROW, discovered.size)
+                        position = RowColumn(rowId, discoverRow.items.size)
                         onClickViewMoreDiscover.invoke()
                     },
                 )
@@ -1154,3 +1160,10 @@ private fun PersonPreview() {
         )
     }
 }
+
+/** A Discover row on a person's page: its heading (with the name as argument), titles and whether "View more" shows */
+data class PersonDiscoverRow(
+    @param:StringRes val title: Int,
+    val items: List<DiscoverItem>,
+    val viewMore: Boolean,
+)
