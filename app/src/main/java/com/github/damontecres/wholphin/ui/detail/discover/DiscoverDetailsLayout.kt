@@ -37,6 +37,7 @@ import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.components.DetailRowsGroup
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
+import com.github.damontecres.wholphin.ui.components.KeepBackdropImageAway
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.rememberInt
@@ -120,6 +121,9 @@ fun DiscoverDetailsLayout(
     }
 
     RequestOrRestoreFocus(focusRequesters.getOrNull(position))
+    // Only the backdrop's colours show on these pages, also before anything has focus and while
+    // going from one Discover page to the next
+    KeepBackdropImageAway()
 
     Box(modifier = modifier) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
