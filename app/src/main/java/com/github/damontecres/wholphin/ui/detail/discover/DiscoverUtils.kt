@@ -119,23 +119,53 @@ suspend fun DiscoverViewModel.toggleBlocklist(
     }
 }
 
+// The jobs shown in the "Behind the camera" row, in this order: directors, writers, director of
+// photography, producers. Other jobs are left out to keep the row short
+private val crewJobRanks =
+    mapOf(
+        "Director" to 0,
+        "Co-Director" to 0,
+        "Screenplay" to 1,
+        "Writer" to 1,
+        "Teleplay" to 1,
+        "Story" to 1,
+        "Novel" to 1,
+        "Book" to 1,
+        "Author" to 1,
+        "Creator" to 1,
+        "Director of Photography" to 2,
+        "Producer" to 3,
+    )
+
+// How many people each of those groups shows at most (tuning values)
+private val crewMaxPerRank = mapOf(0 to 3, 1 to 3, 2 to 2, 3 to 3)
+
+private fun crewJobRank(job: String?): Int? = job?.let { crewJobRanks[it.trim()] }
+
 /**
- * One card per person behind the camera, with their jobs joined, such as "Director & Writer", as
- * on the app's own detail pages
+ * The "Behind the camera" row: one card per person with their jobs joined, such as "Director &
+ * Writer", directors first, then writers, the director of photography and producers, a few of each.
+ * A person is placed by their first job in that order
  */
 fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
-    groupBy { it.id }
+    filter { crewJobRank(it.subtitle) != null }
+        .groupBy { it.id }
         .values
         .map { jobs ->
-            jobs.first().copy(
-                subtitle =
-                    jobs
-                        .mapNotNull { it.subtitle?.takeIf { job -> job.isNotBlank() } }
-                        .distinct()
-                        .joinToString(" & ")
-                        .ifBlank { null },
-            )
-        }
+            val sorted = jobs.sortedBy { crewJobRank(it.subtitle) }
+            val person =
+                sorted.first().copy(
+                    subtitle =
+                        sorted
+                            .mapNotNull { it.subtitle?.takeIf { job -> job.isNotBlank() } }
+                            .distinct()
+                            .joinToString(" & ")
+                            .ifBlank { null },
+                )
+            crewJobRank(sorted.first().subtitle)!! to person
+        }.groupBy({ it.first }, { it.second })
+        .toSortedMap()
+        .flatMap { (rank, people) -> people.take(crewMaxPerRank[rank] ?: 0) }
 
 /**
  * Up to [MAX_DISCOVER_BACKDROPS] backdrop addresses for a Discover page: TMDB's backdrops without
