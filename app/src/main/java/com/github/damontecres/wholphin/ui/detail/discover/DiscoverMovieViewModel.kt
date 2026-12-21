@@ -23,6 +23,7 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.SeerrUserConfig
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -60,6 +61,7 @@ class DiscoverMovieViewModel
         @param:ApplicationContext private val context: Context,
         private val navigationManager: NavigationManager,
         private val backdropService: BackdropService,
+        private val tmdbService: TmdbService,
         val serverRepository: ServerRepository,
         override val seerrService: SeerrService,
         override val seerrServerRepository: SeerrServerRepository,
@@ -106,6 +108,20 @@ class DiscoverMovieViewModel
                     _state.update { it.copy(movie = DataLoadingState.Success(movie)) }
                     val discoveredItem = seerrService.createDiscoverItem(movie)
                     backdropService.submit(discoveredItem)
+                    // Backdrops for the thumbnails and the slideshow, once per page
+                    if (state.value.backdrops.isEmpty()) {
+                        viewModelScope.launchIO {
+                            val backdrops =
+                                discoverBackdropUrls(
+                                    seerrService = seerrService,
+                                    tmdbService = tmdbService,
+                                    isSeries = false,
+                                    tmdbId = item.id,
+                                    mainPath = movie.backdropPath,
+                                )
+                            _state.update { it.copy(backdrops = backdrops) }
+                        }
+                    }
 
                     updateCanCancel()
 
@@ -328,6 +344,8 @@ data class DiscoverMovieState(
     val recommended: List<DiscoverItem> = emptyList(),
     val franchise: List<DiscoverItem> = emptyList(),
     val canCancelRequest: Boolean = false,
+    // Up to five backdrops for the thumbnails and the slideshow
+    val backdrops: List<String> = emptyList(),
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
 )

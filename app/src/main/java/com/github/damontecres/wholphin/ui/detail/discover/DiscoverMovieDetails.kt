@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,10 +19,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -49,13 +45,8 @@ import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.ItemCardImageType
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
-import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
-import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
-import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
-import com.github.damontecres.wholphin.ui.detail.movie.MovieOverview
 import com.github.damontecres.wholphin.ui.nav.Destination
-import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.util.DataLoadingState
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -70,7 +61,6 @@ fun DiscoverMovieDetails(
             creationCallback = { it.create(destination.item) },
         ),
 ) {
-    val resources = LocalResources.current
     val context = LocalContext.current
     LifecycleResumeEffect(Unit) {
         viewModel.init()
@@ -81,7 +71,6 @@ fun DiscoverMovieDetails(
     val requestEnabled by viewModel.requestEnabled.collectAsState(false)
     val request4kEnabled by viewModel.request4kEnabled.collectAsState(false)
 
-    var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var showRequestDialog by remember { mutableStateOf(false) }
 
     when (val st = state.movie) {
@@ -110,6 +99,7 @@ fun DiscoverMovieDetails(
                 similar = state.similar,
                 recommended = state.recommended,
                 franchise = state.franchise,
+                backdropUrls = state.backdrops,
                 requestOnClick = {
                     viewModel.requestOnClick()
                     showRequestDialog = true
@@ -122,15 +112,6 @@ fun DiscoverMovieDetails(
                 },
                 onClickPerson = { item ->
                     viewModel.navigateTo(Destination.DiscoveredItem(item))
-                },
-                overviewOnClick = {
-                    overviewDialog =
-                        ItemDetailsDialogInfo(
-                            title = movie.title ?: resources.getString(R.string.unknown),
-                            overview = movie.overview,
-                            genres = movie.genres?.mapNotNull { it.name }.orEmpty(),
-                            files = listOf(),
-                        )
                 },
                 goToOnClick = {
                     viewModel.goTo(movie.mediaInfo, BaseItemKind.MOVIE)
@@ -163,13 +144,6 @@ fun DiscoverMovieDetails(
             }
         }
     }
-    overviewDialog?.let { info ->
-        ItemDetailsDialog(
-            info = info,
-            showFilePath = false,
-            onDismissRequest = { overviewDialog = null },
-        )
-    }
 }
 
 @Composable
@@ -187,10 +161,11 @@ fun DiscoverMovieDetailsContent(
     recommended: List<DiscoverItem>,
     // The film series, this movie included; cards show which are already in the library
     franchise: List<DiscoverItem>,
+    // Up to five backdrops, for the thumbnails and the slideshow
+    backdropUrls: List<String>,
     requestOnClick: () -> Unit,
     cancelOnClick: () -> Unit,
     trailerOnClick: (Trailer) -> Unit,
-    overviewOnClick: () -> Unit,
     goToOnClick: () -> Unit,
     moreOnClick: () -> Unit,
     onClickItem: (Int, DiscoverItem) -> Unit,
@@ -203,49 +178,18 @@ fun DiscoverMovieDetailsContent(
     val availability = SeerrAvailability.from(movie.mediaInfo?.status) ?: SeerrAvailability.UNKNOWN
     val canRequest = userConfig.canRequestMovies
     val canManageBlocklist = userConfig.hasPermission(SeerrPermission.MANAGE_BLOCKLIST)
+    val text = rememberDiscoverMovieText(movie, rating)
+    // The slide the slideshow is open on: 0 the text, 1 and up the backdrops
+    var slideshowStart by remember { mutableStateOf<Int?>(null) }
     DiscoverDetailsLayout(
-        firstScreen = { onFocusChanged ->
-            DiscoverMovieDetailsHeader(
-                movie = movie,
-                rating = rating,
-                showLogo = preferences.appPreferences.interfacePreferences.showLogos,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = HeaderUtils.detailTopPadding, bottom = Spacing.sm),
-            )
-            // The plot, as on the movie page
-            movie.overview?.takeIf { it.isNotBlank() }?.let { overview ->
-                MovieOverview(
-                    overview = overview,
-                    onClick = overviewOnClick,
-                    onFocusChanged = onFocusChanged,
-                    modifier =
-                        Modifier
-                            .padding(start = (HeaderUtils.startPadding - Spacing.sm).coerceAtLeast(0.dp))
-                            .widthIn(max = FluidLayout.plotWidth()),
-                )
-            }
-        },
-        primaryAction = discoverPrimaryAction(availability, canRequest, canManageBlocklist),
-        primaryOnClick = {
-            onDiscoverPrimaryClick(
-                availability = availability,
-                canManageBlocklist = canManageBlocklist,
-                requestOnClick = requestOnClick,
-                pendingOnClick = {},
-                goToOnClick = goToOnClick,
-                toggleBlocklistOnClick = toggleBlocklistOnClick,
-            )
-        },
-        panelTop = { panelModifier, buttonOnFocusChanged ->
-            DiscoverPosterCard(
+        front = { frontModifier, buttonsModifier, onFocusChanged ->
+            DiscoverFrontPage(
                 type = SeerrItemType.MOVIE,
-                title = movie.title,
+                text = text,
+                showLogo = preferences.appPreferences.interfacePreferences.showLogos,
                 posterUrl = posterUrl,
-                tagline = movie.tagline?.takeIf { it.isNotBlank() },
-                plot = movie.overview?.takeIf { it.isNotBlank() },
-                buttons = {
+                backdropUrls = backdropUrls,
+                buttons = { mod ->
                     ExpandableDiscoverButtons(
                         availability = availability,
                         requestOnClick = requestOnClick,
@@ -254,7 +198,7 @@ fun DiscoverMovieDetailsContent(
                         goToOnClick = goToOnClick,
                         toggleBlocklistOnClick = toggleBlocklistOnClick,
                         canManageBlocklist = canManageBlocklist,
-                        buttonOnFocusChanged = buttonOnFocusChanged,
+                        buttonOnFocusChanged = onFocusChanged,
                         canRequest = canRequest,
                         canCancel = canCancel,
                         trailers = trailers,
@@ -263,12 +207,14 @@ fun DiscoverMovieDetailsContent(
                         // lines up with the text, as on the movie page
                         startPadding = Spacing.sm,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
+                            mod
+                                .then(buttonsModifier)
                                 .offset(x = -Spacing.sm),
                     )
                 },
-                modifier = panelModifier,
+                onOpenSlide = { slideshowStart = it },
+                onFocusChanged = onFocusChanged,
+                modifier = frontModifier,
             )
         },
         firstRow =
@@ -295,6 +241,14 @@ fun DiscoverMovieDetailsContent(
         onLongClickSimilar = onLongClickSimilar,
         modifier = modifier,
     )
+    slideshowStart?.let { start ->
+        DiscoverSlideshow(
+            text = text,
+            backdropUrls = backdropUrls,
+            startSlide = start,
+            onDismissRequest = { slideshowStart = null },
+        )
+    }
 }
 
 @Composable

@@ -20,6 +20,7 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -60,6 +61,7 @@ class DiscoverSeriesViewModel
         @param:ApplicationContext private val context: Context,
         private val navigationManager: NavigationManager,
         private val backdropService: BackdropService,
+        private val tmdbService: TmdbService,
         val serverRepository: ServerRepository,
         override val seerrService: SeerrService,
         override val seerrServerRepository: SeerrServerRepository,
@@ -110,6 +112,20 @@ class DiscoverSeriesViewModel
                     _state.update { it.copy(tvSeries = DataLoadingState.Success(tv)) }
                     val discoveredItem = seerrService.createDiscoverItem(tv)
                     backdropService.submit(discoveredItem)
+                    // Backdrops for the thumbnails and the slideshow, once per page
+                    if (state.value.backdrops.isEmpty()) {
+                        viewModelScope.launchIO {
+                            val backdrops =
+                                discoverBackdropUrls(
+                                    seerrService = seerrService,
+                                    tmdbService = tmdbService,
+                                    isSeries = true,
+                                    tmdbId = item.id,
+                                    mainPath = tv.backdropPath,
+                                )
+                            _state.update { it.copy(backdrops = backdrops) }
+                        }
+                    }
 
                     updateSeasonStatus(tv)
                     updateAvailability()
@@ -516,6 +532,8 @@ data class DiscoverSeriesState(
     val similar: List<DiscoverItem> = emptyList(),
     val recommended: List<DiscoverItem> = emptyList(),
     val canCancelRequest: Boolean = false,
+    // Up to five backdrops for the thumbnails and the slideshow
+    val backdrops: List<String> = emptyList(),
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
     val availability: SeerrAvailability = SeerrAvailability.UNKNOWN,
