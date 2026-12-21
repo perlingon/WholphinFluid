@@ -5,16 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.buildAnnotatedString
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.UserPreferences
-import com.github.damontecres.wholphin.ui.components.GenreText
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
-import com.github.damontecres.wholphin.ui.letNotEmpty
+import com.github.damontecres.wholphin.ui.dot
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.theme.Spacing
 
@@ -46,16 +47,30 @@ fun MovieDetailsHeader(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.fillMaxWidth(.60f),
             ) {
-                // The time left and end time sit beside the play button instead
+                // One line: year, genres and age rating. The time left and end time sit beside the
+                // play button instead, and the ratings under the poster
+                val details =
+                    remember(movie, dto.genres) {
+                        movie.ui.quickDetails.let {
+                            it.copy(
+                                basic =
+                                    buildAnnotatedString {
+                                        append(it.basicWithoutRuntime)
+                                        dto.genres?.takeIf { genres -> genres.isNotEmpty() }?.let { genres ->
+                                            if (it.basicWithoutRuntime.isNotEmpty()) dot()
+                                            append(genres.take(MAX_GENRES).joinToString(", "))
+                                        }
+                                    },
+                                communityRating = null,
+                                criticRating = null,
+                            )
+                        }
+                    }
                 QuickDetails(
-                    movie.ui.quickDetails.let { it.copy(basic = it.basicWithoutRuntime) },
+                    details,
                     null,
                     Modifier.padding(start = HeaderUtils.startPadding),
                 )
-
-                dto.genres?.letNotEmpty {
-                    GenreText(it, Modifier.padding(start = HeaderUtils.startPadding))
-                }
 
                 VideoStreamDetails(
                     chosenStreams = chosenStreams,
@@ -70,3 +85,6 @@ fun MovieDetailsHeader(
         }
     }
 }
+
+// At most this many genres in the details line
+private const val MAX_GENRES = 3
