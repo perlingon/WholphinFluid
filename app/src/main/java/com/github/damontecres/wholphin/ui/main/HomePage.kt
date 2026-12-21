@@ -775,8 +775,9 @@ fun HomePageHeader(
             } else {
                 item?.ui?.quickDetails
             },
-        timeRemaining = item?.timeRemainingOrRuntime,
-        endsAt = item?.data?.endDate,
+        // No end time for movies: the movie page shows it beside the play button
+        timeRemaining = item?.takeIf { it.type != BaseItemKind.MOVIE }?.timeRemainingOrRuntime,
+        endsAt = item?.takeIf { it.type != BaseItemKind.MOVIE }?.data?.endDate,
         showLogo = showLogo,
         logoImageUrl = rememberLogoUrl(item),
         logoMaxHeight = logoMaxHeight,
