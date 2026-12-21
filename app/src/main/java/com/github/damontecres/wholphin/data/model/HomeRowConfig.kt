@@ -45,7 +45,7 @@ sealed interface HomeRowConfig {
     @Serializable
     @SerialName("NextUp")
     data class NextUp(
-        override val viewOptions: HomeRowViewOptions = HomeRowViewOptions(),
+        override val viewOptions: HomeRowViewOptions = HomeRowViewOptions.episodesWideDefault,
     ) : HomeRowConfig {
         override fun updateViewOptions(viewOptions: HomeRowViewOptions): NextUp = this.copy(viewOptions = viewOptions)
     }
@@ -287,6 +287,17 @@ data class HomeRowViewOptions(
         // 16:9 pictures, the episodes' own (or the season's backdrop for a new season)
         val currentDefault =
             HomeRowViewOptions(
+                aspectRatio = AspectRatio.WIDE,
+                imageType = ViewOptionImageType.THUMB,
+                useSeries = false,
+                episodeAspectRatio = AspectRatio.WIDE,
+                episodeImageType = ViewOptionImageType.THUMB,
+            )
+
+        // Next up: the episodes' own 16:9 pictures instead of series posters
+        val episodesWideDefault =
+            HomeRowViewOptions(
+                heightDp = Cards.HEIGHT_EPISODE,
                 aspectRatio = AspectRatio.WIDE,
                 imageType = ViewOptionImageType.THUMB,
                 useSeries = false,
