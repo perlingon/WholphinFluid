@@ -214,7 +214,7 @@ fun rememberMovieQuickDetails(
                 // The length and the time left: what the full line has after the year
                 trailing =
                     it.basic
-                        .takeIf { withLength && it.basic.length > year.length }
+                        .takeIf { basic -> withLength && basic.length > year.length }
                         ?.let { basic ->
                             if (year.isEmpty()) {
                                 buildAnnotatedString {
