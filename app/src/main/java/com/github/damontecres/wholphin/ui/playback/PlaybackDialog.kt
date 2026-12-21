@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -78,7 +79,8 @@ data class PlaybackSettings(
     val playbackSpeed: Float,
     val contentScale: ContentScale,
     val videoTransform: VideoTransform,
-    val videoAdjustScope: VideoAdjustScope = VideoAdjustScope.ITEM,
+    /** Picture size of the chosen size mode compared with Fit, see videoSizeBase */
+    val videoSizeBase: Size = Size(1f, 1f),
     val subtitleDelay: Duration,
     val hasSubtitleDownloadPermission: Boolean,
     val playbackSpeedEnabled: Boolean,
@@ -324,7 +326,7 @@ fun PlaybackDialog(
                     VideoAdjust(
                         transform = settings.videoTransform,
                         onAction = onVideoAdjustAction,
-                        scope = settings.videoAdjustScope,
+                        base = settings.videoSizeBase,
                         modifier = Modifier.padding(Spacing.md),
                     )
                 }

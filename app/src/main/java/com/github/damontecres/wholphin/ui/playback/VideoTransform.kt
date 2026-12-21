@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.media3.common.MediaItem
@@ -78,16 +79,28 @@ fun Modifier.videoTransform(transform: VideoTransform): Modifier =
         }
     }
 
+/** What is remembered for an item: the size mode ([scale] null = the global default) and the adjustment. */
+data class VideoSizeSetting(
+    val scale: ContentScale? = null,
+    val transform: VideoTransform = VideoTransform.IDENTITY,
+) {
+    companion object {
+        val PLAIN = VideoSizeSetting()
+    }
+}
+
 /**
- * Persists [VideoTransform]s. Plain SharedPreferences: tiny data, read once per item.
+ * Persists the video size (size mode + [VideoTransform]) per item. Plain SharedPreferences:
+ * tiny data, read once per item.
  *
- * Movies (and anything without a season) keep one transform per Jellyfin item id.
- * Episodes share one transform per season, so adjusting one episode adjusts the whole
- * season. With "apply to this season" off, the change is saved as an override for that
- * episode instead, on top of the season's transform.
+ * Movies keep one setting per item id. Episodes keep their own setting per episode and also
+ * write it as the series' latest setting; an episode without its own setting inherits the
+ * series' latest one. So the first episodes you tweak set the standard for the rest, and
+ * every later change moves it.
  *
- * Keys: `<itemId>` (per item, also older per-episode values), `season:<seasonId>`,
- * `ep:<episodeId>` (episode override), `season_eps:<seasonId>` (set of overridden episodes).
+ * Keys: `v2:item:<itemId>` and `v2:series:<seriesId>` (`scale;zoom;ratio;shiftX;shiftY`),
+ * plus the older, read-only formats `<itemId>`, `ep:<episodeId>` and `season:<seasonId>`
+ * (per season, before series-wide saving), which are used while nothing newer exists.
  */
 class VideoTransformStore(
     context: Context,
@@ -95,120 +108,102 @@ class VideoTransformStore(
     private val prefs =
         context.applicationContext.getSharedPreferences("video_transforms", Context.MODE_PRIVATE)
 
-    /** The transform to use for [itemId]; [seasonId] is the episode's season, null for movies. */
+    /**
+     * The setting to use for [itemId]. [seriesId] is the episode's series (null for movies);
+     * [seasonId] only serves the older per-season values.
+     */
     fun get(
         itemId: String?,
+        seriesId: String? = null,
         seasonId: String? = null,
-    ): VideoTransform {
-        if (itemId.isNullOrBlank()) return VideoTransform.IDENTITY
-        if (seasonId.isNullOrBlank()) return read(itemId) ?: VideoTransform.IDENTITY
-        return read(episodeKey(itemId))
-            ?: read(seasonKey(seasonId))
-            // Value saved per episode before seasons were shared
-            ?: read(itemId)
-            ?: VideoTransform.IDENTITY
+    ): VideoSizeSetting {
+        if (itemId.isNullOrBlank()) return VideoSizeSetting.PLAIN
+        readSetting(itemKey(itemId))?.let { return it }
+        legacy(episodeKey(itemId))?.let { return it }
+        legacy(itemId)?.let { return it }
+        if (!seriesId.isNullOrBlank()) {
+            readSetting(seriesKey(seriesId))?.let { return it }
+        }
+        if (!seasonId.isNullOrBlank()) {
+            legacy(seasonKey(seasonId))?.let { return it }
+        }
+        return VideoSizeSetting.PLAIN
     }
 
-    /** Whether the episode has its own override on top of the season. */
-    fun hasEpisodeOverride(itemId: String?): Boolean = !itemId.isNullOrBlank() && prefs.contains(episodeKey(itemId))
-
-    /** Whether the season (or one of its episodes) has anything to reset. */
-    fun hasSeason(seasonId: String?): Boolean =
-        !seasonId.isNullOrBlank() &&
-            (prefs.contains(seasonKey(seasonId)) || seasonEpisodes(seasonId).isNotEmpty())
-
-    /**
-     * Save an adjustment. For an episode it becomes the season's transform, or with
-     * [episodeOnly] an override for this episode alone (a plain picture is kept as an
-     * override too, so one episode can stay unzoomed in a zoomed season).
-     */
+    /** Save the setting for this item; for an episode also as the series' latest setting. */
     fun put(
         itemId: String?,
-        transform: VideoTransform,
-        seasonId: String? = null,
-        episodeOnly: Boolean = false,
+        setting: VideoSizeSetting,
+        seriesId: String? = null,
     ) {
         if (itemId.isNullOrBlank()) return
         val edit = prefs.edit()
-        when {
-            seasonId.isNullOrBlank() -> {
-                edit.write(itemId, transform.takeUnless { it.isIdentity })
-            }
-
-            episodeOnly -> {
-                edit.write(episodeKey(itemId), transform)
-                edit.remove(itemId)
-                edit.putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) + itemId)
-            }
-
-            else -> {
-                edit.write(seasonKey(seasonId), transform.takeUnless { it.isIdentity })
-                // The episode follows the season again
-                edit.remove(episodeKey(itemId))
-                edit.remove(itemId)
-                edit.putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) - itemId)
-            }
-        }
+        edit.writeSetting(itemKey(itemId), setting)
+        if (!seriesId.isNullOrBlank()) edit.writeSetting(seriesKey(seriesId), setting)
         edit.apply()
     }
 
-    /** Drop this episode's override, so it follows the season again. Movies: back to plain. */
-    fun resetEpisode(
+    /**
+     * Back to the plain picture. Movies: forgets the item. Episodes: forgets the episode's own
+     * setting and makes the plain picture the series' latest, so the rest follow.
+     */
+    fun reset(
         itemId: String?,
-        seasonId: String?,
+        seriesId: String? = null,
     ) {
         if (itemId.isNullOrBlank()) return
-        if (seasonId.isNullOrBlank()) {
-            put(itemId, VideoTransform.IDENTITY)
-            return
-        }
-        prefs
-            .edit()
-            .remove(episodeKey(itemId))
-            .remove(itemId)
-            .putStringSet(seasonEpisodesKey(seasonId), seasonEpisodes(seasonId) - itemId)
-            .apply()
-    }
-
-    /** Plain picture for the whole season: its transform and every episode override. */
-    fun resetSeason(seasonId: String?) {
-        if (seasonId.isNullOrBlank()) return
-        val edit = prefs.edit()
-        edit.remove(seasonKey(seasonId))
-        seasonEpisodes(seasonId).forEach {
-            edit.remove(episodeKey(it))
-            edit.remove(it)
-        }
-        edit.remove(seasonEpisodesKey(seasonId))
+        val edit = prefs.edit().remove(itemKey(itemId)).remove(episodeKey(itemId)).remove(itemId)
+        if (!seriesId.isNullOrBlank()) edit.writeSetting(seriesKey(seriesId), VideoSizeSetting.PLAIN)
         edit.apply()
     }
 
-    private fun seasonEpisodes(seasonId: String): Set<String> = prefs.getStringSet(seasonEpisodesKey(seasonId), null)?.toSet().orEmpty()
-
-    private fun read(key: String): VideoTransform? {
-        val raw = prefs.getString(key, null) ?: return null
-        val parts = raw.split(';').mapNotNull { it.toFloatOrNull() }
-        if (parts.size != 4) return null
-        return VideoTransform(parts[0], parts[1], parts[2], parts[3])
+    private fun readSetting(key: String): VideoSizeSetting? {
+        val parts = prefs.getString(key, null)?.split(';') ?: return null
+        if (parts.size != 5) return null
+        val numbers = parts.drop(1).mapNotNull { it.toFloatOrNull() }
+        if (numbers.size != 4) return null
+        return VideoSizeSetting(
+            scale = scaleFromName(parts[0]),
+            transform = VideoTransform(numbers[0], numbers[1], numbers[2], numbers[3]),
+        )
     }
 
-    /** Writes [transform], or removes the key when null. */
-    private fun SharedPreferences.Editor.write(
-        key: String,
-        transform: VideoTransform?,
-    ): SharedPreferences.Editor =
-        if (transform == null) {
-            remove(key)
-        } else {
-            putString(key, "${transform.zoom};${transform.pixelRatio};${transform.shiftX};${transform.shiftY}")
-        }
+    private fun legacy(key: String): VideoSizeSetting? {
+        val parts = prefs.getString(key, null)?.split(';')?.mapNotNull { it.toFloatOrNull() } ?: return null
+        if (parts.size != 4) return null
+        return VideoSizeSetting(transform = VideoTransform(parts[0], parts[1], parts[2], parts[3]))
+    }
 
-    private fun seasonKey(seasonId: String) = "season:$seasonId"
+    private fun SharedPreferences.Editor.writeSetting(
+        key: String,
+        setting: VideoSizeSetting,
+    ): SharedPreferences.Editor {
+        val t = setting.transform
+        return putString(key, "${scaleName(setting.scale)};${t.zoom};${t.pixelRatio};${t.shiftX};${t.shiftY}")
+    }
+
+    private fun itemKey(itemId: String) = "v2:item:$itemId"
+
+    private fun seriesKey(seriesId: String) = "v2:series:$seriesId"
 
     private fun episodeKey(itemId: String) = "ep:$itemId"
 
-    private fun seasonEpisodesKey(seasonId: String) = "season_eps:$seasonId"
+    private fun seasonKey(seasonId: String) = "season:$seasonId"
 }
+
+private val scaleNames =
+    mapOf(
+        ContentScale.Fit to "fit",
+        ContentScale.None to "none",
+        ContentScale.Crop to "crop",
+        ContentScale.FillBounds to "fill",
+        ContentScale.FillWidth to "fillwidth",
+        ContentScale.FillHeight to "fillheight",
+    )
+
+private fun scaleName(scale: ContentScale?) = scaleNames[scale] ?: "-"
+
+private fun scaleFromName(name: String): ContentScale? = scaleNames.entries.firstOrNull { it.value == name }?.key
 
 /** The media id (Jellyfin item id) of the player's current item, updated on next-up etc. */
 @Composable
