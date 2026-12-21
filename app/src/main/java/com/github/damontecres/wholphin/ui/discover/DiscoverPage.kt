@@ -37,7 +37,7 @@ fun DiscoverPage(
     var showHeader by rememberSaveable { mutableStateOf(true) }
     // Same page navigation as the movie and TV library pages
     val carouselFocus = rememberCarouselTabFocus()
-    FocusPageNavigationOnOpen(carouselFocus, tabs[0])
+    FocusPageNavigationOnOpen(carouselFocus, tabs[0]) { showHeader = true }
 
     TabbedPage(
         itemId = NavDrawerItem.Discover.id,
