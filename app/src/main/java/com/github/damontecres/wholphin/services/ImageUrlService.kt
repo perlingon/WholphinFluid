@@ -8,6 +8,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import kotlinx.coroutines.CancellationException
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
@@ -17,6 +18,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
+import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -362,6 +364,62 @@ class ImageUrlService
             )
         }
 
+        private val readableLogos = ConcurrentHashMap<UUID, Optional<String>>()
+
+        /**
+         * The logo to show for [item] when its title is not in Latin script (see [LogoLanguage]):
+         * the first of the owner's logo images (an episode's series' logos) that has readable
+         * Latin text, e.g. an English logo next to a Chinese one. Null when there is none, so the
+         * title is shown as text. Where the item doesn't need the check, its normal logo
+         */
+        suspend fun readableLogoUrl(
+            item: BaseItem,
+            normalUrl: String?,
+        ): String? {
+            val analyzer = chapterImageAnalyzer
+            if (normalUrl == null || analyzer == null || !LogoLanguage.shouldHideLogo(item)) return normalUrl
+            val ownerId =
+                if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
+                    item.data.seriesId ?: return null
+                } else {
+                    item.id
+                }
+            readableLogos[ownerId]?.let { return it.orElse(null) }
+            val found =
+                try {
+                    val logoIndexes =
+                        api.imageApi
+                            .getItemImageInfos(ownerId)
+                            .content
+                            .filter { it.imageType == ImageType.LOGO }
+                            .map { it.imageIndex ?: 0 }
+                            .sorted()
+                    logoIndexes.firstNotNullOfOrNull { index ->
+                        val url =
+                            getItemImageUrl(
+                                itemId = ownerId,
+                                imageType = ImageType.LOGO,
+                                maxWidth = LOGO_CHECK_WIDTH,
+                                format = ImageFormat.PNG,
+                                imageIndex = index.takeIf { it > 0 },
+                            ) ?: return@firstNotNullOfOrNull null
+                        if (analyzer.hasLatinLogoText(url) == true) {
+                            getItemImageUrl(ownerId, ImageType.LOGO, imageIndex = index.takeIf { it > 0 })
+                        } else {
+                            null
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not list logos for %s", ownerId)
+                    // Not saved, so it is tried again; meanwhile the logo is shown as it is
+                    return normalUrl
+                }
+            readableLogos[ownerId] = Optional.ofNullable(found)
+            return found
+        }
+
         fun getUserImageUrl(userId: UUID) = api.imageApi.getUserImageUrl(userId)
 
         /**
@@ -698,6 +756,9 @@ class ImageUrlService
 
         companion object {
             private const val QUALITY = 96
+
+            // Width logos are fetched at to read their text
+            private const val LOGO_CHECK_WIDTH = 600
 
             // Bars on neighbouring chapter images count as the same within this share of the
             // height (a guess)

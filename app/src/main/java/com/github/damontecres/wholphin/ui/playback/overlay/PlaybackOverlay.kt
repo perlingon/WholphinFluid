@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -467,10 +468,15 @@ fun PlaybackOverlay(
         }
 
         // Logo in the bottom start corner of the picture while paused with the controls hidden
-        val logoImageUrl =
-            LocalImageUrlService.current
-                .rememberImageUrl(item, ImageType.LOGO)
-                .takeUnless { LogoLanguage.shouldHideLogo(item) }
+        val imageUrlService = LocalImageUrlService.current
+        val normalLogoUrl = imageUrlService.rememberImageUrl(item, ImageType.LOGO)
+        val logoImageUrl by produceState<String?>(
+            if (LogoLanguage.shouldHideLogo(item)) null else normalLogoUrl,
+            item,
+            normalLogoUrl,
+        ) {
+            value = if (item != null) imageUrlService.readableLogoUrl(item, normalLogoUrl) else normalLogoUrl
+        }
         if (logoImageUrl.isNotNullOrBlank()) {
             Box(
                 modifier =

@@ -148,6 +148,55 @@ class ChapterImageAnalyzer
             }
         }
 
+        /**
+         * Whether the logo at [url] has readable Latin text in it (read with ML Kit's Latin
+         * recognizer, which finds nothing in Chinese, Japanese, Cyrillic etc.). A logo is often
+         * see-through with light or dark letters, so it is tried on both a black and a white
+         * background. Null if it couldn't be fetched or checked. Kept in memory only
+         */
+        suspend fun hasLatinLogoText(url: String): Boolean? {
+            logoChecks[url]?.let { return it }
+            return mutex.withLock {
+                logoChecks[url]?.let { return@withLock it }
+                try {
+                    val bitmap = load(url) ?: return@withLock null
+                    val result =
+                        listOf(android.graphics.Color.BLACK, android.graphics.Color.WHITE).any { background ->
+                            val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                            android.graphics.Canvas(flat).apply {
+                                drawColor(background)
+                                drawBitmap(bitmap, 0f, 0f, null)
+                            }
+                            hasLatinWord(flat)
+                        }
+                    logoChecks[url] = result
+                    result
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not check logo %s", url)
+                    null
+                }
+            }
+        }
+
+        private val logoChecks = ConcurrentHashMap<String, Boolean>()
+
+        private suspend fun hasLatinWord(bitmap: Bitmap): Boolean {
+            val text =
+                suspendCancellableCoroutine { cont ->
+                    recognizer
+                        .process(InputImage.fromBitmap(bitmap, 0))
+                        .addOnSuccessListener { cont.resume(it) }
+                        .addOnFailureListener { cont.resumeWithException(it) }
+                }
+            // A word of at least three Latin letters; a guess that keeps stray marks in a Chinese
+            // logo from counting
+            return text.text.split(Regex("\\s+")).any { word ->
+                word.count { it in 'A'..'Z' || it in 'a'..'z' } >= 3
+            }
+        }
+
         private suspend fun load(url: String): Bitmap? {
             val request =
                 ImageRequest

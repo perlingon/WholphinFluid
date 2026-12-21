@@ -1,6 +1,5 @@
 package com.github.damontecres.wholphin.services
 
-import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import android.content.Context
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -285,9 +284,10 @@ class ScreensaverService
                                         item.title
                                     }
                                 val logoUrl =
-                                    imageUrlService
-                                        .getItemImageUrl(item, ImageType.LOGO)
-                                        .takeUnless { LogoLanguage.shouldHideLogo(item) }
+                                    imageUrlService.readableLogoUrl(
+                                        item,
+                                        imageUrlService.getItemImageUrl(item, ImageType.LOGO),
+                                    )
                                 if (backdropUrl != null) {
                                     context.imageLoader
                                         .enqueue(
