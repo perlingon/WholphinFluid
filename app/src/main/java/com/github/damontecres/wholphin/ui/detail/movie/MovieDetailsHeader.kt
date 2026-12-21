@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.buildAnnotatedString
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.preferences.DisplayToggle
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.QuickDetails
@@ -18,6 +19,7 @@ import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
 import com.github.damontecres.wholphin.ui.dot
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 
 @Composable
 fun MovieDetailsHeader(
@@ -47,10 +49,11 @@ fun MovieDetailsHeader(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.fillMaxWidth(.60f),
             ) {
-                // One line: year, genres and age rating. The time left and end time sit beside the
-                // play button instead, and the ratings under the poster
+                // One line: year, genres, age rating and the ratings. The time left and end time
+                // sit beside the play button instead
+                val enabledToggles = LocalInterfaceCustomization.current.enabledDisplayToggles
                 val details =
-                    remember(movie, dto.genres) {
+                    remember(movie, dto.genres, enabledToggles) {
                         movie.ui.quickDetails.let {
                             it.copy(
                                 basic =
@@ -61,8 +64,21 @@ fun MovieDetailsHeader(
                                             append(genres.take(MAX_GENRES).joinToString(", "))
                                         }
                                     },
-                                communityRating = null,
-                                criticRating = null,
+                                // Last on the line, the two ratings with a space (not a dot)
+                                // between them
+                                criticRating =
+                                    it.criticRating?.let { critic ->
+                                        if (it.communityRating != null &&
+                                            DisplayToggle.COMMUNITY_RATING in enabledToggles
+                                        ) {
+                                            buildAnnotatedString {
+                                                append("   ")
+                                                append(critic.subSequence(critic.indexOf('\u2022') + 3, critic.length))
+                                            }
+                                        } else {
+                                            critic
+                                        }
+                                    },
                             )
                         }
                     }
