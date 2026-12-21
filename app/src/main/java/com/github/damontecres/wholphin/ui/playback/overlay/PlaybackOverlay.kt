@@ -71,6 +71,7 @@ import androidx.media3.common.Player
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
@@ -466,7 +467,10 @@ fun PlaybackOverlay(
         }
 
         // Logo in the bottom start corner of the picture while paused with the controls hidden
-        val logoImageUrl = LocalImageUrlService.current.rememberImageUrl(item, ImageType.LOGO)
+        val logoImageUrl =
+            LocalImageUrlService.current
+                .rememberImageUrl(item, ImageType.LOGO)
+                .takeUnless { LogoLanguage.shouldHideLogo(item) }
         if (logoImageUrl.isNotNullOrBlank()) {
             Box(
                 modifier =

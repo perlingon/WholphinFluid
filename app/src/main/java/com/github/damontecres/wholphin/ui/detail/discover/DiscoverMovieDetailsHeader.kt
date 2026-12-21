@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
 import com.github.damontecres.wholphin.data.model.DiscoverRating
@@ -56,7 +57,7 @@ fun DiscoverMovieDetailsHeader(
         val imageUrlService = LocalImageUrlService.current
         val logoImageUrl =
             remember(movie) {
-                movie.mediaInfo?.jellyfinId?.let {
+                movie.mediaInfo?.jellyfinId?.takeUnless { LogoLanguage.isNonLatinLanguage(movie.originalLanguage) }?.let {
                     imageUrlService.getItemImageUrl(it, ImageType.LOGO)
                 }
             }

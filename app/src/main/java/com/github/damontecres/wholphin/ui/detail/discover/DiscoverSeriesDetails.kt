@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -440,7 +441,7 @@ fun DiscoverSeriesDetailsHeader(
         val imageUrlService = LocalImageUrlService.current
         val logoImageUrl =
             remember(series) {
-                series.mediaInfo?.jellyfinId?.let {
+                series.mediaInfo?.jellyfinId?.takeUnless { LogoLanguage.isNonLatinLanguage(series.originalLanguage) }?.let {
                     imageUrlService.getItemImageUrl(it, ImageType.LOGO)
                 }
             }

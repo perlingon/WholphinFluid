@@ -170,7 +170,9 @@ fun TitleOrLogo(
 fun rememberLogoUrl(item: BaseItem?): String? {
     val imageUrlService = LocalImageUrlService.current
     return remember(item?.id) {
-        if ((item?.type == BaseItemKind.EPISODE || item?.type == BaseItemKind.SEASON) &&
+        if (LogoLanguage.shouldHideLogo(item)) {
+            null
+        } else if ((item?.type == BaseItemKind.EPISODE || item?.type == BaseItemKind.SEASON) &&
             item.data.seriesId != null &&
             item.data.parentLogoImageTag != null
         ) {
