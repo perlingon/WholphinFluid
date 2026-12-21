@@ -232,12 +232,9 @@ fun AvailableIndicator(modifier: Modifier = Modifier) {
         modifier =
             modifier
                 .padding(Spacing.xs)
-                .border(
-                    width = .5.dp,
-                    color = Color.White,
-                    shape = CircleShape,
-                ).background(
-                    color = AppColors.Discover.Green.copy(alpha = .85f),
+                // Black with a white mark, like the other card badges
+                .background(
+                    color = Color.Black.copy(alpha = CARD_BADGE_ALPHA),
                     shape = CircleShape,
                 ).size(16.dp),
     ) {
@@ -257,12 +254,9 @@ fun PartiallyAvailableIndicator(modifier: Modifier = Modifier) {
         modifier =
             modifier
                 .padding(Spacing.xs)
-                .border(
-                    width = .5.dp,
-                    color = Color.White,
-                    shape = CircleShape,
-                ).background(
-                    color = AppColors.Discover.Green.copy(alpha = .85f),
+                // Black with a white mark, like the other card badges
+                .background(
+                    color = Color.Black.copy(alpha = CARD_BADGE_ALPHA),
                     shape = CircleShape,
                 ).size(16.dp),
     ) {

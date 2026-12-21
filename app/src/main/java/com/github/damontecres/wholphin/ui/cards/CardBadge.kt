@@ -42,10 +42,11 @@ fun CardBadge(
         color = Color.White,
         modifier =
             modifier
-                .background(Color.Black.copy(alpha = BACKGROUND_ALPHA), RoundedCornerShape(25))
+                .background(Color.Black.copy(alpha = CARD_BADGE_ALPHA), RoundedCornerShape(25))
                 .padding(Spacing.xs),
     )
 }
 
 // The black background, a little see-through
-private const val BACKGROUND_ALPHA = 0.85f
+// The black background of card badges, also used by the Discover availability marks
+const val CARD_BADGE_ALPHA = 0.85f
