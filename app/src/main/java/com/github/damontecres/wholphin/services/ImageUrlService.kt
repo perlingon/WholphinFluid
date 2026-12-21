@@ -364,60 +364,65 @@ class ImageUrlService
             )
         }
 
-        private val readableLogos = ConcurrentHashMap<UUID, Optional<String>>()
+        // Per logo owner: the index of the first logo with readable Latin text, empty if none
+        private val readableLogos = ConcurrentHashMap<UUID, Optional<Int>>()
+
+        /** Whose logos [item] shows: an episode's or season's series, else the item itself */
+        private fun logoOwner(item: BaseItem): UUID? =
+            if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) item.data.seriesId else item.id
 
         /**
-         * The logo to show for [item] when its title is not in Latin script (see [LogoLanguage]):
-         * the first of the owner's logo images (an episode's series' logos) that has readable
-         * Latin text, e.g. an English logo next to a Chinese one. Null when there is none, so the
-         * title is shown as text. Where the item doesn't need the check, its normal logo
+         * For an item whose title is not in Latin script (see [LogoLanguage]): the image index of
+         * the first of the owner's logos (an episode's series' logos) that has readable Latin
+         * text, e.g. an English logo next to a Chinese one. Null when there is none. When the
+         * check can't be made, 0 (the normal logo)
          */
-        suspend fun readableLogoUrl(
-            item: BaseItem,
-            normalUrl: String?,
-        ): String? {
-            val analyzer = chapterImageAnalyzer
-            if (normalUrl == null || analyzer == null || !LogoLanguage.shouldHideLogo(item)) return normalUrl
-            val ownerId =
-                if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
-                    item.data.seriesId ?: return null
-                } else {
-                    item.id
-                }
+        suspend fun readableLogoIndex(item: BaseItem): Int? {
+            val analyzer = chapterImageAnalyzer ?: return 0
+            val ownerId = logoOwner(item) ?: return null
             readableLogos[ownerId]?.let { return it.orElse(null) }
             val found =
                 try {
-                    val logoIndexes =
-                        api.imageApi
-                            .getItemImageInfos(ownerId)
-                            .content
-                            .filter { it.imageType == ImageType.LOGO }
-                            .map { it.imageIndex ?: 0 }
-                            .sorted()
-                    logoIndexes.firstNotNullOfOrNull { index ->
-                        val url =
-                            getItemImageUrl(
-                                itemId = ownerId,
-                                imageType = ImageType.LOGO,
-                                maxWidth = LOGO_CHECK_WIDTH,
-                                format = ImageFormat.PNG,
-                                imageIndex = index.takeIf { it > 0 },
-                            ) ?: return@firstNotNullOfOrNull null
-                        if (analyzer.hasLatinLogoText(url) == true) {
-                            getItemImageUrl(ownerId, ImageType.LOGO, imageIndex = index.takeIf { it > 0 })
-                        } else {
-                            null
+                    api.imageApi
+                        .getItemImageInfos(ownerId)
+                        .content
+                        .filter { it.imageType == ImageType.LOGO }
+                        .map { it.imageIndex ?: 0 }
+                        .sorted()
+                        .firstOrNull { index ->
+                            val url =
+                                getItemImageUrl(
+                                    itemId = ownerId,
+                                    imageType = ImageType.LOGO,
+                                    maxWidth = LOGO_CHECK_WIDTH,
+                                    format = ImageFormat.PNG,
+                                    imageIndex = index.takeIf { it > 0 },
+                                )
+                            url != null && analyzer.hasLatinLogoText(url) == true
                         }
-                    }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "Could not list logos for %s", ownerId)
                     // Not saved, so it is tried again; meanwhile the logo is shown as it is
-                    return normalUrl
+                    return 0
                 }
             readableLogos[ownerId] = Optional.ofNullable(found)
             return found
+        }
+
+        /**
+         * The logo to show for [item]: its [normalUrl], or where the title is not in Latin script
+         * the first logo with readable text, or null (title as text) when there is none
+         */
+        suspend fun readableLogoUrl(
+            item: BaseItem,
+            normalUrl: String?,
+        ): String? {
+            if (normalUrl == null || !LogoLanguage.shouldHideLogo(item)) return normalUrl
+            val ownerId = logoOwner(item) ?: return null
+            val index = readableLogoIndex(item) ?: return null
+            return if (index == 0) normalUrl else getItemImageUrl(ownerId, ImageType.LOGO, imageIndex = index)
         }
 
         fun getUserImageUrl(userId: UUID) = api.imageApi.getUserImageUrl(userId)
