@@ -1,13 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
 import android.content.res.Resources
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
@@ -17,12 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.TvDetails
@@ -30,6 +22,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
+import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.data.model.canRequestTv
@@ -43,18 +36,9 @@ import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
-import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
-import com.github.damontecres.wholphin.ui.components.OverviewText
-import com.github.damontecres.wholphin.ui.components.QuickDetailsText
-import com.github.damontecres.wholphin.ui.components.TitleOrLogo
-import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
-import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
-import com.github.damontecres.wholphin.ui.detail.series.SeriesTextBlock
 import com.github.damontecres.wholphin.ui.listToDotString
 import com.github.damontecres.wholphin.ui.nav.Destination
-import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
-import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.successValue
@@ -73,12 +57,10 @@ fun DiscoverSeriesDetails(
         ),
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val state by viewModel.state.collectAsState()
     val requestEnabled by viewModel.requestEnabled.collectAsState()
     val request4kEnabled by viewModel.request4kEnabled.collectAsState()
 
-    var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var seasonDialog by remember { mutableStateOf<DialogParams?>(null) }
     var moreDialog by remember { mutableStateOf<DialogParams?>(null) }
     var showRequestSeasonDialog by remember { mutableStateOf(false) }
@@ -111,6 +93,8 @@ fun DiscoverSeriesDetails(
                 crew = state.crew,
                 similar = state.similar,
                 recommended = state.recommended,
+                posterUrl = destination.item.posterUrl,
+                backdropUrls = state.backdrops,
                 modifier = modifier,
                 onClickItem = { index, item ->
                     viewModel.navigateTo(Destination.DiscoveredItem(item))
@@ -120,15 +104,6 @@ fun DiscoverSeriesDetails(
                 },
                 goToOnClick = {
                     viewModel.goTo(item.mediaInfo, BaseItemKind.SERIES)
-                },
-                overviewOnClick = {
-                    overviewDialog =
-                        ItemDetailsDialogInfo(
-                            title = item.name ?: resources.getString(R.string.unknown),
-                            overview = item.overview,
-                            genres = item.genres?.mapNotNull { it.name }.orEmpty(),
-                            files = listOf(),
-                        )
                 },
                 trailerOnClick = {
                     TrailerService.onClick(context, it, viewModel::navigateTo)
@@ -160,13 +135,6 @@ fun DiscoverSeriesDetails(
                 toggleBlocklistOnClick = { viewModel.toggleBlocklist() },
             )
         }
-    }
-    overviewDialog?.let { info ->
-        ItemDetailsDialog(
-            info = info,
-            showFilePath = false,
-            onDismissRequest = { overviewDialog = null },
-        )
     }
     seasonDialog?.let { params ->
         DialogPopup(
@@ -221,12 +189,14 @@ fun DiscoverSeriesDetailsContent(
     trailers: List<Trailer>,
     people: List<DiscoverItem>,
     crew: List<DiscoverItem>,
+    posterUrl: String?,
+    // Up to five backdrops, for the thumbnails and the slideshow
+    backdropUrls: List<String>,
     seasonCards: List<DiscoverSeasonCard>,
     onClickSeason: (DiscoverSeasonCard) -> Unit,
     requestOnClick: () -> Unit,
     cancelOnClick: () -> Unit,
     trailerOnClick: (Trailer) -> Unit,
-    overviewOnClick: () -> Unit,
     goToOnClick: () -> Unit,
     moreOnClick: () -> Unit,
     onClickItem: (Int, DiscoverItem) -> Unit,
@@ -238,37 +208,18 @@ fun DiscoverSeriesDetailsContent(
 ) {
     val canRequest = userConfig.canRequestTv
     val canManageBlocklist = userConfig.hasPermission(SeerrPermission.MANAGE_BLOCKLIST)
+    val text = rememberDiscoverSeriesText(series, rating)
+    // The slide the slideshow is open on: 0 the text, 1 and up the backdrops
+    var slideshowStart by remember { mutableStateOf<Int?>(null) }
     DiscoverDetailsLayout(
-        firstScreen = { onFocusChanged ->
-            DiscoverSeriesDetailsHeader(
-                series = series,
-                rating = rating,
-                overviewOnClick = overviewOnClick,
-                onFocusChanged = onFocusChanged,
+        front = { frontModifier, buttonsModifier, onFocusChanged ->
+            DiscoverFrontPage(
+                type = SeerrItemType.TV,
+                text = text,
                 showLogo = preferences.appPreferences.interfacePreferences.showLogos,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = HeaderUtils.detailTopPadding),
-            )
-        },
-        primaryAction = discoverPrimaryAction(availability, canRequest, canManageBlocklist),
-        primaryOnClick = {
-            onDiscoverPrimaryClick(
-                availability = availability,
-                canManageBlocklist = canManageBlocklist,
-                requestOnClick = requestOnClick,
-                pendingOnClick = requestOnClick,
-                goToOnClick = goToOnClick,
-                toggleBlocklistOnClick = toggleBlocklistOnClick,
-            )
-        },
-        panelTop = { panelModifier, buttonOnFocusChanged ->
-            // As on the series page's Overview tab: the text with the buttons under it
-            SeriesTextBlock(
-                heading = null,
-                text = series.overview?.takeIf { it.isNotBlank() },
-                buttons = {
+                posterUrl = posterUrl,
+                backdropUrls = backdropUrls,
+                buttons = { mod ->
                     ExpandableDiscoverButtons(
                         availability = availability,
                         requestOnClick = requestOnClick,
@@ -277,7 +228,7 @@ fun DiscoverSeriesDetailsContent(
                         moreOnClick = moreOnClick,
                         goToOnClick = goToOnClick,
                         toggleBlocklistOnClick = toggleBlocklistOnClick,
-                        buttonOnFocusChanged = buttonOnFocusChanged,
+                        buttonOnFocusChanged = onFocusChanged,
                         canRequest = canRequest,
                         canCancel = canCancel,
                         canManageBlocklist = canManageBlocklist,
@@ -287,12 +238,14 @@ fun DiscoverSeriesDetailsContent(
                         // lines up with the text, as on the app's own pages
                         startPadding = Spacing.sm,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
+                            mod
+                                .then(buttonsModifier)
                                 .offset(x = -Spacing.sm),
                     )
                 },
-                modifier = panelModifier,
+                onOpenSlide = { slideshowStart = it },
+                onFocusChanged = onFocusChanged,
+                modifier = frontModifier,
             )
         },
         // One card per season, so each season can be requested on its own
@@ -318,112 +271,71 @@ fun DiscoverSeriesDetailsContent(
         onLongClickSimilar = onLongClickSimilar,
         modifier = modifier,
     )
+    slideshowStart?.let { start ->
+        DiscoverSlideshow(
+            text = text,
+            backdropUrls = backdropUrls,
+            startSlide = start,
+            onDismissRequest = { slideshowStart = null },
+        )
+    }
 }
 
 /**
- * The title, details and plot at the top of a Discover series page, laid out as on the app's own
- * series page (see SeriesDetailsHeader)
+ * The text about a Discover series for its front page and slideshow: the title (or the library's
+ * logo), "2025 · 2 seasons · Network · TV-MA" with the ratings, the genres, the tagline and the plot
  */
 @Composable
-fun DiscoverSeriesDetailsHeader(
+fun rememberDiscoverSeriesText(
     series: TvDetails,
     rating: DiscoverRating?,
-    overviewOnClick: () -> Unit,
-    onFocusChanged: (FocusState) -> Unit,
-    showLogo: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    OnBackdropHeader {
-        val imageUrlService = LocalImageUrlService.current
-        val logoImageUrl =
-            remember(series) {
-                series.mediaInfo?.jellyfinId?.let {
-                    imageUrlService.getItemImageUrl(it, ImageType.LOGO)
-                }
+): DiscoverText {
+    val imageUrlService = LocalImageUrlService.current
+    val resources = LocalResources.current
+    return remember(series, rating, resources) {
+        val seasonCount =
+            series.seasons
+                ?.count { (it.seasonNumber ?: 0) > 0 }
+                ?.takeIf { it > 0 }
+                ?: series.numberOfSeason
+        // The genres have their own line under this one
+        val details =
+            buildList {
+                series.firstAirDate
+                    ?.take(4)
+                    ?.takeIf { it.length == 4 }
+                    ?.let(::add)
+                seasonCount
+                    ?.takeIf { it > 0 }
+                    ?.let { add(resources.getQuantityString(R.plurals.season_count, it, it)) }
+                series.networks
+                    ?.firstOrNull()
+                    ?.name
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::add)
+                val contentRatings = series.contentRatings?.results
+                (
+                    contentRatings?.firstOrNull { it.iso31661 == Locale.getDefault().country }
+                        ?: contentRatings?.firstOrNull { it.iso31661 == Locale.US.country }
+                        ?: contentRatings?.firstOrNull()
+                )?.rating
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::add)
+            }.let {
+                listToDotString(
+                    it,
+                    rating?.audienceRating,
+                    rating?.criticRating?.toFloat(),
+                )
             }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.block),
-            modifier = modifier,
-        ) {
-            TitleOrLogo(
-                title = series.name,
-                logoImageUrl = logoImageUrl,
-                showLogo = showLogo,
-                logoMaxHeight = HeaderUtils.detailLogoMaxHeight,
-                modifier =
-                    Modifier
-                        .padding(start = HeaderUtils.startPadding)
-                        .width(FluidLayout.headlineWidth()),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                modifier =
-                    Modifier
-                        .padding(start = HeaderUtils.startPadding)
-                        .width(FluidLayout.headlineWidth()),
-            ) {
-                // "2025 · Comedy · 2 seasons · Network", then the age rating and the ratings, as
-                // on the series page
-                val resources = LocalResources.current
-                val details =
-                    remember(series, rating, resources) {
-                        val seasonCount =
-                            series.seasons
-                                ?.count { (it.seasonNumber ?: 0) > 0 }
-                                ?.takeIf { it > 0 }
-                                ?: series.numberOfSeason
-                        buildList {
-                            series.firstAirDate
-                                ?.take(4)
-                                ?.takeIf { it.length == 4 }
-                                ?.let(::add)
-                            series.genres
-                                ?.firstOrNull()
-                                ?.name
-                                ?.takeIf { it.isNotBlank() }
-                                ?.let(::add)
-                            seasonCount
-                                ?.takeIf { it > 0 }
-                                ?.let { add(resources.getQuantityString(R.plurals.season_count, it, it)) }
-                            series.networks
-                                ?.firstOrNull()
-                                ?.name
-                                ?.takeIf { it.isNotBlank() }
-                                ?.let(::add)
-                            val contentRatings = series.contentRatings?.results
-                            (
-                                contentRatings?.firstOrNull { it.iso31661 == Locale.getDefault().country }
-                                    ?: contentRatings?.firstOrNull { it.iso31661 == Locale.US.country }
-                                    ?: contentRatings?.firstOrNull()
-                            )?.rating
-                                ?.takeIf { it.isNotBlank() }
-                                ?.let(::add)
-                        }.let {
-                            listToDotString(
-                                it,
-                                rating?.audienceRating,
-                                rating?.criticRating?.toFloat(),
-                            )
-                        }
-                    }
-                QuickDetailsText(details)
-                series.overview?.takeIf { it.isNotBlank() }?.let {
-                    OverviewText(
-                        overview = it,
-                        maxLines = 3,
-                        onClick = overviewOnClick,
-                        textBoxHeight = Dp.Unspecified,
-                        // The text (not its focus background) lines up with the title, and stops
-                        // at the same line length as on the series page
-                        modifier =
-                            Modifier
-                                .offset(x = -Spacing.sm)
-                                .widthIn(max = FluidLayout.plotWidth())
-                                .onFocusChanged(onFocusChanged),
-                    )
-                }
-            }
-        }
+        DiscoverText(
+            title = series.name,
+            logoUrl = series.mediaInfo?.jellyfinId?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
+            details = details,
+            genres = series.genres?.mapNotNull { it.name }.orEmpty(),
+            tagline = series.tagline?.takeIf { it.isNotBlank() },
+            plot = series.overview?.takeIf { it.isNotBlank() },
+        )
     }
 }
 

@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.services.jellyfinIdAsString
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -19,6 +20,7 @@ import com.github.damontecres.wholphin.ui.showToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 
 suspend fun getDiscoverRating(
@@ -134,3 +136,29 @@ fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
                         .ifBlank { null },
             )
         }
+
+/**
+ * Up to [MAX_DISCOVER_BACKDROPS] backdrop addresses for a Discover page: Seerr's own backdrop
+ * first, then TMDB's other backdrops without text (only with a TMDB key at build time)
+ */
+suspend fun discoverBackdropUrls(
+    seerrService: SeerrService,
+    tmdbService: TmdbService,
+    isSeries: Boolean,
+    tmdbId: Int,
+    mainPath: String?,
+): List<String> =
+    try {
+        val paths =
+            buildList {
+                mainPath?.takeIf { it.isNotBlank() }?.let(::add)
+                tmdbService.backdropPaths(isSeries, tmdbId)?.let(::addAll)
+            }.distinct()
+                .take(MAX_DISCOVER_BACKDROPS)
+        paths.mapNotNull { seerrService.createImageUrl(ImageType.BACKDROP, it, null) }
+    } catch (ex: CancellationException) {
+        throw ex
+    } catch (ex: Exception) {
+        Timber.w(ex, "Error fetching backdrops for %s", tmdbId)
+        emptyList()
+    }
