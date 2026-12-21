@@ -120,7 +120,8 @@ suspend fun DiscoverViewModel.toggleBlocklist(
 }
 
 // The jobs shown in the "Behind the camera" row, in this order: directors, writers, director of
-// photography, producers, editors, composers. Other jobs are left out to keep the row short
+// photography, producers, editors, composers, production and costume design, then effects (see
+// EFFECTS_RANK). Other jobs are left out to keep the row short
 private val crewJobRanks =
     mapOf(
         "Director" to 0,
@@ -139,17 +140,28 @@ private val crewJobRanks =
         "Original Music Composer" to 5,
         "Music" to 5,
         "Composer" to 5,
+        "Production Design" to 6,
+        "Costume Design" to 7,
     )
 
 // How many people each of those groups shows at most (tuning values)
-private val crewMaxPerRank = mapOf(0 to 3, 1 to 3, 2 to 2, 3 to 3, 4 to 2, 5 to 2)
+private val crewMaxPerRank = mapOf(0 to 3, 1 to 3, 2 to 2, 3 to 3, 4 to 2, 5 to 2, 6 to 1, 7 to 1, EFFECTS_RANK to 3)
 
-private fun crewJobRank(job: String?): Int? = job?.let { crewJobRanks[it.trim()] }
+// Any job with special or visual effects in its name, such as "Visual Effects Supervisor", last
+private const val EFFECTS_RANK = 8
+
+private fun crewJobRank(job: String?): Int? =
+    job?.trim()?.let {
+        crewJobRanks[it]
+            ?: EFFECTS_RANK.takeIf { _ ->
+                it.contains("Visual Effects", ignoreCase = true) || it.contains("Special Effects", ignoreCase = true)
+            }
+    }
 
 /**
  * The "Behind the camera" row: one card per person with their jobs joined, such as "Director &
- * Writer", directors first, then writers, the director of photography, producers, editors and
- * composers, a few of each.
+ * Writer", directors first, then writers, the director of photography, producers, editors,
+ * composers, production and costume design and special or visual effects, a few of each.
  * A person is placed by their first job in that order
  */
 fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
