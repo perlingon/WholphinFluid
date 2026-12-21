@@ -121,7 +121,6 @@ class DiscoverSeriesViewModel
                                     tmdbService = tmdbService,
                                     isSeries = true,
                                     tmdbId = item.id,
-                                    mainPath = tv.backdropPath,
                                 )
                             _state.update { it.copy(backdrops = backdrops) }
                         }

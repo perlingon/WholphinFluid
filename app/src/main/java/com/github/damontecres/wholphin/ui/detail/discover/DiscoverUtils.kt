@@ -138,22 +138,21 @@ fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
         }
 
 /**
- * Up to [MAX_DISCOVER_BACKDROPS] backdrop addresses for a Discover page: Seerr's own backdrop
- * first, then TMDB's other backdrops without text (only with a TMDB key at build time)
+ * Up to [MAX_DISCOVER_BACKDROPS] backdrop addresses for a Discover page: TMDB's backdrops without
+ * text, best rated first. Only with a TMDB key at build time; without one there are none
  */
 suspend fun discoverBackdropUrls(
     seerrService: SeerrService,
     tmdbService: TmdbService,
     isSeries: Boolean,
     tmdbId: Int,
-    mainPath: String?,
 ): List<String> =
     try {
         val paths =
-            buildList {
-                mainPath?.takeIf { it.isNotBlank() }?.let(::add)
-                tmdbService.backdropPaths(isSeries, tmdbId)?.let(::addAll)
-            }.distinct()
+            tmdbService
+                .backdropPaths(isSeries, tmdbId)
+                .orEmpty()
+                .distinct()
                 .take(MAX_DISCOVER_BACKDROPS)
         paths.mapNotNull { seerrService.createImageUrl(ImageType.BACKDROP, it, null) }
     } catch (ex: CancellationException) {

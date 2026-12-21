@@ -117,7 +117,6 @@ class DiscoverMovieViewModel
                                     tmdbService = tmdbService,
                                     isSeries = false,
                                     tmdbId = item.id,
-                                    mainPath = movie.backdropPath,
                                 )
                             _state.update { it.copy(backdrops = backdrops) }
                         }
