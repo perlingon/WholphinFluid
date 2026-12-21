@@ -23,6 +23,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.QuickDetailsData
 import com.github.damontecres.wholphin.preferences.DisplayToggle
 import com.github.damontecres.wholphin.ui.dot
@@ -54,6 +55,7 @@ fun QuickDetails(
             if (DisplayToggle.CRITIC_RATING in enabled) {
                 QuickDetailsText(details.criticRating, Modifier, textStyle, inlineContentMap)
             }
+            QuickDetailsText(details.trailing, Modifier, textStyle, inlineContentMap)
         }
         if (timeRemaining != null) {
             TimeRemaining(timeRemaining, textStyle = textStyle)
@@ -169,4 +171,61 @@ fun EndsAt(
         maxLines = 1,
         modifier = modifier,
     )
+}
+
+// At most this many genres in a movie's details line
+private const val MOVIE_DETAILS_MAX_GENRES = 3
+
+/**
+ * A movie's details line: "2026 • Adventure, Thriller • PG-13 • 7.6★ 91%", the two ratings with a
+ * space (not a dot) between them. With [withLength], the length (and the time left) come last, as in
+ * the carousels; the movie page shows them beside its play button instead
+ */
+@Composable
+fun rememberMovieQuickDetails(
+    movie: BaseItem,
+    withLength: Boolean,
+): QuickDetailsData {
+    val enabled = LocalInterfaceCustomization.current.enabledDisplayToggles
+    return remember(movie, enabled, withLength) {
+        movie.ui.quickDetails.let {
+            val year = it.basicWithoutRuntime
+            it.copy(
+                basic =
+                    buildAnnotatedString {
+                        append(year)
+                        movie.data.genres?.takeIf { genres -> genres.isNotEmpty() }?.let { genres ->
+                            if (year.isNotEmpty()) dot()
+                            append(genres.take(MOVIE_DETAILS_MAX_GENRES).joinToString(", "))
+                        }
+                    },
+                criticRating =
+                    it.criticRating?.let { critic ->
+                        if (it.communityRating != null && DisplayToggle.COMMUNITY_RATING in enabled) {
+                            // Just a space after the audience rating, without its dot
+                            buildAnnotatedString {
+                                append("   ")
+                                append(critic.subSequence(critic.indexOf('\u2022') + 3, critic.length))
+                            }
+                        } else {
+                            critic
+                        }
+                    },
+                // The length and the time left: what the full line has after the year
+                trailing =
+                    it.basic
+                        .takeIf { withLength && it.basic.length > year.length }
+                        ?.let { basic ->
+                            if (year.isEmpty()) {
+                                buildAnnotatedString {
+                                    dot()
+                                    append(basic)
+                                }
+                            } else {
+                                basic.subSequence(year.length, basic.length)
+                            }
+                        },
+            )
+        }
+    }
 }

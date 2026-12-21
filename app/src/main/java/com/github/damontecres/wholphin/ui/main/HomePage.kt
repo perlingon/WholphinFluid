@@ -83,6 +83,7 @@ import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
+import com.github.damontecres.wholphin.ui.components.rememberMovieQuickDetails
 import com.github.damontecres.wholphin.ui.components.rememberShortPlot
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
@@ -767,7 +768,13 @@ fun HomePageHeader(
         // The short plot from Media Insights when it has one
         overview = rememberShortPlot(item),
         overviewTwoLines = isEpisode,
-        quickDetails = item?.ui?.quickDetails,
+        // Movies: year, genres, age rating, ratings, then the length last
+        quickDetails =
+            if (item?.type == BaseItemKind.MOVIE) {
+                rememberMovieQuickDetails(item, withLength = true)
+            } else {
+                item?.ui?.quickDetails
+            },
         timeRemaining = item?.timeRemainingOrRuntime,
         endsAt = item?.data?.endDate,
         showLogo = showLogo,
