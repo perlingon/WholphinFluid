@@ -105,7 +105,7 @@ fun ItemCardImage(
         alignment = if (cardImage.isChapter) Alignment.CenterEnd else Alignment.Center,
         fullSize = fullSize,
         // A chapter image doesn't say which title it is, so it gets the logo
-        logoItem = item?.takeIf { cardImage.isChapter },
+        logoItem = item?.takeIf { cardImage.isChapter && it.type != BaseItemKind.MOVIE },
         crop = cardImage.crop,
         fallback =
             if (cardImage.pending) {

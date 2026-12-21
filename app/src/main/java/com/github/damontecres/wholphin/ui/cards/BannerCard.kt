@@ -191,7 +191,9 @@ fun BannerCard(
                 )
                 // A chapter image or an episode's own picture doesn't say which title it is; nor
                 // does a season or movie backdrop, unless it has the title in it
+                // Movies show no logo on their cards
                 if (item != null &&
+                    item.type != BaseItemKind.MOVIE &&
                     (
                         cardImage.isChapter ||
                             (showsEpisodeImage && (!seasonPicture || backdropHasText == false)) ||
