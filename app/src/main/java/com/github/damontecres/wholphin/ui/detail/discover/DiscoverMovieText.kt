@@ -65,7 +65,8 @@ fun rememberDiscoverMovieText(
         DiscoverText(
             title = movie.title,
             logoUrl =
-                movie.mediaInfo?.jellyfinId
+                movie.mediaInfo
+                    ?.jellyfinId
                     ?.takeUnless { LogoLanguage.isNonLatinLanguage(movie.originalLanguage) }
                     ?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
             details = details,

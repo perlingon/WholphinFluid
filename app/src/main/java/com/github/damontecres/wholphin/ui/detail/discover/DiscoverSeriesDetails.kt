@@ -332,7 +332,8 @@ fun rememberDiscoverSeriesText(
         DiscoverText(
             title = series.name,
             logoUrl =
-                series.mediaInfo?.jellyfinId
+                series.mediaInfo
+                    ?.jellyfinId
                     ?.takeUnless { LogoLanguage.isNonLatinLanguage(series.originalLanguage) }
                     ?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
             details = details,
