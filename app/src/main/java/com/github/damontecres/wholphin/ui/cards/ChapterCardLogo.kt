@@ -22,6 +22,7 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
@@ -44,7 +45,9 @@ fun BoxScope.ChapterCardLogo(
     // Which logo: for an episode its series' logo
     val logo: Pair<UUID, String>? =
         remember(item.id) {
-            if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
+            if (LogoLanguage.shouldHideLogo(item)) {
+                null
+            } else if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
                 val seriesId = item.data.parentLogoItemId
                 val tag = item.data.parentLogoImageTag
                 if (seriesId != null && tag != null) seriesId to tag else null

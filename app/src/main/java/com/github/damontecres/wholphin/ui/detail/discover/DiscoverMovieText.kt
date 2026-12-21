@@ -7,6 +7,7 @@ import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.listToDotString
@@ -63,7 +64,10 @@ fun rememberDiscoverMovieText(
             }
         DiscoverText(
             title = movie.title,
-            logoUrl = movie.mediaInfo?.jellyfinId?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
+            logoUrl =
+                movie.mediaInfo?.jellyfinId
+                    ?.takeUnless { LogoLanguage.isNonLatinLanguage(movie.originalLanguage) }
+                    ?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
             details = details,
             genres = movie.genres?.mapNotNull { it.name }.orEmpty(),
             tagline = movie.tagline?.takeIf { it.isNotBlank() },

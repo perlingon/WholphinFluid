@@ -37,6 +37,7 @@ import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.listToDotString
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -330,7 +331,10 @@ fun rememberDiscoverSeriesText(
             }
         DiscoverText(
             title = series.name,
-            logoUrl = series.mediaInfo?.jellyfinId?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
+            logoUrl =
+                series.mediaInfo?.jellyfinId
+                    ?.takeUnless { LogoLanguage.isNonLatinLanguage(series.originalLanguage) }
+                    ?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
             details = details,
             genres = series.genres?.mapNotNull { it.name }.orEmpty(),
             tagline = series.tagline?.takeIf { it.isNotBlank() },
