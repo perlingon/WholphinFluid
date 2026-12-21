@@ -131,7 +131,8 @@ fun PlaybackOverlay(
     trickplayInfo: TrickplayInfoDto? = null,
     trickplayUrlFor: (Int) -> String? = { null },
     onClickPlaylist: (BaseItem) -> Unit = {},
-    videoAspectRatio: Float? = null,
+    // Width of the picture as shown (see displayedPictureWidth); null = 16:9 at screen height
+    pictureWidth: Dp? = null,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onCoveredHeightChange: (Dp) -> Unit = {},
     // Leaves the player, from the back button in the top corner
@@ -162,10 +163,10 @@ fun PlaybackOverlay(
     var titleHeight by remember { mutableStateOf(0.dp) }
 
     // The seek bar and controls never get wider than a 16:9 video, so they stay over the picture on ultrawide screens
-    val controlsMaxWidth = FluidLayout.videoWidth()
+    val controlsMaxWidth = pictureWidth ?: FluidLayout.videoWidth()
 
     // The logo, clock and the chapter & queue rows stay over the picture: a 16:9 area, or wider for an ultrawide video
-    val pictureMaxWidth = FluidLayout.playingVideoWidth(videoAspectRatio)
+    val pictureMaxWidth = pictureWidth ?: FluidLayout.videoWidth()
 
     // This will be calculated after composition
     var controllerHeight by remember { mutableStateOf(0.dp) }

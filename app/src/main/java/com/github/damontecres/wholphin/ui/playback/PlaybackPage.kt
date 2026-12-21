@@ -228,11 +228,22 @@ fun PlaybackPageContent(
 
     var editingSubtitleStyle by remember { mutableStateOf<SubtitlePreferences?>(null) }
     val presentationState = rememberPresentationState(player, false)
-    val videoAspectRatio =
-        presentationState.videoSizeDp?.let { size -> if (size.height > 0f) size.width / size.height else null }
-    // The picture area: 16:9, or wider for an ultrawide video. Overlays, menus and subtitles stay inside it
-    val pictureWidth = FluidLayout.playingVideoWidth(videoAspectRatio)
-    val pictureSideInset = pictureSideInset(LocalConfiguration.current.screenWidthDp.dp, pictureWidth)
+    // The picture area is the width of the video as it is shown right now (content scale, zoom and
+    // pixel ratio included). Overlays, menus and subtitles stay inside it and follow it continuously
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    // Narrowest the overlay gets, so the controls still fit for a very narrow picture
+    val minPictureWidth = 640.dp
+    val pictureWidth =
+        displayedPictureWidth(
+            videoSize = presentationState.videoSizeDp,
+            screenWidth = screenWidthDp,
+            screenHeight = screenHeightDp,
+            contentScale = contentScale,
+            transform = if (videoAdjustEnabled && state.nextUp == null) videoTransform else VideoTransform.IDENTITY,
+            minWidth = minPictureWidth,
+        ) ?: FluidLayout.videoWidth()
+    val pictureSideInset = pictureSideInset(screenWidthDp, pictureWidth)
     val playbackState by rememberPlayerState(player)
     var showBuffering by remember { mutableStateOf(false) }
     LaunchedEffect(playbackState) {
@@ -593,7 +604,7 @@ fun PlaybackPageContent(
                 currentSegment = state.currentSegment?.segment,
                 showClock = preferences.appPreferences.interfacePreferences.showClock,
                 analyticsState = state.analyticsState,
-                videoAspectRatio = videoAspectRatio,
+                pictureWidth = pictureWidth,
                 onCoveredHeightChange = { overlayCoveredHeight = it },
             )
 
