@@ -63,6 +63,7 @@ import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.data.model.QuickDetailsData
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.Cards
+import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.cards.BannerCard
 import com.github.damontecres.wholphin.ui.cards.BannerCardWithTitle
 import com.github.damontecres.wholphin.ui.cards.GenreCard
@@ -861,6 +862,22 @@ fun HomePageCardContent(
     viewOptions: HomeRowViewOptions,
     modifier: Modifier,
 ) {
+    // An episode card that shows the episode's own picture (not the series poster) is a 16:9 still,
+    // so a poster-shaped format makes no sense (e.g. a Next up row saved with the poster format)
+    val viewOptions =
+        remember(item?.type, viewOptions) {
+            if (item?.type == BaseItemKind.EPISODE &&
+                !viewOptions.useSeries &&
+                viewOptions.episodeAspectRatio == AspectRatio.TALL
+            ) {
+                viewOptions.copy(
+                    heightDp = Cards.HEIGHT_EPISODE,
+                    episodeAspectRatio = AspectRatio.WIDE,
+                )
+            } else {
+                viewOptions
+            }
+        }
     when (item?.type) {
         BaseItemKind.GENRE -> {
             GenreCard(
