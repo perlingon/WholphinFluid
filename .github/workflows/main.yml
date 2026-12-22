@@ -28,6 +28,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # Need the tags to build
+      - name: Fetch upstream version tags
+        # Forks don't carry upstream's v* tags, and git describe needs them for the version name
+        run: |
+          if ! git describe --tags --match 'v*' --abbrev=0 >/dev/null 2>&1; then
+            git fetch --no-tags https://github.com/damontecres/Wholphin '+refs/tags/v*:refs/tags/v*'
+          fi
       - name: Setup
         uses: ./.github/actions/setup
 
@@ -96,11 +102,7 @@ jobs:
 
           This pre-release tracks the development build of Wholphin from the `${{ env.BRANCH_NAME }}` unstable branch.
 
-          See https://github.com/damontecres/Wholphin/releases/latest for the latest stable release.
-
-          If you want to update to this version in-app, change Settings->Advanced->Update URL to https://api.github.com/repos/damontecres/Wholphin/releases/tags/${{ env.TAG_NAME }} (replace `latest` with `tags/${{ env.TAG_NAME }}`).
-
-          [See changes since `${{ env.LATEST_TAG }}`](https://github.com/damontecres/Wholphin/compare/${{ env.LATEST_TAG }}...${{ env.TAG_NAME }})' > ci_release_note.txt
+          To update to this version in-app, set Settings->Advanced->Update URL to https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ env.TAG_NAME }}' > ci_release_note.txt
 
 
            gh release create "${{ env.TAG_NAME }}" \
