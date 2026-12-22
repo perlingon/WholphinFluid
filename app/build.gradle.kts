@@ -39,7 +39,10 @@ val localProperties =
         if (file.exists()) file.inputStream().use { load(it) }
     }
 val extensionsRepoActive =
-    providers.provider { project.hasProperty("WholphinExtensionsUsername") }
+    // Blank counts as missing: CI passes an empty value when the secret isn't set
+    providers.provider {
+        project.findProperty("WholphinExtensionsUsername")?.toString().isNullOrBlank().not()
+    }
 
 // See https://issuetracker.google.com/issues/402800800
 val isBuildingBundle =
