@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.services
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -237,7 +239,7 @@ class UpdateChecker
                                 val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
                                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                 intent.data = uri
-                                context.startActivity(intent)
+                                startInstaller(intent)
                             } else {
                                 Timber.e("Resolver URI is null, trying fallback")
 //                                showToast(context, "Unable to download the apk")
@@ -250,7 +252,7 @@ class UpdateChecker
                                         context.packageName + ".provider",
                                         targetFile,
                                     )
-                                context.startActivity(intent)
+                                startInstaller(intent)
                             }
                         } else {
                             val targetFile = fallbackDownload(it, callback)
@@ -263,12 +265,12 @@ class UpdateChecker
                                         context.packageName + ".provider",
                                         targetFile,
                                     )
-                                context.startActivity(intent)
+                                startInstaller(intent)
                             } else {
                                 val intent = Intent(Intent.ACTION_VIEW)
                                 intent.setDataAndType(Uri.fromFile(targetFile), APK_MIME_TYPE)
                                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
+                                startInstaller(intent)
                             }
                         }
                     } else {
@@ -276,6 +278,58 @@ class UpdateChecker
                         showToast(context, "Error downloading the apk: ${it.code}")
                     }
                 }
+            }
+        }
+
+        /**
+         * Whether Android lets this app open the package installer. On Android 8+ this is the
+         * per-app "Install unknown apps" permission, which many TV boxes never ask for by themselves
+         */
+        fun canInstallPackages(): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                context.packageManager.canRequestPackageInstalls()
+
+        /**
+         * Open the system page where the user allows this app to install apps. Shows a toast saying
+         * what to allow, and a fallback hint if the device has no such page
+         */
+        suspend fun requestInstallPermission() {
+            val opened =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:${context.packageName}"),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                        true
+                    } catch (ex: ActivityNotFoundException) {
+                        Timber.w(ex, "No settings page for installing unknown apps")
+                        false
+                    }
+            showToast(
+                context,
+                context.getString(
+                    if (opened) R.string.update_allow_install else R.string.update_allow_install_no_settings,
+                ),
+                Toast.LENGTH_LONG,
+            )
+        }
+
+        /**
+         * Start the package installer, telling the user where the apk is if the device has none
+         */
+        private suspend fun startInstaller(intent: Intent) {
+            try {
+                context.startActivity(intent)
+            } catch (ex: ActivityNotFoundException) {
+                Timber.e(ex, "No package installer found")
+                showToast(
+                    context,
+                    context.getString(R.string.update_no_installer, "${Environment.DIRECTORY_DOWNLOADS}/$APK_NAME"),
+                    Toast.LENGTH_LONG,
+                )
             }
         }
 

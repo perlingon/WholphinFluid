@@ -374,6 +374,9 @@
     <string name="skip_recap_behavior">Skip recap behavior</string>
     <string name="update_available">Update available</string>
     <string name="update_url_summary">URL used to check for app updates</string>
+    <string name="update_allow_install">Allow this app to install apps, then start the update again</string>
+    <string name="update_allow_install_no_settings">Allow this app to install unknown apps in the system settings, then start the update again</string>
+    <string name="update_no_installer">No app installer found. The update was saved to %1$s</string>
     <string name="update_url">Update URL</string>
     <string name="font_size">Font size</string>
     <string name="font_color">Font color</string>

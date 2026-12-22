@@ -409,6 +409,9 @@
     <string name="upcoming_movies">Kommande filmer</string>
     <string name="upcoming_tv">Kommande TV-serier</string>
     <string name="update_url_summary">Webbadress som används för att kontrollera appuppdateringar</string>
+    <string name="update_allow_install">Tillåt att appen installerar appar och starta sedan uppdateringen igen</string>
+    <string name="update_allow_install_no_settings">Tillåt att appen installerar okända appar i systeminställningarna och starta sedan uppdateringen igen</string>
+    <string name="update_no_installer">Hittade inget installationsprogram. Uppdateringen sparades i %1$s</string>
     <string name="upgrade_mpv_toast">MPV är nu standardspelaren förutom för HDR. Du kan ändra detta i inställningarna.</string>
     <string name="use_series">Använd seriebild</string>
     <string name="use_thumb_images">Använd miniatyrbilder</string>

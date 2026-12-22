@@ -116,6 +116,11 @@ class UpdateViewModel
         private var downloadJob: Job? = null
 
         fun installRelease(release: Release) {
+            if (!updater.canInstallPackages()) {
+                // Ask for the permission first, so the apk isn't downloaded for nothing
+                viewModelScope.launchIO { updater.requestInstallPermission() }
+                return
+            }
             downloadJob =
                 viewModelScope.launchIO {
                     try {
