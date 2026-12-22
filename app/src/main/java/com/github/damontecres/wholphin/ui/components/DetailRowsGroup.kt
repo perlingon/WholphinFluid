@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,8 +39,34 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
  * focus is in the rows below a details page's buttons (see [DetailRowsGroup])
  */
 object BackdropImageAway {
-    var away by mutableStateOf(false)
-        internal set
+    // Away because focus is in the rows
+    internal var focusAway by mutableStateOf(false)
+
+    // Pages that keep the image away the whole time they are shown (see KeepBackdropImageAway)
+    private var holds by mutableIntStateOf(0)
+
+    val away: Boolean get() = focusAway || holds > 0
+
+    internal fun hold() {
+        holds++
+    }
+
+    internal fun release() {
+        holds = (holds - 1).coerceAtLeast(0)
+    }
+}
+
+/**
+ * Keeps the sharp backdrop image away for as long as the calling page is shown, whatever has focus,
+ * such as the Discover pages, whose front page sits on the row panel. Counted, so going from one such
+ * page to the next keeps it away while the old page leaves
+ */
+@Composable
+fun KeepBackdropImageAway() {
+    DisposableEffect(Unit) {
+        BackdropImageAway.hold()
+        onDispose { BackdropImageAway.release() }
+    }
 }
 
 /**
@@ -114,7 +141,7 @@ fun DetailRowsGroup(
     val baseColor = MaterialTheme.colorScheme.background
     // Where the panel is on the screen, so its glows line up with the backdrop's
     var positionOnScreen by remember { mutableStateOf(Offset.Zero) }
-    DisposableEffect(Unit) { onDispose { BackdropImageAway.away = false } }
+    DisposableEffect(Unit) { onDispose { BackdropImageAway.focusAway = false } }
     // Focus going to the search or settings panel leaves the image away, as the page stays as it is
     val sidePanelOpen by rememberUpdatedState(LocalSidePanelOpen.current)
     Box(
@@ -167,7 +194,7 @@ fun DetailRowsGroup(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { if (it.hasFocus || !sidePanelOpen) BackdropImageAway.away = it.hasFocus }
+                    .onFocusChanged { if (it.hasFocus || !sidePanelOpen) BackdropImageAway.focusAway = it.hasFocus }
                     .padding(top = Spacing.lg, bottom = Spacing.xxl)
                     // The background runs the full width; the rows keep the page's side padding
                     .pageSidePadding(),

@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,6 +34,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverDisplayInfo
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.hasPermission
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.FilterOptionCache
 import com.github.damontecres.wholphin.services.KeyValueService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -40,6 +42,7 @@ import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
+import com.github.damontecres.wholphin.ui.cards.rememberShowTvLabel
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.detail.CardGrid
@@ -82,6 +85,7 @@ class DiscoverRequestViewModel
         private val api: SeerrApi,
         private val filterOptionCache: FilterOptionCache,
         private val keyValueService: KeyValueService,
+        private val preferencesDataStore: DataStore<AppPreferences>,
         @Assisted val type: DiscoverRequestType,
         @Assisted startIndex: Int,
         @Assisted initialFilter: DiscoverFilter,
@@ -185,6 +189,10 @@ class DiscoverRequestViewModel
                 val hideBlocklisted =
                     !server.config.hasPermission(SeerrPermission.MANAGE_BLOCKLIST) ||
                         server.serverConfig.hideBlocklisted == true
+                // Discover settings: hide titles in the library and future titles (grids keep
+                // dated future titles in place so sorting and filters still work)
+                val visibility = DiscoverVisibility.from(preferencesDataStore.data.first())
+                val itemFilter: (DiscoverItem) -> Boolean = { visibility.shows(it) }
 
                 _state.update {
                     it.copy(
@@ -205,6 +213,7 @@ class DiscoverRequestViewModel
                                         seerrService::createDiscoverItem,
                                         viewModelScope,
                                         hideBlocklisted,
+                                        itemFilter = itemFilter,
                                     )
                                 }
 
@@ -215,6 +224,7 @@ class DiscoverRequestViewModel
                                         seerrService::createDiscoverItem,
                                         viewModelScope,
                                         hideBlocklisted,
+                                        itemFilter = itemFilter,
                                     )
                                 }
 
@@ -225,6 +235,7 @@ class DiscoverRequestViewModel
                                         seerrService::createDiscoverItem,
                                         viewModelScope,
                                         hideBlocklisted,
+                                        itemFilter = itemFilter,
                                     )
                                 }
 
@@ -235,6 +246,7 @@ class DiscoverRequestViewModel
                                         seerrService::createDiscoverItem,
                                         viewModelScope,
                                         hideBlocklisted,
+                                        itemFilter = itemFilter,
                                     )
                                 }
 
@@ -245,6 +257,7 @@ class DiscoverRequestViewModel
                                         seerrService::createDiscoverItem,
                                         viewModelScope,
                                         hideBlocklisted,
+                                        itemFilter = itemFilter,
                                     )
                                 }
 
@@ -368,6 +381,7 @@ fun DiscoverRequestGrid(
             is DataLoadingState.Success<List<DiscoverItem?>> -> {
                 val gridFocusRequester = remember { FocusRequester() }
                 LaunchedEffect(Unit) { gridFocusRequester.tryRequestFocus() }
+                val showTvLabel = rememberShowTvLabel(s.data)
                 CardGrid(
                     initialPosition = state.startIndex,
                     pager = s.data,
@@ -385,6 +399,7 @@ fun DiscoverRequestGrid(
                             item = item,
                             onClick = onClick,
                             onLongClick = onLongClick,
+                            showTvLabel = showTvLabel,
                             modifier = mod,
                             width = Dp.Unspecified,
                         )

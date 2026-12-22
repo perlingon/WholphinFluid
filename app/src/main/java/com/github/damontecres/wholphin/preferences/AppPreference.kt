@@ -1200,6 +1200,33 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, _ -> prefs },
             )
 
+        /** Discover: hide titles Seerr marks as (partly) available in the library. On by default. */
+        val DiscoverHideInLibrary =
+            AppSwitchPreference<AppPreferences>(
+                title = R.string.discover_hide_in_library,
+                defaultValue = true,
+                getter = { !it.interfacePreferences.discoverPreferences.showInLibrary },
+                setter = { prefs, value ->
+                    prefs.updateDiscoverPreferences { showInLibrary = !value }
+                },
+                summaryOn = R.string.enabled,
+                summaryOff = R.string.disabled,
+            )
+
+        /** Discover: what to do with titles that are not released yet */
+        val DiscoverFutureTitlesPref =
+            AppChoicePreference<AppPreferences, DiscoverFutureTitles>(
+                title = R.string.discover_future_titles,
+                defaultValue = DiscoverFutureTitles.FUTURE_SHOW_SEPARATE,
+                getter = { it.interfacePreferences.discoverPreferences.futureTitles },
+                setter = { prefs, value ->
+                    prefs.updateDiscoverPreferences { futureTitles = value }
+                },
+                displayValues = R.array.discover_future_titles_options,
+                indexToValue = { DiscoverFutureTitles.forNumber(it) ?: DiscoverFutureTitles.FUTURE_SHOW_SEPARATE },
+                valueToIndex = { it.number },
+            )
+
         val QuickConnect =
             AppClickablePreference<AppPreferences>(
                 title = R.string.quick_connect,
@@ -1323,6 +1350,8 @@ val basicPreferences =
                 buildList {
                     if (BuildConfig.DISCOVER_ENABLED) {
                         add(AppPreference.SeerrIntegration)
+                        add(AppPreference.DiscoverHideInLibrary)
+                        add(AppPreference.DiscoverFutureTitlesPref)
                     }
                     add(AppPreference.AdvancedSettings)
                 },

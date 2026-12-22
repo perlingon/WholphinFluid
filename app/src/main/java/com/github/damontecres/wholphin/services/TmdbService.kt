@@ -129,6 +129,36 @@ class TmdbService
             }
         }
 
+        // "movie/123" or "tv/123" -> its backdrops' file paths, best first
+        private val backdrops = ConcurrentHashMap<String, List<String>>()
+
+        /**
+         * The file paths of a movie's or series' backdrops without text on them, best rated
+         * first, as TMDB lists them. Null when there is no key or the request failed
+         */
+        suspend fun backdropPaths(
+            isSeries: Boolean,
+            tmdbId: Int,
+        ): List<String>? {
+            if (!ENABLED) return null
+            val key = (if (isSeries) "tv/" else "movie/") + tmdbId
+            backdrops[key]?.let { return it }
+            return withContext(WholphinDispatchers.IO) {
+                fetch("$key/images?include_image_language=null")
+                    ?.let { body ->
+                        if (body.isEmpty()) {
+                            emptyList()
+                        } else {
+                            json
+                                .decodeFromString<TmdbImages>(body)
+                                .backdrops
+                                .sortedByDescending { it.voteAverage ?: 0.0 }
+                                .mapNotNull { it.filePath?.takeIf { path -> path.isNotBlank() } }
+                        }
+                    }?.also { backdrops[key] = it }
+            }
+        }
+
         private val BaseItem.tmdbId: String?
             get() = data.providerIds?.get("Tmdb")?.takeIf { it.isNotBlank() }
 
@@ -193,6 +223,17 @@ class TmdbService
 private data class TmdbTv(
     @SerialName("type") val type: String? = null,
     @SerialName("next_episode_to_air") val nextEpisodeToAir: TmdbEpisodeJson? = null,
+)
+
+@Serializable
+private data class TmdbImages(
+    @SerialName("backdrops") val backdrops: List<TmdbImage> = emptyList(),
+)
+
+@Serializable
+private data class TmdbImage(
+    @SerialName("file_path") val filePath: String? = null,
+    @SerialName("vote_average") val voteAverage: Double? = null,
 )
 
 @Serializable

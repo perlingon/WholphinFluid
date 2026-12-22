@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -53,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,11 +72,14 @@ import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.MediaInsights
+import com.github.damontecres.wholphin.preferences.DisplayToggle
 import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
+import com.github.damontecres.wholphin.ui.components.QuickDetailsText
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEnd
+import com.github.damontecres.wholphin.ui.components.rememberQuickDetailsContentMap
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.ifElse
@@ -84,8 +90,10 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.rowHeadline
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.LocalClock
+import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.time.Duration
 
 /**
@@ -466,22 +474,33 @@ fun MovieConsensusCard(
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
         modifier = modifier,
     ) {
-        ItemCardImage(
-            item = movie,
-            name = movie.title,
-            showOverlay = false,
-            favorite = false,
-            watched = false,
-            unwatchedCount = -1,
-            watchedPercent = null,
-            numberOfVersions = -1,
-            contentScale = ContentScale.Crop,
-            fillHeight = with(density) { posterHeight.roundToPx() },
-            modifier =
-                Modifier
-                    .size(posterWidth, posterHeight)
-                    .clip(shape),
-        )
+        // The poster with the ratings under it
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.width(posterWidth),
+        ) {
+            ItemCardImage(
+                item = movie,
+                name = movie.title,
+                showOverlay = false,
+                favorite = false,
+                watched = false,
+                unwatchedCount = -1,
+                watchedPercent = null,
+                numberOfVersions = -1,
+                contentScale = ContentScale.Crop,
+                fillHeight = with(density) { posterHeight.roundToPx() },
+                modifier =
+                    Modifier
+                        .size(posterWidth, posterHeight)
+                        .clip(shape),
+            )
+            PosterRatings(
+                communityRating = movie.data.communityRating,
+                criticRating = movie.data.criticRating,
+            )
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier =
@@ -618,3 +637,60 @@ fun consensusTagName(
         "cancelled too soon" -> resources.getString(R.string.insights_tag_cancelled_too_soon)
         else -> tag
     }
+
+/**
+ * The audience and critic ratings under a poster, a little larger than in the details line, with a
+ * thin line between them. Shows only the ones that are set and switched on in the display settings
+ */
+@Composable
+fun PosterRatings(
+    communityRating: Float?,
+    criticRating: Float?,
+    modifier: Modifier = Modifier,
+) {
+    // Tuning values, kept local so Live Edit picks them up
+    val textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+    val dividerHeight = 20.dp
+    val enabled = LocalInterfaceCustomization.current.enabledDisplayToggles
+    val ratings =
+        remember(communityRating, criticRating, enabled) {
+            listOfNotNull(
+                communityRating?.takeIf { DisplayToggle.COMMUNITY_RATING in enabled }?.let {
+                    buildAnnotatedString {
+                        append(String.format(Locale.getDefault(), "%.1f", it))
+                        append(" ")
+                        appendInlineContent(id = "star")
+                    }
+                },
+                criticRating?.takeIf { DisplayToggle.CRITIC_RATING in enabled }?.let {
+                    buildAnnotatedString {
+                        append("${it.toInt()}%")
+                        append(" ")
+                        appendInlineContent(id = if (it >= 60f) "fresh" else "rotten")
+                    }
+                },
+            )
+        }
+    if (ratings.isEmpty()) return
+    val inlineContentMap = rememberQuickDetailsContentMap(textStyle)
+    OnBackdropHeader {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier,
+        ) {
+            ratings.forEachIndexed { index, rating ->
+                if (index > 0) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(1.dp)
+                                .height(dividerHeight)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
+                    )
+                }
+                QuickDetailsText(rating, textStyle = textStyle, inlineContentMap = inlineContentMap)
+            }
+        }
+    }
+}

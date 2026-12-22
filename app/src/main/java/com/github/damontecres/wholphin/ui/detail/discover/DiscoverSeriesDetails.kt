@@ -1,34 +1,20 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
 import android.content.res.Resources
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.TvDetails
@@ -36,6 +22,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
+import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.data.model.canRequestTv
@@ -45,37 +32,20 @@ import com.github.damontecres.wholphin.services.SeerrUserConfig
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
-import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
-import com.github.damontecres.wholphin.ui.cards.DiscoverPersonRow
-import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
-import com.github.damontecres.wholphin.ui.components.GenreText
-import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
-import com.github.damontecres.wholphin.ui.components.OverviewText
-import com.github.damontecres.wholphin.ui.components.QuickDetailsText
-import com.github.damontecres.wholphin.ui.components.TitleOrLogo
-import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
-import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
-import com.github.damontecres.wholphin.ui.formatDuration
-import com.github.damontecres.wholphin.ui.letNotEmpty
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.listToDotString
 import com.github.damontecres.wholphin.ui.nav.Destination
-import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
-import com.github.damontecres.wholphin.ui.rememberInt
-import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.Spacing
-import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
-import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.successValue
-import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
-import kotlin.time.Duration.Companion.minutes
+import java.util.Locale
 
 @Composable
 fun DiscoverSeriesDetails(
@@ -88,15 +58,15 @@ fun DiscoverSeriesDetails(
         ),
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val state by viewModel.state.collectAsState()
     val requestEnabled by viewModel.requestEnabled.collectAsState()
     val request4kEnabled by viewModel.request4kEnabled.collectAsState()
 
-    var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var seasonDialog by remember { mutableStateOf<DialogParams?>(null) }
     var moreDialog by remember { mutableStateOf<DialogParams?>(null) }
     var showRequestSeasonDialog by remember { mutableStateOf(false) }
+    // The season picked in the seasons row, ticked when the request dialog opens
+    var preselectedSeason by remember { mutableStateOf<Int?>(null) }
 
     when (val st = state.tvSeries) {
         is DataLoadingState.Error -> {
@@ -121,8 +91,11 @@ fun DiscoverSeriesDetails(
                 canCancel = state.canCancelRequest,
                 seasons = state.seasons,
                 people = state.people,
+                crew = state.crew,
                 similar = state.similar,
                 recommended = state.recommended,
+                posterUrl = destination.item.posterUrl,
+                backdropUrls = state.backdrops,
                 modifier = modifier,
                 onClickItem = { index, item ->
                     viewModel.navigateTo(Destination.DiscoveredItem(item))
@@ -133,22 +106,25 @@ fun DiscoverSeriesDetails(
                 goToOnClick = {
                     viewModel.goTo(item.mediaInfo, BaseItemKind.SERIES)
                 },
-                overviewOnClick = {
-                    overviewDialog =
-                        ItemDetailsDialogInfo(
-                            title = item.name ?: resources.getString(R.string.unknown),
-                            overview = item.overview,
-                            genres = item.genres?.mapNotNull { it.name }.orEmpty(),
-                            files = listOf(),
-                        )
-                },
                 trailerOnClick = {
                     TrailerService.onClick(context, it, viewModel::navigateTo)
                 },
                 trailers = state.trailers,
                 requestOnClick = {
                     viewModel.requestOnClick()
+                    preselectedSeason = null
                     showRequestSeasonDialog = true
+                },
+                seasonCards = state.seasonCards,
+                onClickSeason = { season ->
+                    if (season.availability == SeerrAvailability.AVAILABLE) {
+                        // Already in the library: to the series there
+                        viewModel.goTo(item.mediaInfo, BaseItemKind.SERIES)
+                    } else {
+                        viewModel.requestOnClick()
+                        preselectedSeason = season.seasonNumber
+                        showRequestSeasonDialog = true
+                    }
                 },
                 cancelOnClick = {
                     item.id?.let { viewModel.cancelRequest(it) }
@@ -160,13 +136,6 @@ fun DiscoverSeriesDetails(
                 toggleBlocklistOnClick = { viewModel.toggleBlocklist() },
             )
         }
-    }
-    overviewDialog?.let { info ->
-        ItemDetailsDialog(
-            info = info,
-            showFilePath = false,
-            onDismissRequest = { overviewDialog = null },
-        )
     }
     seasonDialog?.let { params ->
         DialogPopup(
@@ -202,16 +171,10 @@ fun DiscoverSeriesDetails(
             loading = state.profileLoading,
             data = state.requestData,
             onDismissRequest = { showRequestSeasonDialog = false },
+            preselectedSeason = preselectedSeason,
         )
     }
 }
-
-private const val HEADER_ROW = 0
-private const val SEASONS_ROW = HEADER_ROW + 1
-private const val PEOPLE_ROW = SEASONS_ROW + 1
-private const val EXTRAS_ROW = PEOPLE_ROW + 1
-private const val SIMILAR_ROW = EXTRAS_ROW + 1
-private const val RECOMMENDED_ROW = SIMILAR_ROW + 1
 
 @Composable
 fun DiscoverSeriesDetailsContent(
@@ -226,10 +189,15 @@ fun DiscoverSeriesDetailsContent(
     recommended: List<DiscoverItem>,
     trailers: List<Trailer>,
     people: List<DiscoverItem>,
+    crew: List<DiscoverItem>,
+    posterUrl: String?,
+    // Up to five backdrops, for the thumbnails and the slideshow
+    backdropUrls: List<String>,
+    seasonCards: List<DiscoverSeasonCard>,
+    onClickSeason: (DiscoverSeasonCard) -> Unit,
     requestOnClick: () -> Unit,
     cancelOnClick: () -> Unit,
     trailerOnClick: (Trailer) -> Unit,
-    overviewOnClick: () -> Unit,
     goToOnClick: () -> Unit,
     moreOnClick: () -> Unit,
     onClickItem: (Int, DiscoverItem) -> Unit,
@@ -239,263 +207,140 @@ fun DiscoverSeriesDetailsContent(
     toggleBlocklistOnClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-
-    var position by rememberInt()
-    val focusRequesters = remember { List(RECOMMENDED_ROW + 1) { FocusRequester() } }
-    val playFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        focusRequesters.getOrNull(position)?.tryRequestFocus()
-    }
-    var moreDialog by remember { mutableStateOf<DialogParams?>(null) }
-
-    Box(
-        modifier = modifier,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-        ) {
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-                modifier = Modifier,
-            ) {
-                item {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
+    val canRequest = userConfig.canRequestTv
+    val canManageBlocklist = userConfig.hasPermission(SeerrPermission.MANAGE_BLOCKLIST)
+    val text = rememberDiscoverSeriesText(series, rating)
+    // The slide the slideshow is open on: 0 the text, 1 and up the backdrops
+    var slideshowStart by remember { mutableStateOf<Int?>(null) }
+    DiscoverDetailsLayout(
+        front = { frontModifier, buttonsModifier, onFocusChanged ->
+            DiscoverFrontPage(
+                type = SeerrItemType.TV,
+                text = text,
+                showLogo = preferences.appPreferences.interfacePreferences.showLogos,
+                posterUrl = posterUrl,
+                backdropUrls = backdropUrls,
+                buttons = { mod ->
+                    ExpandableDiscoverButtons(
+                        availability = availability,
+                        requestOnClick = requestOnClick,
+                        pendingOnClick = requestOnClick,
+                        cancelOnClick = cancelOnClick,
+                        moreOnClick = moreOnClick,
+                        goToOnClick = goToOnClick,
+                        toggleBlocklistOnClick = toggleBlocklistOnClick,
+                        buttonOnFocusChanged = onFocusChanged,
+                        canRequest = canRequest,
+                        canCancel = canCancel,
+                        canManageBlocklist = canManageBlocklist,
+                        trailers = trailers,
+                        trailerOnClick = trailerOnClick,
+                        // Room for the focused button to grow, moved back so the button
+                        // lines up with the text, as on the app's own pages
+                        startPadding = Spacing.sm,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .bringIntoViewRequester(bringIntoViewRequester),
-                    ) {
-                        DiscoverSeriesDetailsHeader(
-                            series = series,
-                            rating = rating,
-                            overviewOnClick = overviewOnClick,
-                            showLogo = preferences.appPreferences.interfacePreferences.showLogos,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = HeaderUtils.topPadding, bottom = Spacing.md),
-                        )
-                        ExpandableDiscoverButtons(
-                            availability = availability,
-                            requestOnClick = requestOnClick,
-                            pendingOnClick = requestOnClick,
-                            cancelOnClick = cancelOnClick,
-                            moreOnClick = moreOnClick,
-                            goToOnClick = goToOnClick,
-                            toggleBlocklistOnClick = toggleBlocklistOnClick,
-                            buttonOnFocusChanged = {
-                                if (it.isFocused) {
-                                    position = HEADER_ROW
-                                    scope.launch(ExceptionHandler()) {
-                                        bringIntoViewRequester.bringIntoView()
-                                    }
-                                }
-                            },
-                            canRequest = userConfig.canRequestTv,
-                            canCancel = canCancel,
-                            canManageBlocklist = userConfig.hasPermission(SeerrPermission.MANAGE_BLOCKLIST),
-                            trailers = trailers,
-                            trailerOnClick = trailerOnClick,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = Spacing.md)
-                                    .focusRequester(focusRequesters[HEADER_ROW]),
-                        )
-                    }
+                            mod
+                                .then(buttonsModifier)
+                                .offset(x = -Spacing.sm),
+                    )
+                },
+                onOpenSlide = { slideshowStart = it },
+                onFocusChanged = onFocusChanged,
+                modifier = frontModifier,
+            )
+        },
+        // One card per season, so each season can be requested on its own
+        firstRow =
+            seasonCards.takeIf { it.isNotEmpty() }?.let {
+                @Composable { rowModifier: Modifier ->
+                    DiscoverItemRow(
+                        title = stringResource(R.string.tv_seasons),
+                        items = seasonCards.map { it.item },
+                        onClickItem = { index, _ -> seasonCards.getOrNull(index)?.let(onClickSeason) },
+                        onLongClickItem = { _, _ -> },
+                        modifier = rowModifier,
+                    )
                 }
-//                item {
-//                    ItemRow(
-//                        title = stringResource(R.string.tv_seasons) + " (${seasons.size})",
-//                        items = seasons,
-//                        onClickItem = { index, item ->
-//                            position = SEASONS_ROW
-// //                            onClickItem.invoke(index, item)
-//                        },
-//                        onLongClickItem = { index, item ->
-//                            position = SEASONS_ROW
-//                        },
-//                        modifier =
-//                            Modifier
-//                                .fillMaxWidth()
-//                                .focusRequester(focusRequesters[SEASONS_ROW]),
-//                        cardContent = @Composable { index, item, mod, onClick, onLongClick ->
-//                            SeasonCard(
-//                                item = item,
-//                                onClick = onClick,
-//                                onLongClick = onLongClick,
-//                                imageHeight = Cards.height2x3,
-//                                imageWidth = Dp.Unspecified,
-//                                showImageOverlay = true,
-//                                modifier = mod,
-//                            )
-//                        },
-//                    )
-//                }
-                if (people.isNotEmpty()) {
-                    item {
-                        DiscoverPersonRow(
-                            people = people,
-                            onClick = {
-                                position = PEOPLE_ROW
-                                onClickPerson.invoke(it)
-                            },
-                            onLongClick = { index, person ->
-                                position = PEOPLE_ROW
-                                onLongClickPerson.invoke(index, person)
-                            },
-                            modifier = Modifier.focusRequester(focusRequesters[PEOPLE_ROW]),
-                        )
-                    }
-                }
-                if (similar.isNotEmpty()) {
-                    item {
-                        ItemRow(
-                            title = stringResource(R.string.more_like_this),
-                            items = similar,
-                            onClickItem = { index, item ->
-                                position = SIMILAR_ROW
-                                onClickItem.invoke(index, item)
-                            },
-                            onLongClickItem = { index, similar ->
-                                position = SIMILAR_ROW
-                                onLongClickSimilar.invoke(index, similar)
-                            },
-                            cardContent = { index, item, mod, onClick, onLongClick ->
-                                DiscoverItemCard(
-                                    item = item,
-                                    onClick = onClick,
-                                    onLongClick = onLongClick,
-                                    showOverlay = true,
-                                    modifier = mod,
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(focusRequesters[SIMILAR_ROW]),
-                        )
-                    }
-                }
-                if (recommended.isNotEmpty()) {
-                    item {
-                        ItemRow(
-                            title = stringResource(R.string.recommended),
-                            items = recommended,
-                            onClickItem = { index, item ->
-                                position = RECOMMENDED_ROW
-                                onClickItem.invoke(index, item)
-                            },
-                            onLongClickItem = { index, similar ->
-                                position = RECOMMENDED_ROW
-                                onLongClickSimilar.invoke(index, similar)
-                            },
-                            cardContent = { index, item, mod, onClick, onLongClick ->
-                                DiscoverItemCard(
-                                    item = item,
-                                    onClick = onClick,
-                                    onLongClick = onLongClick,
-                                    showOverlay = true,
-                                    modifier = mod,
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(focusRequesters[RECOMMENDED_ROW]),
-                        )
-                    }
-                }
-            }
-        }
-    }
-    moreDialog?.let { params ->
-        DialogPopup(
-            showDialog = true,
-            title = params.title,
-            dialogItems = params.items,
-            onDismissRequest = { moreDialog = null },
-            dismissOnClick = true,
-            waitToLoad = params.fromLongClick,
+            },
+        cast = people,
+        crew = crew,
+        similar = similar,
+        recommended = recommended,
+        onClickItem = onClickItem,
+        onClickPerson = onClickPerson,
+        onLongClickPerson = onLongClickPerson,
+        onLongClickSimilar = onLongClickSimilar,
+        modifier = modifier,
+    )
+    slideshowStart?.let { start ->
+        DiscoverSlideshow(
+            text = text,
+            backdropUrls = backdropUrls,
+            startSlide = start,
+            onDismissRequest = { slideshowStart = null },
         )
     }
 }
 
+/**
+ * The text about a Discover series for its front page and slideshow: the title (or the library's
+ * logo), "2025 · 2 seasons · Network · TV-MA" with the ratings, the genres, the tagline and the plot
+ */
 @Composable
-fun DiscoverSeriesDetailsHeader(
+fun rememberDiscoverSeriesText(
     series: TvDetails,
     rating: DiscoverRating?,
-    overviewOnClick: () -> Unit,
-    showLogo: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    OnBackdropHeader {
-        val imageUrlService = LocalImageUrlService.current
-        val logoImageUrl =
-            remember(series) {
-                series.mediaInfo?.jellyfinId?.let {
-                    imageUrlService.getItemImageUrl(it, ImageType.LOGO)
-                }
+): DiscoverText {
+    val imageUrlService = LocalImageUrlService.current
+    val resources = LocalResources.current
+    return remember(series, rating, resources) {
+        val seasonCount =
+            series.seasons
+                ?.count { (it.seasonNumber ?: 0) > 0 }
+                ?.takeIf { it > 0 }
+                ?: series.numberOfSeason
+        // The genres have their own line under this one
+        val details =
+            buildList {
+                series.firstAirDate
+                    ?.take(4)
+                    ?.takeIf { it.length == 4 }
+                    ?.let(::add)
+                seasonCount
+                    ?.takeIf { it > 0 }
+                    ?.let { add(resources.getQuantityString(R.plurals.season_count, it, it)) }
+                series.networks
+                    ?.firstOrNull()
+                    ?.name
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::add)
+                val contentRatings = series.contentRatings?.results
+                (
+                    contentRatings?.firstOrNull { it.iso31661 == Locale.getDefault().country }
+                        ?: contentRatings?.firstOrNull { it.iso31661 == Locale.US.country }
+                        ?: contentRatings?.firstOrNull()
+                )?.rating
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::add)
+            }.let {
+                listToDotString(
+                    it,
+                    rating?.audienceRating,
+                    rating?.criticRating?.toFloat(),
+                )
             }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            modifier = modifier,
-        ) {
-            TitleOrLogo(
-                title = series.name,
-                logoImageUrl = logoImageUrl,
-                showLogo = showLogo,
-                modifier =
-                    Modifier
-                        .fillMaxWidth(.75f)
-                        .padding(start = HeaderUtils.startPadding),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                modifier = Modifier.fillMaxWidth(.60f),
-            ) {
-                val resources = LocalResources.current
-                val details =
-                    remember(series, rating, resources) {
-                        buildList {
-                            series.firstAirDate?.let(::add)
-                            series.episodeRunTime
-                                ?.average()
-                                ?.takeIf { !it.isNaN() && it > 0 }
-                                ?.minutes
-                                ?.roundMinutes
-                                ?.let { add(resources.formatDuration(it)) }
-                            // TODO
-                        }.let {
-                            listToDotString(
-                                it,
-                                rating?.audienceRating,
-                                rating?.criticRating?.toFloat(),
-                            )
-                        }
-                    }
-
-                QuickDetailsText(details, Modifier.padding(start = HeaderUtils.startPadding))
-                series.genres?.mapNotNull { it.name }?.letNotEmpty {
-                    GenreText(it, Modifier.padding(start = HeaderUtils.startPadding, bottom = Spacing.xs))
-                }
-                series.overview?.let { overview ->
-                    OverviewText(
-                        overview = overview,
-                        maxLines = 3,
-                        onClick = overviewOnClick,
-                        textBoxHeight = Dp.Unspecified,
-                    )
-                }
-            }
-        }
+        DiscoverText(
+            title = series.name,
+            logoUrl =
+                series.mediaInfo
+                    ?.jellyfinId
+                    ?.takeUnless { LogoLanguage.isNonLatinLanguage(series.originalLanguage) }
+                    ?.let { imageUrlService.getItemImageUrl(it, ImageType.LOGO) },
+            details = details,
+            genres = series.genres?.mapNotNull { it.name }.orEmpty(),
+            tagline = series.tagline?.takeIf { it.isNotBlank() },
+            plot = series.overview?.takeIf { it.isNotBlank() },
+        )
     }
 }
 

@@ -13,8 +13,10 @@ val MusicLibraryTabs = listOf(R.string.recommended, R.string.albums, R.string.ar
 // Followed by a tab for each recordings folder, which isn't known until the page loads
 val LiveTvTabs = listOf(R.string.tv_guide, R.string.tv_dvr_schedule)
 
+// The first tab is named like the library pages' first tab, since the page's label already says
+// Discover
 val DiscoverTabs =
-    listOf(R.string.discover, R.string.request, R.string.search, R.string.movies_title, R.string.tv_shows_title)
+    listOf(R.string.recommended, R.string.request, R.string.search, R.string.movies_title, R.string.tv_shows_title)
 
 /**
  * The tabs of this drawer item's page that are known before the page is opened, or null when they

@@ -20,11 +20,13 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.toLocalDate
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 
 @HiltViewModel(assistedFactory = DiscoverSeriesViewModel.Factory::class)
@@ -58,6 +61,7 @@ class DiscoverSeriesViewModel
         @param:ApplicationContext private val context: Context,
         private val navigationManager: NavigationManager,
         private val backdropService: BackdropService,
+        private val tmdbService: TmdbService,
         val serverRepository: ServerRepository,
         override val seerrService: SeerrService,
         override val seerrServerRepository: SeerrServerRepository,
@@ -108,6 +112,19 @@ class DiscoverSeriesViewModel
                     _state.update { it.copy(tvSeries = DataLoadingState.Success(tv)) }
                     val discoveredItem = seerrService.createDiscoverItem(tv)
                     backdropService.submit(discoveredItem)
+                    // Backdrops for the thumbnails and the slideshow, once per page
+                    if (state.value.backdrops.isEmpty()) {
+                        viewModelScope.launchIO {
+                            val backdrops =
+                                discoverBackdropUrls(
+                                    seerrService = seerrService,
+                                    tmdbService = tmdbService,
+                                    isSeries = true,
+                                    tmdbId = item.id,
+                                )
+                            _state.update { it.copy(backdrops = backdrops) }
+                        }
+                    }
 
                     updateSeasonStatus(tv)
                     updateAvailability()
@@ -139,16 +156,20 @@ class DiscoverSeriesViewModel
                             _state.update { it.copy(recommended = result) }
                         }
                     }
+                    // The cast and the people behind the camera in two rows, as on the
+                    // app's own detail pages
                     val people =
                         tv.credits
                             ?.cast
                             ?.map { seerrService.createDiscoverItem(it) }
-                            .orEmpty() +
-                            tv.credits
-                                ?.crew
-                                ?.map { seerrService.createDiscoverItem(it) }
-                                .orEmpty()
-                    _state.update { it.copy(people = people) }
+                            .orEmpty()
+                    val crew =
+                        tv.credits
+                            ?.crew
+                            ?.map { seerrService.createDiscoverItem(it) }
+                            .orEmpty()
+                            .mergeJobs()
+                    _state.update { it.copy(people = people, crew = crew) }
 
                     val trailers =
                         tv.relatedVideos
@@ -301,11 +322,47 @@ class DiscoverSeriesViewModel
 //                    it.editable,
 //                )
 //            }
+            // The cards for the seasons row: the season's poster and air date, with its
+            // availability shown as on the other Discover cards
+            val seasonCards =
+                if (is4k) {
+                    null
+                } else {
+                    requestSeasons
+                        .sortedBy { it.season.seasonNumber ?: 0 }
+                        .mapNotNull { season ->
+                            season.season.seasonNumber?.let { number ->
+                                DiscoverSeasonCard(
+                                    seasonNumber = number,
+                                    availability = season.availability,
+                                    item =
+                                        DiscoverItem(
+                                            id = season.season.id ?: number,
+                                            type = SeerrItemType.TV,
+                                            title = season.season.name,
+                                            subtitle = null,
+                                            overview = season.season.overview,
+                                            availability = season.availability,
+                                            releaseDate = toLocalDate(season.season.airDate),
+                                            posterUrl =
+                                                seerrService.createImageUrl(
+                                                    ImageType.PRIMARY,
+                                                    season.season.posterPath,
+                                                    null,
+                                                ),
+                                            backDropUrl = null,
+                                            logoUrl = null,
+                                            jellyfinItemId = null,
+                                        ),
+                                )
+                            }
+                        }
+                }
             _state.update {
                 if (is4k) {
                     it.copy(seasons4k = requestSeasons)
                 } else {
-                    it.copy(seasons = requestSeasons)
+                    it.copy(seasons = requestSeasons, seasonCards = seasonCards.orEmpty())
                 }
             }
         }
@@ -467,12 +524,23 @@ data class DiscoverSeriesState(
     val rating: DiscoverRating? = null,
     val seasons: List<RequestSeason> = emptyList(),
     val seasons4k: List<RequestSeason> = emptyList(),
+    val seasonCards: List<DiscoverSeasonCard> = emptyList(),
     val trailers: List<Trailer> = emptyList(),
     val people: List<DiscoverItem> = emptyList(),
+    val crew: List<DiscoverItem> = emptyList(),
     val similar: List<DiscoverItem> = emptyList(),
     val recommended: List<DiscoverItem> = emptyList(),
     val canCancelRequest: Boolean = false,
+    // Up to five backdrops for the thumbnails and the slideshow
+    val backdrops: List<String> = emptyList(),
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
     val availability: SeerrAvailability = SeerrAvailability.UNKNOWN,
+)
+
+/** A card in the Discover series page's seasons row */
+data class DiscoverSeasonCard(
+    val seasonNumber: Int,
+    val availability: SeerrAvailability,
+    val item: DiscoverItem,
 )

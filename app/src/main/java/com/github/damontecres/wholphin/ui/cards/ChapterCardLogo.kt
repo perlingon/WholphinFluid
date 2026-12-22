@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,6 +23,7 @@ import coil3.request.ImageRequest
 import coil3.size.Scale
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
@@ -41,19 +43,35 @@ fun BoxScope.ChapterCardLogo(
 ) {
     val imageUrlService = LocalImageUrlService.current
     val context = LocalContext.current
-    // Which logo: for an episode its series' logo
-    val logo: Pair<UUID, String>? =
+    // Which logo (owner, tag, image index): for an episode its series' logo. For a title in a
+    // script most viewers can't read, one with readable Latin text is looked for among the logos,
+    // and without one there is no logo
+    val normalLogo: Triple<UUID, String?, Int?>? =
         remember(item.id) {
             if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) {
                 val seriesId = item.data.parentLogoItemId
                 val tag = item.data.parentLogoImageTag
-                if (seriesId != null && tag != null) seriesId to tag else null
+                if (seriesId != null && tag != null) Triple(seriesId, tag, null) else null
             } else {
                 item.data.imageTags
                     ?.get(ImageType.LOGO)
-                    ?.let { item.id to it }
+                    ?.let { Triple(item.id, it, null) }
             }
         }
+    val needsCheck = remember(item.id) { LogoLanguage.shouldHideLogo(item) }
+    val logoState by produceState(if (needsCheck) null else normalLogo, item.id) {
+        value =
+            if (needsCheck && normalLogo != null) {
+                when (val index = imageUrlService.readableLogoIndex(item)) {
+                    null -> null
+                    0 -> normalLogo
+                    else -> Triple(normalLogo.first, null, index)
+                }
+            } else {
+                normalLogo
+            }
+    }
+    val logo = logoState
     val partlyWatched = !item.played && item.playbackPosition > Duration.ZERO
     // The box's size in pixels, known after the first layout
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -73,6 +91,7 @@ fun BoxScope.ChapterCardLogo(
                         itemId = logo.first,
                         imageType = ImageType.LOGO,
                         tag = logo.second,
+                        imageIndex = logo.third,
                         maxWidth = width,
                         maxHeight = height,
                         format = ImageFormat.PNG,

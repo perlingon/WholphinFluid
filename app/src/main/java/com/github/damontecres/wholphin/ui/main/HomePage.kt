@@ -62,6 +62,7 @@ import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.data.model.QuickDetailsData
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.BannerCard
 import com.github.damontecres.wholphin.ui.cards.BannerCardWithTitle
@@ -83,6 +84,7 @@ import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
+import com.github.damontecres.wholphin.ui.components.rememberMovieQuickDetails
 import com.github.damontecres.wholphin.ui.components.rememberShortPlot
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
@@ -466,6 +468,11 @@ fun HomePageContent(
         FluidLayout.smallBackdrop = currentRowFocused
         onDispose { FluidLayout.smallBackdrop = false }
     }
+    // The home page's backdrop image sits a little higher than elsewhere
+    DisposableEffect(Unit) {
+        FluidLayout.homeBackdrop = true
+        onDispose { FluidLayout.homeBackdrop = false }
+    }
     // A new movie or series says so in the screen's corner, where the clock is
     val cornerItem = focusedItem?.takeIf { it.cardNoteInCorner }
     DisposableEffect(cornerItem) {
@@ -767,9 +774,16 @@ fun HomePageHeader(
         // The short plot from Media Insights when it has one
         overview = rememberShortPlot(item),
         overviewTwoLines = isEpisode,
-        quickDetails = item?.ui?.quickDetails,
-        timeRemaining = item?.timeRemainingOrRuntime,
-        endsAt = item?.data?.endDate,
+        // Movies: year, genres, age rating, ratings, then the length last
+        quickDetails =
+            if (item?.type == BaseItemKind.MOVIE) {
+                rememberMovieQuickDetails(item, withLength = true)
+            } else {
+                item?.ui?.quickDetails
+            },
+        // No end time for movies: the movie page shows it beside the play button
+        timeRemaining = item?.takeIf { it.type != BaseItemKind.MOVIE }?.timeRemainingOrRuntime,
+        endsAt = item?.takeIf { it.type != BaseItemKind.MOVIE }?.data?.endDate,
         showLogo = showLogo,
         logoImageUrl = rememberLogoUrl(item),
         logoMaxHeight = logoMaxHeight,
@@ -853,6 +867,22 @@ fun HomePageCardContent(
     viewOptions: HomeRowViewOptions,
     modifier: Modifier,
 ) {
+    // An episode card that shows the episode's own picture (not the series poster) is a 16:9 still,
+    // so a poster-shaped format makes no sense (e.g. a Next up row saved with the poster format)
+    val viewOptions =
+        remember(item?.type, viewOptions) {
+            if (item?.type == BaseItemKind.EPISODE &&
+                !viewOptions.useSeries &&
+                viewOptions.episodeAspectRatio == AspectRatio.TALL
+            ) {
+                viewOptions.copy(
+                    heightDp = Cards.HEIGHT_EPISODE,
+                    episodeAspectRatio = AspectRatio.WIDE,
+                )
+            } else {
+                viewOptions
+            }
+        }
     when (item?.type) {
         BaseItemKind.GENRE -> {
             GenreCard(

@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +80,7 @@ import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.components.CornerFade
 import com.github.damontecres.wholphin.ui.components.CornerLogo
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.components.SlideFadeVisibility
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -129,7 +131,8 @@ fun PlaybackOverlay(
     trickplayInfo: TrickplayInfoDto? = null,
     trickplayUrlFor: (Int) -> String? = { null },
     onClickPlaylist: (BaseItem) -> Unit = {},
-    videoAspectRatio: Float? = null,
+    // Width of the picture as shown (see displayedPictureWidth); null = 16:9 at screen height
+    pictureWidth: Dp? = null,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onCoveredHeightChange: (Dp) -> Unit = {},
     // Leaves the player, from the back button in the top corner
@@ -160,10 +163,10 @@ fun PlaybackOverlay(
     var titleHeight by remember { mutableStateOf(0.dp) }
 
     // The seek bar and controls never get wider than a 16:9 video, so they stay over the picture on ultrawide screens
-    val controlsMaxWidth = FluidLayout.videoWidth()
+    val controlsMaxWidth = pictureWidth ?: FluidLayout.videoWidth()
 
     // The logo, clock and the chapter & queue rows stay over the picture: a 16:9 area, or wider for an ultrawide video
-    val pictureMaxWidth = FluidLayout.playingVideoWidth(videoAspectRatio)
+    val pictureMaxWidth = pictureWidth ?: FluidLayout.videoWidth()
 
     // This will be calculated after composition
     var controllerHeight by remember { mutableStateOf(0.dp) }
@@ -466,7 +469,15 @@ fun PlaybackOverlay(
         }
 
         // Logo in the bottom start corner of the picture while paused with the controls hidden
-        val logoImageUrl = LocalImageUrlService.current.rememberImageUrl(item, ImageType.LOGO)
+        val imageUrlService = LocalImageUrlService.current
+        val normalLogoUrl = imageUrlService.rememberImageUrl(item, ImageType.LOGO)
+        val logoImageUrl by produceState<String?>(
+            if (LogoLanguage.shouldHideLogo(item)) null else normalLogoUrl,
+            item,
+            normalLogoUrl,
+        ) {
+            value = if (item != null) imageUrlService.readableLogoUrl(item, normalLogoUrl) else normalLogoUrl
+        }
         if (logoImageUrl.isNotNullOrBlank()) {
             Box(
                 modifier =

@@ -8,6 +8,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
+import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import kotlinx.coroutines.CancellationException
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
@@ -17,6 +18,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
+import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -362,6 +364,67 @@ class ImageUrlService
             )
         }
 
+        // Per logo owner: the index of the first logo with readable Latin text, empty if none
+        private val readableLogos = ConcurrentHashMap<UUID, Optional<Int>>()
+
+        /** Whose logos [item] shows: an episode's or season's series, else the item itself */
+        private fun logoOwner(item: BaseItem): UUID? =
+            if (item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.SEASON) item.data.seriesId else item.id
+
+        /**
+         * For an item whose title is not in Latin script (see [LogoLanguage]): the image index of
+         * the first of the owner's logos (an episode's series' logos) that has readable Latin
+         * text, e.g. an English logo next to a Chinese one. Null when there is none. When the
+         * check can't be made, 0 (the normal logo)
+         */
+        suspend fun readableLogoIndex(item: BaseItem): Int? {
+            val analyzer = chapterImageAnalyzer ?: return 0
+            val ownerId = logoOwner(item) ?: return null
+            readableLogos[ownerId]?.let { return it.orElse(null) }
+            val found =
+                try {
+                    api.imageApi
+                        .getItemImageInfos(ownerId)
+                        .content
+                        .filter { it.imageType == ImageType.LOGO }
+                        .map { it.imageIndex ?: 0 }
+                        .sorted()
+                        .firstOrNull { index ->
+                            val url =
+                                getItemImageUrl(
+                                    itemId = ownerId,
+                                    imageType = ImageType.LOGO,
+                                    maxWidth = LOGO_CHECK_WIDTH,
+                                    format = ImageFormat.PNG,
+                                    imageIndex = index.takeIf { it > 0 },
+                                )
+                            url != null && analyzer.hasLatinLogoText(url) == true
+                        }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not list logos for %s", ownerId)
+                    // Not saved, so it is tried again; meanwhile the logo is shown as it is
+                    return 0
+                }
+            readableLogos[ownerId] = Optional.ofNullable(found)
+            return found
+        }
+
+        /**
+         * The logo to show for [item]: its [normalUrl], or where the title is not in Latin script
+         * the first logo with readable text, or null (title as text) when there is none
+         */
+        suspend fun readableLogoUrl(
+            item: BaseItem,
+            normalUrl: String?,
+        ): String? {
+            if (normalUrl == null || !LogoLanguage.shouldHideLogo(item)) return normalUrl
+            val ownerId = logoOwner(item) ?: return null
+            val index = readableLogoIndex(item) ?: return null
+            return if (index == 0) normalUrl else getItemImageUrl(ownerId, ImageType.LOGO, imageIndex = index)
+        }
+
         fun getUserImageUrl(userId: UUID) = api.imageApi.getUserImageUrl(userId)
 
         /**
@@ -698,6 +761,9 @@ class ImageUrlService
 
         companion object {
             private const val QUALITY = 96
+
+            // Width logos are fetched at to read their text
+            private const val LOGO_CHECK_WIDTH = 600
 
             // Bars on neighbouring chapter images count as the same within this share of the
             // height (a guess)

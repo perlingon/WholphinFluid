@@ -36,11 +36,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.tv.material3.CardDefaults
@@ -60,7 +62,6 @@ import com.github.damontecres.wholphin.ui.formatSeasonNumber
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.isBackKey
-import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.rowHeadline
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -231,8 +232,12 @@ fun QueueRowOverlay(
         // the headings in ChapterRowOverlay
         val headlineStyle = MaterialTheme.typography.rowHeadline
         val headlineColor = Color.Unspecified // Color.Unspecified = the theme's text color
-        // Gap between the left edge of the screen and the heading, outside the picture's width
-        val headlineInset = maxOf(FluidLayout.leftMargin(), Spacing.xl)
+        // Gap between the left edge of the picture (as shown, rowMaxWidth wide) and the heading, so the
+        // heading follows the picture when the video is zoomed or has another width
+        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+        val headlineInset =
+            (if (rowMaxWidth.isSpecified) ((screenWidth - rowMaxWidth) / 2).coerceAtLeast(0.dp) else 0.dp) +
+                Spacing.xl
         // Card image height, gap between cards and the outline on the playing episode
         val cardImageHeight = 112.dp
         val cardGap = Spacing.sm

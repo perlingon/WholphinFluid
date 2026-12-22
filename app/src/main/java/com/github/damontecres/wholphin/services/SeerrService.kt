@@ -23,11 +23,15 @@ import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
 import com.github.damontecres.wholphin.ui.formatBytes
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.toLocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
+import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -109,16 +113,18 @@ class SeerrService
                     ?.toIntOrNull()
                     ?.let {
                         when (item.type) {
+                            // TMDB's recommendations (what viewers of this title also watched),
+                            // which match better than its "similar" list
                             BaseItemKind.MOVIE -> {
                                 api.moviesApi
-                                    .movieMovieIdSimilarGet(movieId = it)
+                                    .movieMovieIdRecommendationsGet(movieId = it, page = 1)
                                     .results
                                     ?.map { createDiscoverItem(it) }
                             }
 
                             BaseItemKind.SERIES, BaseItemKind.SEASON, BaseItemKind.EPISODE -> {
                                 api.tvApi
-                                    .tvTvIdSimilarGet(tvId = it)
+                                    .tvTvIdRecommendationsGet(tvId = it, page = 1)
                                     .results
                                     ?.map { createDiscoverItem(it) }
                             }
@@ -139,20 +145,72 @@ class SeerrService
         /**
          * Get the combined movie & TV credits of a person as [DiscoverItem]s
          *
-         * The two lists returned by the API are merged, de-duplicated by id since a person can be
-         * both cast and crew on the same title, and sorted by release date descending with undated
-         * entries last
+         * The credits are narrowed to what the person is mainly known for (see
+         * [PersonCreditFilter]), de-duplicated by type and id since a person can have several
+         * credits on the same title, and sorted by release date descending with undated entries last
          */
         suspend fun personCredits(personId: Int): List<DiscoverItem> =
-            api.personApi
-                .personPersonIdCombinedCreditsGet(personId = personId)
-                .let { credits ->
-                    val cast = credits.cast?.map { createDiscoverItem(it) }.orEmpty()
-                    val crew = credits.crew?.map { createDiscoverItem(it) }.orEmpty()
-                    (cast + crew)
-                        .distinctBy { it.id }
-                        .sortedByDescending { it.releaseDate }
-                }
+            personDiscoverGroups(personId, secondGroup = false).firstOrNull()?.items.orEmpty()
+
+        /**
+         * A library person's Discover rows (see [personDiscoverGroups]), or null when Seerr isn't
+         * active or the person has no TMDB id
+         */
+        suspend fun personDiscoverGroups(person: BaseItem): List<PersonDiscoverGroup>? =
+            if (active.first()) {
+                person.data.providerIds
+                    ?.get("Tmdb")
+                    ?.toIntOrNull()
+                    ?.let { personDiscoverGroups(it, secondGroup = true) }
+            } else {
+                null
+            }
+
+        /**
+         * A person's credits for Discover rows: their main department first, then, with
+         * [secondGroup], another department they have enough titles in (see
+         * [PersonCreditFilter.groups]). Each sorted by release date descending, undated last
+         */
+        suspend fun personDiscoverGroups(
+            personId: Int,
+            secondGroup: Boolean,
+        ): List<PersonDiscoverGroup> =
+            coroutineScope {
+                val knownFor =
+                    async {
+                        try {
+                            api.personApi.personPersonIdGet(personId = personId).knownForDepartment
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "Could not get person details for %s", personId)
+                            null
+                        }
+                    }
+                val credits = api.personApi.personPersonIdCombinedCreditsGet(personId = personId)
+                val all =
+                    credits.cast
+                        .orEmpty()
+                        .filter { it.id != null }
+                        .map { it.toPersonCredit() } +
+                        credits.crew
+                            .orEmpty()
+                            .filter { it.id != null }
+                            .map { it.toPersonCredit() }
+                PersonCreditFilter
+                    .groups(all, knownFor.await())
+                    .let { if (secondGroup) it else it.take(1) }
+                    .map { (department, group) ->
+                        PersonDiscoverGroup(
+                            department = department,
+                            items =
+                                group
+                                    .map { createDiscoverItem(it.value) }
+                                    .distinctBy { it.type to it.id }
+                                    .sortedByDescending { it.releaseDate },
+                        )
+                    }
+            }
 
         /**
          * Create a [DiscoverItem] for a person in the library so that the full grid of their
@@ -499,8 +557,40 @@ class SeerrService
             )
     }
 
+private fun CreditCast.toPersonCredit(): PersonCredit<Any> =
+    PersonCredit(
+        id = id!!,
+        mediaType = mediaType,
+        department = PersonCreditFilter.ACTING,
+        job = null,
+        character = character,
+        genreIds = genreIds.orEmpty(),
+        voteCount = voteCount ?: 0,
+        adult = adult == true,
+        value = this,
+    )
+
+private fun CreditCrew.toPersonCredit(): PersonCredit<Any> =
+    PersonCredit(
+        id = id!!,
+        mediaType = mediaType,
+        department = department ?: "",
+        job = job,
+        character = null,
+        genreIds = genreIds.orEmpty(),
+        voteCount = voteCount ?: 0,
+        adult = adult == true,
+        value = this,
+    )
+
 val MediaInfo.jellyfinId: UUID?
     get() = jellyfinMediaId4k?.toUUIDOrNull() ?: jellyfinMediaId?.toUUIDOrNull()
 
 val MediaInfo.jellyfinIdAsString: String?
     get() = jellyfinMediaId4k ?: jellyfinMediaId
+
+/** One of a person's Discover rows: the credits of one department (TMDB's name, such as "Directing") */
+data class PersonDiscoverGroup(
+    val department: String,
+    val items: List<DiscoverItem>,
+)

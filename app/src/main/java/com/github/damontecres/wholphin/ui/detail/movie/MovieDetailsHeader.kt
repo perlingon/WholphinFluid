@@ -9,12 +9,11 @@ import androidx.compose.ui.Modifier
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.UserPreferences
-import com.github.damontecres.wholphin.ui.components.GenreText
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
-import com.github.damontecres.wholphin.ui.letNotEmpty
+import com.github.damontecres.wholphin.ui.components.rememberMovieQuickDetails
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.theme.Spacing
 
@@ -46,16 +45,14 @@ fun MovieDetailsHeader(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.fillMaxWidth(.60f),
             ) {
-                // The time left and end time sit beside the play button instead
+                // One line: year, genres, age rating and the ratings. The time left and end time
+                // sit beside the play button instead
+                val details = rememberMovieQuickDetails(movie, withLength = false)
                 QuickDetails(
-                    movie.ui.quickDetails.let { it.copy(basic = it.basicWithoutRuntime) },
+                    details,
                     null,
                     Modifier.padding(start = HeaderUtils.startPadding),
                 )
-
-                dto.genres?.letNotEmpty {
-                    GenreText(it, Modifier.padding(start = HeaderUtils.startPadding))
-                }
 
                 VideoStreamDetails(
                     chosenStreams = chosenStreams,

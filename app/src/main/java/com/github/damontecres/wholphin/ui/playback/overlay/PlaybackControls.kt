@@ -97,9 +97,12 @@ import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
+import com.github.damontecres.wholphin.ui.playback.LocalVideoSizeCycle
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
 import com.github.damontecres.wholphin.ui.playback.insetFromSide
 import com.github.damontecres.wholphin.ui.playback.rememberPictureSideInsetPx
+import com.github.damontecres.wholphin.ui.playback.videoSizeIcon
+import com.github.damontecres.wholphin.ui.playback.videoSizeLabel
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.skipStringRes
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -546,6 +549,23 @@ fun LeftPlaybackButtons(
         modifier = modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(buttonGap),
     ) {
+        // Loops the size modes; sits left of Adjust video
+        val sizeCycle = LocalVideoSizeCycle.current
+        if (sizeCycle != null) {
+            PlayerLabelButton(
+                label = stringResource(videoSizeLabel(sizeCycle.current)),
+                onClick = {
+                    onControllerInteraction.invoke()
+                    sizeCycle.onCycle()
+                },
+                onControllerInteraction = onControllerInteraction,
+                buttonSize = buttonSize,
+                iconSize = iconSize,
+                containerColor = containerColor,
+            ) {
+                Icon(painter = painterResource(videoSizeIcon(sizeCycle.current)), contentDescription = null, modifier = it)
+            }
+        }
         PlayerLabelButton(
             label = stringResource(R.string.adjust_video),
             onClick = {

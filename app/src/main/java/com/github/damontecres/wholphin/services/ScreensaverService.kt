@@ -283,7 +283,11 @@ class ScreensaverService
                                     } else {
                                         item.title
                                     }
-                                val logoUrl = imageUrlService.getItemImageUrl(item, ImageType.LOGO)
+                                val logoUrl =
+                                    imageUrlService.readableLogoUrl(
+                                        item,
+                                        imageUrlService.getItemImageUrl(item, ImageType.LOGO),
+                                    )
                                 if (backdropUrl != null) {
                                     context.imageLoader
                                         .enqueue(

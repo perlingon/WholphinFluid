@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -51,12 +52,16 @@ class CarouselTabFocus internal constructor(
         private set
 
     /** Whether focus has been put on the page navigation since the page opened */
-    internal var tabsFocused = false
+    internal var tabsFocused by mutableStateOf(false)
+
+    /** Whether the user has moved on from the page navigation into the carousels */
+    internal var userMoved = false
 
     /** The carousel with focus, or -1 */
     var row by mutableIntStateOf(-1)
 
     fun focusFirstCarousel(): Boolean {
+        userMoved = true
         focusFirstItem++
         return true
     }
@@ -104,7 +109,22 @@ fun rememberCarouselTabFocus(): CarouselTabFocus {
 fun FocusPageNavigationOnOpen(
     focus: CarouselTabFocus,
     tab: TabDetails,
+    showTabs: () -> Unit = {},
 ) {
+    val currentShowTabs by rememberUpdatedState(showTabs)
+    // A carousel taking focus by itself while the page opens (as its rows load) gives it back to
+    // the page navigation's button, until the user has moved down into the carousels
+    LaunchedEffect(focus.row, focus.tabsFocused) {
+        if (focus.takeFocus || !focus.tabsFocused || focus.userMoved || focus.row < 0) return@LaunchedEffect
+        currentShowTabs()
+        repeat(30) {
+            withFrameNanos { }
+            if (tab.tabFocusRequester.tryRequestFocus()) {
+                focus.row = -1
+                return@LaunchedEffect
+            }
+        }
+    }
     val menuOpen = LocalNavDrawerOpen.current
     LaunchedEffect(menuOpen) {
         if (focus.takeFocus || focus.tabsFocused || menuOpen) return@LaunchedEffect

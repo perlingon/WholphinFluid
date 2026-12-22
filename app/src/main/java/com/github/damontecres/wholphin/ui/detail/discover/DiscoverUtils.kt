@@ -5,19 +5,24 @@ import com.github.damontecres.wholphin.api.seerr.BlocklistApi.MediaTypeBlocklist
 import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.api.seerr.model.Blocklist
 import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
+import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.TmdbService
+import com.github.damontecres.wholphin.services.crewJobRank
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.services.jellyfinIdAsString
+import com.github.damontecres.wholphin.services.orderCrew
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.showToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 
 suspend fun getDiscoverRating(
@@ -115,3 +120,42 @@ suspend fun DiscoverViewModel.toggleBlocklist(
         }
     }
 }
+
+/**
+ * The "Behind the camera" row: one card per person with their jobs joined, such as "Director &
+ * Writer", directors first, then writers, the director of photography, producers, editors,
+ * composers, production and costume design and special or visual effects, a few of each.
+ * A person is placed by their first job in that order
+ */
+fun List<DiscoverItem>.mergeJobs(): List<DiscoverItem> =
+    orderCrew(
+        personId = { it.id },
+        rank = { crewJobRank(it.subtitle) },
+        job = { it.subtitle },
+        withJobs = { item, jobs -> item.copy(subtitle = jobs) },
+    )
+
+/**
+ * Up to [MAX_DISCOVER_BACKDROPS] backdrop addresses for a Discover page: TMDB's backdrops without
+ * text, best rated first. Only with a TMDB key at build time; without one there are none
+ */
+suspend fun discoverBackdropUrls(
+    seerrService: SeerrService,
+    tmdbService: TmdbService,
+    isSeries: Boolean,
+    tmdbId: Int,
+): List<String> =
+    try {
+        val paths =
+            tmdbService
+                .backdropPaths(isSeries, tmdbId)
+                .orEmpty()
+                .distinct()
+                .take(MAX_DISCOVER_BACKDROPS)
+        paths.mapNotNull { seerrService.createImageUrl(ImageType.BACKDROP, it, null) }
+    } catch (ex: CancellationException) {
+        throw ex
+    } catch (ex: Exception) {
+        Timber.w(ex, "Error fetching backdrops for %s", tmdbId)
+        emptyList()
+    }

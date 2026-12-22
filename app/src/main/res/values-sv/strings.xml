@@ -746,11 +746,6 @@
     <string name="hdr10_plus_override">HDR10+</string>
     <string name="force_enable">Tvinga aktivering</string>
     <string name="force_disable">Tvinga avaktivering</string>
-    <string name="video_adjust_apply_to_season">Gäller hela säsongen</string>
-    <string name="video_adjust_on">På</string>
-    <string name="video_adjust_off">Av</string>
-    <string name="video_adjust_reset_episode">Återställ avsnitt</string>
-    <string name="video_adjust_reset_season">Återställ säsong</string>
     <string name="cast_title">Rollbesättning</string>
     <string name="behind_the_camera">Bakom kameran</string>
     <string name="cast_in_episode_title">Rollbesättning i detta avsnitt</string>
@@ -843,6 +838,11 @@
     <string name="person_guest_roles">Gästroller</string>
     <string name="person_directed_episodes">Regisserade avsnitt</string>
     <string name="person_often_directs">%1$s regisserar ofta</string>
+    <string name="discover_hide_in_library">Dölj titlar som redan finns i biblioteket</string>
+    <string name="discover_future_titles">Framtida titlar</string>
+    <string name="discover_future_show_separate">Visa i en egen karusell</string>
+    <string name="discover_future_hide_no_date">Dölj de utan releasedatum</string>
+    <string name="discover_future_hide_all">Dölj alla framtida titlar</string>
     <!-- WholphinFluid top menu and search side panel -->
     <string name="menu_start">Start</string>
     <string name="search_panel_placeholder">Sök film, serie, person</string>
@@ -941,4 +941,26 @@
     <string name="search_hint_released">%1$s släppt på %2$d0-talet</string>
     <string name="search_hint_person_decade">%1$s på %2$d0-talet</string>
     <string name="search_hint_set_in">%1$s som utspelar sig på %2$d0-talet</string>
+    <string name="discover_person_movies_acting">Upptäck fler filmer med %1$s</string>
+    <string name="discover_person_series_acting">Upptäck fler serier med %1$s</string>
+    <string name="discover_person_mixed_acting">Upptäck mer med %1$s</string>
+    <string name="discover_person_movies_directing">Upptäck fler filmer regisserade av %1$s</string>
+    <string name="discover_person_series_directing">Upptäck fler serier regisserade av %1$s</string>
+    <string name="discover_person_mixed_directing">Upptäck mer regisserat av %1$s</string>
+    <string name="discover_person_movies_writing">Upptäck fler filmer skrivna av %1$s</string>
+    <string name="discover_person_series_writing">Upptäck fler serier skrivna av %1$s</string>
+    <string name="discover_person_mixed_writing">Upptäck mer skrivet av %1$s</string>
+    <string name="discover_person_movies_camera">Upptäck fler filmer fotade av %1$s</string>
+    <string name="discover_person_series_camera">Upptäck fler serier fotade av %1$s</string>
+    <string name="discover_person_mixed_camera">Upptäck mer fotat av %1$s</string>
+    <string name="discover_person_movies_sound">Upptäck fler filmer med musik av %1$s</string>
+    <string name="discover_person_series_sound">Upptäck fler serier med musik av %1$s</string>
+    <string name="discover_person_mixed_sound">Upptäck mer med musik av %1$s</string>
+    <string name="discover_person_movies_production">Upptäck fler filmer producerade av %1$s</string>
+    <string name="discover_person_series_production">Upptäck fler serier producerade av %1$s</string>
+    <string name="discover_person_mixed_production">Upptäck mer producerat av %1$s</string>
+    <string name="discover_person_movies_editing">Upptäck fler filmer klippta av %1$s</string>
+    <string name="discover_person_series_editing">Upptäck fler serier klippta av %1$s</string>
+    <string name="discover_person_mixed_editing">Upptäck mer klippt av %1$s</string>
+    <string name="discover_person_other">Upptäck mer med %1$s</string>
 </resources>

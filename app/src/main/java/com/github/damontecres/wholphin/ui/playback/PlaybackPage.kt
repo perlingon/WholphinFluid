@@ -184,21 +184,12 @@ fun PlaybackPageContent(
 
     var playbackDialog by remember { mutableStateOf<PlaybackDialogType?>(null) }
 
-    var contentScale by remember(playerBackend) {
-        mutableStateOf(
-            if (playerBackend == PlayerBackend.MPV) {
-                ContentScale.FillBounds
-            } else {
-                prefs.globalContentScale.scale
-            },
-        )
-    }
     // Kodi-style zoom / pixel ratio / shift. ExoPlayer only: MPV handles aspect itself.
     val videoAdjustEnabled = player !is MpvPlayer
     val context = LocalContext.current
     val videoTransformStore = remember(context) { VideoTransformStore(context) }
     val currentMediaId = rememberCurrentMediaId(player)
-    // Episodes share their adjustment with the rest of the season
+    // Episodes without their own size inherit the series' latest one
     val currentSeasonId =
         remember(currentMediaId, state.episodeSeason, state.seriesEpisodes) {
             state.episodeSeason?.takeIf { it.first == currentMediaId }?.second
@@ -208,12 +199,29 @@ fun PlaybackPageContent(
                     ?.seasonId
                     ?.toString()
         }
-    var videoTransform by remember(currentMediaId, currentSeasonId) {
-        mutableStateOf(videoTransformStore.get(currentMediaId, currentSeasonId))
+    val currentSeriesId =
+        remember(currentMediaId, state.currentPlayback, state.seriesEpisodes) {
+            (
+                state.currentPlayback?.item?.takeIf { it.id.toString() == currentMediaId }
+                    ?: state.seriesEpisodes.firstOrNull { it.id.toString() == currentMediaId }
+            )?.data?.seriesId?.toString()
+        }
+    // Size mode and adjustment remembered for this item (or inherited, for an episode)
+    var videoSize by remember(playerBackend, currentMediaId, currentSeriesId, currentSeasonId) {
+        mutableStateOf(
+            if (playerBackend == PlayerBackend.MPV) {
+                VideoSizeSetting(ContentScale.FillBounds)
+            } else {
+                videoTransformStore.get(currentMediaId, currentSeriesId, currentSeasonId)
+            },
+        )
     }
-    var videoAdjustEpisodeOnly by remember(currentMediaId, currentSeasonId) {
-        // "Apply to this season" is on by default; off when this episode already has its own override
-        mutableStateOf(currentSeasonId != null && videoTransformStore.hasEpisodeOverride(currentMediaId))
+    val contentScale = videoSize.scale ?: prefs.globalContentScale.scale
+    val videoTransform = videoSize.transform
+
+    fun saveVideoSize(setting: VideoSizeSetting) {
+        videoSize = setting
+        videoTransformStore.put(currentMediaId, setting, currentSeriesId)
     }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     LaunchedEffect(playbackSpeed) { player.setPlaybackSpeed(playbackSpeed) }
@@ -228,11 +236,22 @@ fun PlaybackPageContent(
 
     var editingSubtitleStyle by remember { mutableStateOf<SubtitlePreferences?>(null) }
     val presentationState = rememberPresentationState(player, false)
-    val videoAspectRatio =
-        presentationState.videoSizeDp?.let { size -> if (size.height > 0f) size.width / size.height else null }
-    // The picture area: 16:9, or wider for an ultrawide video. Overlays, menus and subtitles stay inside it
-    val pictureWidth = FluidLayout.playingVideoWidth(videoAspectRatio)
-    val pictureSideInset = pictureSideInset(LocalConfiguration.current.screenWidthDp.dp, pictureWidth)
+    // The picture area is the width of the video as it is shown right now (content scale, zoom and
+    // pixel ratio included). Overlays, menus and subtitles stay inside it and follow it continuously
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    // Narrowest the overlay gets, so the controls still fit for a very narrow picture
+    val minPictureWidth = 640.dp
+    val pictureWidth =
+        displayedPictureWidth(
+            videoSize = presentationState.videoSizeDp,
+            screenWidth = screenWidthDp,
+            screenHeight = screenHeightDp,
+            contentScale = contentScale,
+            transform = if (videoAdjustEnabled && state.nextUp == null) videoTransform else VideoTransform.IDENTITY,
+            minWidth = minPictureWidth,
+        ) ?: FluidLayout.videoWidth()
+    val pictureSideInset = pictureSideInset(screenWidthDp, pictureWidth)
     val playbackState by rememberPlayerState(player)
     var showBuffering by remember { mutableStateOf(false) }
     LaunchedEffect(playbackState) {
@@ -343,7 +362,7 @@ fun PlaybackPageContent(
             }
 
             is PlaybackAction.Scale -> {
-                contentScale = it.scale
+                saveVideoSize(videoSize.copy(scale = it.scale))
             }
 
             PlaybackAction.ShowDebug -> {
@@ -536,66 +555,79 @@ fun PlaybackPageContent(
             // How much of the bottom of the screen the controls / seek preview cover, for the subtitles
             var overlayCoveredHeight by remember { mutableStateOf(0.dp) }
 
-            PlaybackOverlay(
-                modifier =
-                    Modifier
-                        .padding(WindowInsets.systemBars.asPaddingValues())
-                        .fillMaxSize()
-                        .background(Color.Transparent),
-                item = state.currentPlayback?.item,
-                player = player,
-                controllerViewState = controllerViewState,
-                showPlay = playPauseState.showPlay,
-                previousEnabled = true,
-                nextEnabled = state.hasNext,
-                seekEnabled = true,
-                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
-                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
-                skipBackOnResume = preferences.appPreferences.playbackPreferences.skipBackOnResume,
-                onPlaybackActionClick = onPlaybackActionClick,
-                onClickPlaybackDialogType = { playbackDialog = it },
-                onSeekBarChange = seekBarState::onValueChange,
-                showDebugInfo = showDebugInfo,
-                currentPlayback = state.currentPlayback,
-                chapters = state.currentMediaInfo.chapters,
-                trickplayInfo = state.currentMediaInfo.trickPlayInfo,
-                trickplayUrlFor = viewModel::getTrickplayUrl,
-                queue = remember(state.playlistIndex, state.playlist) { state.upcomingItems },
-                seriesEnded = state.seriesEnded,
-                seriesEpisodes = state.seriesEpisodes,
-                onClickEpisode = viewModel::playEpisode,
-                subtitleLabel =
-                    state.currentPlayback?.subtitleIndex.let { index ->
-                        when {
-                            index != null && index >= 0 -> {
-                                trackLabel(state.currentMediaInfo.subtitleStreams, index)
-                            }
+            // The size-mode button in the controls (ExoPlayer only)
+            val sizeCycle =
+                remember(contentScale, videoAdjustEnabled, videoSize, currentMediaId, currentSeriesId) {
+                    if (videoAdjustEnabled) {
+                        VideoSizeCycle(contentScale) {
+                            saveVideoSize(videoSize.copy(scale = nextVideoSize(contentScale)))
+                        }
+                    } else {
+                        null
+                    }
+                }
+            CompositionLocalProvider(LocalVideoSizeCycle provides sizeCycle) {
+                PlaybackOverlay(
+                    modifier =
+                        Modifier
+                            .padding(WindowInsets.systemBars.asPaddingValues())
+                            .fillMaxSize()
+                            .background(Color.Transparent),
+                    item = state.currentPlayback?.item,
+                    player = player,
+                    controllerViewState = controllerViewState,
+                    showPlay = playPauseState.showPlay,
+                    previousEnabled = true,
+                    nextEnabled = state.hasNext,
+                    seekEnabled = true,
+                    seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
+                    seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                    skipBackOnResume = preferences.appPreferences.playbackPreferences.skipBackOnResume,
+                    onPlaybackActionClick = onPlaybackActionClick,
+                    onClickPlaybackDialogType = { playbackDialog = it },
+                    onSeekBarChange = seekBarState::onValueChange,
+                    showDebugInfo = showDebugInfo,
+                    currentPlayback = state.currentPlayback,
+                    chapters = state.currentMediaInfo.chapters,
+                    trickplayInfo = state.currentMediaInfo.trickPlayInfo,
+                    trickplayUrlFor = viewModel::getTrickplayUrl,
+                    queue = remember(state.playlistIndex, state.playlist) { state.upcomingItems },
+                    seriesEnded = state.seriesEnded,
+                    seriesEpisodes = state.seriesEpisodes,
+                    onClickEpisode = viewModel::playEpisode,
+                    subtitleLabel =
+                        state.currentPlayback?.subtitleIndex.let { index ->
+                            when {
+                                index != null && index >= 0 -> {
+                                    trackLabel(state.currentMediaInfo.subtitleStreams, index)
+                                }
 
-                            index == TrackIndex.ONLY_FORCED -> {
-                                stringResource(R.string.only_forced_subtitles)
-                            }
+                                index == TrackIndex.ONLY_FORCED -> {
+                                    stringResource(R.string.only_forced_subtitles)
+                                }
 
-                            else -> {
-                                null
-                            }
-                        } ?: stringResource(R.string.subtitles_off)
+                                else -> {
+                                    null
+                                }
+                            } ?: stringResource(R.string.subtitles_off)
+                        },
+                    audioLabel =
+                        state.currentPlayback
+                            ?.audioIndex
+                            ?.let { trackLabel(state.currentMediaInfo.audioStreams, it) }
+                            ?: stringResource(R.string.audio),
+                    onBack = {
+                        player.stop()
+                        viewModel.navigationManager.goBack()
                     },
-                audioLabel =
-                    state.currentPlayback
-                        ?.audioIndex
-                        ?.let { trackLabel(state.currentMediaInfo.audioStreams, it) }
-                        ?: stringResource(R.string.audio),
-                onBack = {
-                    player.stop()
-                    viewModel.navigationManager.goBack()
-                },
-                onClickPlaylist = viewModel::playItemInPlaylist,
-                currentSegment = state.currentSegment?.segment,
-                showClock = preferences.appPreferences.interfacePreferences.showClock,
-                analyticsState = state.analyticsState,
-                videoAspectRatio = videoAspectRatio,
-                onCoveredHeightChange = { overlayCoveredHeight = it },
-            )
+                    onClickPlaylist = viewModel::playItemInPlaylist,
+                    currentSegment = state.currentSegment?.segment,
+                    showClock = preferences.appPreferences.interfacePreferences.showClock,
+                    analyticsState = state.analyticsState,
+                    pictureWidth = pictureWidth,
+                    onCoveredHeightChange = { overlayCoveredHeight = it },
+                )
+            }
 
             var subtitleStyleAppliedForHdr by remember { mutableStateOf(state.currentMediaInfo.videoStream?.hdr == true) }
             // Set by the subtitle style panel while it is open, so changes show without waiting for the saved preferences
@@ -898,11 +930,8 @@ fun PlaybackPageContent(
                         playbackSpeed = playbackSpeed,
                         contentScale = contentScale,
                         videoTransform = videoTransform,
-                        videoAdjustScope =
-                            VideoAdjustScope(
-                                isEpisode = currentSeasonId != null,
-                                episodeOnly = videoAdjustEpisodeOnly,
-                            ),
+                        videoSizeBase =
+                            videoSizeBase(presentationState.videoSizeDp, screenWidthDp, screenHeightDp, contentScale),
                         subtitleDelay = state.currentPlayback?.subtitleDelay ?: Duration.ZERO,
                         hasSubtitleDownloadPermission =
                             remember(userDto) { userDto?.policy?.let { it.isAdministrator || it.enableSubtitleManagement } == true },
@@ -954,31 +983,14 @@ fun PlaybackPageContent(
                 onVideoAdjustAction = { action ->
                     when (action) {
                         is VideoAdjustAction.Change -> {
-                            videoTransformStore.put(currentMediaId, action.transform, currentSeasonId, videoAdjustEpisodeOnly)
+                            saveVideoSize(videoSize.copy(transform = action.transform))
                         }
 
-                        is VideoAdjustAction.SetEpisodeOnly -> {
-                            videoAdjustEpisodeOnly = action.episodeOnly
-                            // Turning it on keeps the current picture as this episode's override;
-                            // turning it off drops the override, so the season's picture shows
-                            if (action.episodeOnly) {
-                                videoTransformStore.put(currentMediaId, videoTransform, currentSeasonId, episodeOnly = true)
-                            } else {
-                                videoTransformStore.resetEpisode(currentMediaId, currentSeasonId)
-                            }
-                        }
-
-                        VideoAdjustAction.ResetEpisode -> {
-                            videoTransformStore.resetEpisode(currentMediaId, currentSeasonId)
-                            videoAdjustEpisodeOnly = false
-                        }
-
-                        VideoAdjustAction.ResetSeason -> {
-                            videoTransformStore.resetSeason(currentSeasonId)
-                            videoAdjustEpisodeOnly = false
+                        VideoAdjustAction.Reset -> {
+                            videoTransformStore.reset(currentMediaId, currentSeriesId)
+                            videoSize = VideoSizeSetting.PLAIN
                         }
                     }
-                    videoTransform = videoTransformStore.get(currentMediaId, currentSeasonId)
                 },
                 enableSubtitleDelay = true,
                 enableVideoScale = videoAdjustEnabled,

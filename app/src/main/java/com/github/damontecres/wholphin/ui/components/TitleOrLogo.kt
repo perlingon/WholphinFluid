@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -169,22 +170,30 @@ fun TitleOrLogo(
 @Composable
 fun rememberLogoUrl(item: BaseItem?): String? {
     val imageUrlService = LocalImageUrlService.current
-    return remember(item?.id) {
-        if ((item?.type == BaseItemKind.EPISODE || item?.type == BaseItemKind.SEASON) &&
-            item.data.seriesId != null &&
-            item.data.parentLogoImageTag != null
-        ) {
-            imageUrlService.getItemImageUrl(
-                itemId = item.data.seriesId!!,
-                imageType = ImageType.LOGO,
-                tag = item.data.parentLogoImageTag.takeIf { item.data.parentLogoItemId == item.data.seriesId },
-            )
-        } else if (ImageType.LOGO in item?.data?.imageTags.orEmpty()) {
-            imageUrlService.getItemImageUrl(item, ImageType.LOGO)
-        } else {
-            null
+    val normal =
+        remember(item?.id) {
+            if ((item?.type == BaseItemKind.EPISODE || item?.type == BaseItemKind.SEASON) &&
+                item.data.seriesId != null &&
+                item.data.parentLogoImageTag != null
+            ) {
+                imageUrlService.getItemImageUrl(
+                    itemId = item.data.seriesId!!,
+                    imageType = ImageType.LOGO,
+                    tag = item.data.parentLogoImageTag.takeIf { item.data.parentLogoItemId == item.data.seriesId },
+                )
+            } else if (ImageType.LOGO in item?.data?.imageTags.orEmpty()) {
+                imageUrlService.getItemImageUrl(item, ImageType.LOGO)
+            } else {
+                null
+            }
         }
+    // For a title in a script most viewers can't read, no logo is shown until one with readable
+    // Latin text has been found among the item's logos
+    val needsCheck = remember(item?.id) { LogoLanguage.shouldHideLogo(item) }
+    val checked by produceState(if (needsCheck) null else normal, item?.id, normal) {
+        value = if (needsCheck && item != null) imageUrlService.readableLogoUrl(item, normal) else normal
     }
+    return checked
 }
 
 @Composable
