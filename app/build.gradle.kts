@@ -41,7 +41,7 @@ val localProperties =
 val extensionsRepoActive =
     // Blank counts as missing: CI passes an empty value when the secret isn't set
     providers.provider {
-        project.findProperty("WholphinExtensionsUsername")?.toString().isNullOrBlank().not()
+        !project.findProperty("WholphinExtensionsUsername")?.toString().isNullOrBlank()
     }
 
 // See https://issuetracker.google.com/issues/402800800
