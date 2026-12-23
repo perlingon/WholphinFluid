@@ -43,8 +43,13 @@ class DiskWarmupService
                 val url = (base.trimEnd('/') + "/DiskWarmup/Items/$itemId").toHttpUrl()
                 try {
                     okHttpClient
-                        .newCall(Request.Builder().url(url).post(RequestBody.EMPTY).build())
-                        .execute()
+                        .newCall(
+                            Request
+                                .Builder()
+                                .url(url)
+                                .post(RequestBody.EMPTY)
+                                .build(),
+                        ).execute()
                         .close()
                 } catch (ex: CancellationException) {
                     throw ex
