@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.data.model.MediaInsights
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.services.BackdropService
+import com.github.damontecres.wholphin.services.DiskWarmupService
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.FranchiseService
@@ -83,6 +84,7 @@ class MovieViewModel
         private val backdropService: BackdropService,
         private val mediaManagementService: MediaManagementService,
         private val mediaInsightsService: MediaInsightsService,
+        private val diskWarmupService: DiskWarmupService,
         @Assisted val itemId: UUID,
     ) : ViewModel() {
         @AssistedFactory
@@ -156,7 +158,7 @@ class MovieViewModel
                         )
                     }
                 }
-                mediaInsightsService.warmUp(itemId)
+                diskWarmupService.warmUp(itemId)
                 viewModelScope.launchIO {
                     val insights = mediaInsightsService.get(itemId)
                     _state.update { it.copy(insights = insights) }

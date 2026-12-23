@@ -466,40 +466,6 @@ class MediaInsightsService
         @Volatile
         private var collectionNamesAt = 0L
 
-        // Item id -> when the server was last asked to wake its disks for it
-        private val warmedAt = ConcurrentHashMap<UUID, Long>()
-
-        /**
-         * Asks the plugin to read the start and end of the item's file, so a sleeping disk on the
-         * server is awake by the time playback starts. Fire and forget; does nothing without the
-         * plugin (the plugin answers 404 and it is not tried again for a while)
-         */
-        fun warmUp(itemId: UUID) {
-            val now = System.currentTimeMillis()
-            if (now - (warmedAt[itemId] ?: 0L) < WARMUP_COOLDOWN_MS) return
-            warmedAt[itemId] = now
-            prefetchScope.launch {
-                if (settings().disabled) return@launch
-                val base = api.baseUrl ?: return@launch
-                val url = (base.trimEnd('/') + "/MediaInsights/Warmup/$itemId").toHttpUrl()
-                try {
-                    okHttpClient
-                        .newCall(
-                            Request
-                                .Builder()
-                                .url(url)
-                                .post(okhttp3.RequestBody.EMPTY)
-                                .build(),
-                        ).execute()
-                        .close()
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w(ex, "Media Insights: warm-up failed")
-                }
-            }
-        }
-
         /**
          * Asks the plugin for the collection names in the app's language, in the background, when
          * they were last asked for more than [RECHECK_MS] ago; [CollectionNames] then shows them
@@ -733,9 +699,6 @@ class MediaInsightsService
 
             // A stored copy is checked with the server when it was last confirmed longer ago than this
             const val RECHECK_MS = 10L * 60 * 1000
-
-            // The server skips a file read again within 10 minutes, so ask no more often than that
-            const val WARMUP_COOLDOWN_MS = 10L * 60 * 1000
 
             // How long a detail page waits for that check before showing the stored copy
             const val CHECK_WAIT_MS = 1_500L
