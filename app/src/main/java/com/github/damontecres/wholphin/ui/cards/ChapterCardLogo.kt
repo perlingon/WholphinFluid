@@ -1,10 +1,10 @@
 package com.github.damontecres.wholphin.ui.cards
 
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -40,13 +42,14 @@ import com.github.damontecres.wholphin.ui.components.LogoContrast
 import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.components.LogoToneTransformation
 import com.github.damontecres.wholphin.ui.theme.Spacing
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
+import kotlin.math.hypot
 import kotlin.time.Duration
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The item's logo (for an episode, its series' logo), scaled down in the bottom left corner of a
@@ -148,17 +151,33 @@ fun BoxScope.ChapterCardLogo(
         }
     }
     if (logo == null || error || !cornerKnown) return
-    // A dark fade up the bottom half of the card, behind the logo, for contrast. Only for a logo
-    // that has colour in it, which can't be inverted when the picture is light
+    // A dark fade up from the bottom of the card, behind the logo, for contrast. It is tilted: it
+    // reaches higher on the left than on the right. Only for a logo that has colour in it, which
+    // can't be inverted when the picture is light
     val coloured = logoKey?.let(LogoContrast::get)?.let { !it.monochrome } == true
     if (coloured) {
         Box(
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(CARD_FADE_HEIGHT_SHARE)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = CARD_FADE_ALPHA)))),
+                    .fillMaxSize()
+                    .drawBehind {
+                        // Dark from the bottom right corner's level, gone along a line that
+                        // runs from CARD_FADE_LEFT_END of the height at the left edge to
+                        // CARD_FADE_RIGHT_END at the right edge. The gradient runs across
+                        // those lines, so they are its start and end
+                        val tilt = size.height * (CARD_FADE_RIGHT_END - CARD_FADE_LEFT_END)
+                        val norm = hypot(tilt, size.width)
+                        val direction = Offset(tilt / norm, -size.width / norm)
+                        val start = Offset(size.width, size.height)
+                        val reach = (size.height * (1f - CARD_FADE_RIGHT_END)) * -direction.y
+                        drawRect(
+                            Brush.linearGradient(
+                                colors = listOf(Color.Black.copy(alpha = CARD_FADE_ALPHA), Color.Transparent),
+                                start = start,
+                                end = start + direction * reach,
+                            ),
+                        )
+                    },
         )
     }
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
@@ -224,10 +243,11 @@ fun BoxScope.ChapterCardLogo(
     }
 }
 
-// The dark fade at the bottom of a card with a logo: how much of the card's height it covers and
-// how dark it is at the very bottom
-private const val CARD_FADE_HEIGHT_SHARE = 0.5f
-private const val CARD_FADE_ALPHA = 0.7f
+// The dark fade at the bottom of a card with a logo: how dark it is at the bottom, and how far
+// up it reaches at the card's left and right edges, as shares of the card's height from the top
+private const val CARD_FADE_ALPHA = 0.85f
+private const val CARD_FADE_LEFT_END = 0.35f
+private const val CARD_FADE_RIGHT_END = 0.65f
 
 // The logo's shadow: how far down it is moved, how soft it is, how dark each copy is, how many copies
 private val SHADOW_OFFSET = 1.5.dp
