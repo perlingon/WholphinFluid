@@ -10,8 +10,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.LocationType
+import org.jellyfin.sdk.model.api.SortOrder
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -19,10 +24,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Saves items to a private "Watch later" server playlist for the current user.
+ * Saves items to the user's watchlist ("Vill se" in Swedish), a private server playlist.
  *
  * The playlist is found by name (case-insensitive) and created on first use.
- * Episodes and seasons are saved as their series.
+ * A series (or an episode or season of one) is saved as season 1 episode 1 only, not the whole series.
  */
 @Singleton
 class WatchLaterService
@@ -66,14 +71,15 @@ class WatchLaterService
                 }
             }
 
-        /** Episodes and seasons are saved as their series */
-        private fun targetFor(item: BaseItem): Pair<UUID, String>? =
+        /** Series, seasons and episodes are saved as the first episode (s1e1) of the series */
+        private suspend fun targetFor(item: BaseItem): Pair<UUID, String>? =
             when (item.type) {
-                BaseItemKind.EPISODE, BaseItemKind.SEASON -> {
-                    item.data.seriesId?.let { it to (item.data.seriesName ?: item.title ?: "") }
+                BaseItemKind.SERIES, BaseItemKind.SEASON, BaseItemKind.EPISODE -> {
+                    val seriesId = if (item.type == BaseItemKind.SERIES) item.id else item.data.seriesId
+                    seriesId?.let { firstEpisode(it) }
                 }
 
-                BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO -> {
+                BaseItemKind.MOVIE, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO -> {
                     item.id to (item.title ?: "")
                 }
 
@@ -81,6 +87,28 @@ class WatchLaterService
                     null
                 }
             }
+
+        /** Season 1 episode 1, falling back to the first regular episode if numbering is missing */
+        private suspend fun firstEpisode(seriesId: UUID): Pair<UUID, String>? {
+            val episodes =
+                api.libraryApi
+                    .getItems(
+                        GetItemsRequest(
+                            parentId = seriesId,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            recursive = true,
+                            excludeLocationTypes = listOf(LocationType.VIRTUAL),
+                            sortBy = listOf(ItemSortBy.PARENT_INDEX_NUMBER, ItemSortBy.INDEX_NUMBER),
+                            sortOrder = listOf(SortOrder.ASCENDING, SortOrder.ASCENDING),
+                            limit = 30,
+                        ),
+                    ).content.items
+            val episode =
+                episodes.firstOrNull { it.parentIndexNumber == 1 && it.indexNumber == 1 }
+                    ?: episodes.firstOrNull { (it.parentIndexNumber ?: 0) > 0 }
+                    ?: episodes.firstOrNull()
+            return episode?.let { it.id to (it.seriesName ?: it.name ?: "") }
+        }
 
         private suspend fun findPlaylist(name: String): UUID? =
             playlistCreator

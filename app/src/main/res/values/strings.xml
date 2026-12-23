@@ -1300,6 +1300,7 @@
         <item quantity="other">\'%1$s\' %2$d results</item>
     </plurals>
     <string name="remove_recent_search">Remove from search history</string>
+    <string name="add_to_watchlist">Add to \'Watch later\'</string>
     <string name="watchlist_playlist">Watchlist playlist</string>
     <string name="current_row_continue">Continue watching</string>
     <string name="current_row_new_episodes">New episodes</string>
