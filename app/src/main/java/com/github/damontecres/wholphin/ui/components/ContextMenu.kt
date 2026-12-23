@@ -2,9 +2,11 @@ package com.github.damontecres.wholphin.ui.components
 
 import android.content.res.Resources
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import com.github.damontecres.wholphin.data.model.ItemPlayback
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.ui.data.WatchLaterViewModel
+import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.util.supportedPlayableTypes
 import org.jellyfin.sdk.model.UUID
@@ -522,6 +525,114 @@ private fun buildContextMenuItems(
                         dismissOnClick = true,
                     ) {
                         actions.navigateTo(Destination.MediaItem(artistId, BaseItemKind.MUSIC_ARTIST, null))
+                    },
+                )
+            }
+        }
+        // The "..." menu on a detail page also has the less common entries
+        if (contextMenu.showStreamChoices) {
+            item.data.mediaSources?.letNotEmpty { sources ->
+                val source =
+                    sourceId?.let { sources.firstOrNull { it.id?.toUUIDOrNull() == sourceId } }
+                        ?: sources.firstOrNull()
+                source?.mediaStreams?.letNotEmpty { streams ->
+                    val audioCount = streams.count { it.type == MediaStreamType.AUDIO }
+                    val subtitleCount = streams.count { it.type == MediaStreamType.SUBTITLE }
+                    if (audioCount > 1) {
+                        add(
+                            DialogItem(
+                                resources.getString(
+                                    R.string.choose_stream,
+                                    resources.getString(R.string.audio),
+                                ),
+                                R.string.fa_volume_low,
+                                dismissOnClick = false,
+                            ) {
+                                onChooseTracks.invoke(MediaStreamType.AUDIO)
+                            },
+                        )
+                    }
+                    if (subtitleCount > 0) {
+                        add(
+                            DialogItem(
+                                resources.getString(
+                                    R.string.choose_stream,
+                                    resources.getString(R.string.subtitles),
+                                ),
+                                R.string.fa_closed_captioning,
+                                dismissOnClick = false,
+                            ) {
+                                onChooseTracks.invoke(MediaStreamType.SUBTITLE)
+                            },
+                        )
+                    }
+                }
+                if (sources.size > 1) {
+                    add(
+                        DialogItem(
+                            resources.getString(
+                                R.string.choose_stream,
+                                resources.getString(R.string.version),
+                            ),
+                            R.string.fa_file_video,
+                            dismissOnClick = false,
+                        ) {
+                            onChooseVersion.invoke()
+                        },
+                    )
+                }
+            }
+            if (canClearChosenStreams) {
+                add(
+                    DialogItem(
+                        resources.getString(R.string.clear_track_choices),
+                        Icons.Default.Delete,
+                        dismissOnClick = true,
+                    ) {
+                        onClearChosenStreams()
+                    },
+                )
+            }
+            if (item.type in supportedPlayableTypes) {
+                add(
+                    DialogItem(
+                        resources.getString(R.string.play_with),
+                        Icons.Default.PlayArrow,
+                        dismissOnClick = false,
+                        onClick = onClickPlayWith,
+                    ),
+                )
+            }
+            if (item.data.mediaSources?.isNotEmpty() == true) {
+                add(
+                    DialogItem(
+                        resources.getString(R.string.media_information),
+                        Icons.Default.Info,
+                        dismissOnClick = true,
+                    ) {
+                        onShowOverview.invoke()
+                    },
+                )
+                add(
+                    DialogItem(
+                        text = R.string.send_media_info_log_to_server,
+                        iconStringRes = R.string.fa_file_video,
+                        dismissOnClick = true,
+                    ) {
+                        actions.onSendMediaInfo.invoke(item.id)
+                    },
+                )
+            }
+        }
+        if (contextMenu.showStreamChoices) {
+            seriesId?.let {
+                add(
+                    DialogItem(
+                        resources.getString(R.string.go_to_series),
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        dismissOnClick = true,
+                    ) {
+                        actions.navigateTo(Destination.MediaItem(seriesId, BaseItemKind.SERIES, null))
                     },
                 )
             }
