@@ -124,6 +124,16 @@ fun BoxScope.ChapterCardLogo(
             }
         }
     var error by remember(logo) { mutableStateOf(false) }
+    // The logo's width to height, known once it has loaded. A wide logo, which the narrower limit
+    // would keep small, gets the wider one; the box is made as wide as that, and other logos are
+    // held to the narrower width inside it
+    var logoAspect by remember(logo) { mutableStateOf<Float?>(null) }
+    val narrowBoxAspect =
+        if (boxSize.height > 0) boxSize.width * (LOGO_WIDTH_SHARE / LOGO_WIDE_WIDTH_SHARE) / boxSize.height else Float.MAX_VALUE
+    val wide = logoAspect?.let { it > narrowBoxAspect } == true
+    // Hidden for the moment before its shape is known, so it never jumps to its size
+    val logoWidth = Modifier.fillMaxWidth(if (wide) 1f else LOGO_WIDTH_SHARE / LOGO_WIDE_WIDTH_SHARE)
+    val logoModifier = logoWidth.graphicsLayer { if (logoAspect == null) alpha = 0f }
     // A light, monochrome logo turns dark over a light picture (see LogoContrast)
     val logoKey = request?.let { logoUrl -> (logoUrl.data as? String) }
     val filter = LogoContrast.filterFor(logoKey?.let(LogoContrast::get), LogoContrast.cornerIsLight(imageUrl) == true)
@@ -147,7 +157,7 @@ fun BoxScope.ChapterCardLogo(
                     start = Spacing.sm + Spacing.xs,
                     // Partly watched (Continue watching): a little higher, clear of the progress bar
                     bottom = if (partlyWatched) Spacing.md + Spacing.xs else Spacing.sm + Spacing.xs,
-                ).fillMaxWidth(LOGO_WIDTH_SHARE)
+                ).fillMaxWidth(LOGO_WIDE_WIDTH_SHARE)
                 .fillMaxHeight(LOGO_HEIGHT_SHARE)
                 .onSizeChanged { boxSize = it },
     ) {
@@ -168,8 +178,8 @@ fun BoxScope.ChapterCardLogo(
                         filterQuality = FilterQuality.High,
                         colorFilter = ColorFilter.tint(Color.Black, BlendMode.SrcIn),
                         modifier =
-                            Modifier.graphicsLayer {
-                                alpha = SHADOW_ALPHA
+                            logoWidth.graphicsLayer {
+                                alpha = if (logoAspect == null) 0f else SHADOW_ALPHA
                                 translationY = shadowOffsetPx
                                 // Blurring needs Android 12; before that the shadow is a sharp copy
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -189,6 +199,11 @@ fun BoxScope.ChapterCardLogo(
                 filterQuality = FilterQuality.High,
                 colorFilter = filter,
                 onError = { error = true },
+                onSuccess = {
+                    val image = it.result.image
+                    if (image.width > 0 && image.height > 0) logoAspect = image.width.toFloat() / image.height
+                },
+                modifier = logoModifier,
             )
         }
     }
@@ -206,6 +221,8 @@ private fun roundUp(px: Int): Int = (px + LOGO_SIZE_STEP_PX - 1) / LOGO_SIZE_STE
 // Longest the logo waits for the corner measurement
 private const val CORNER_WAIT_MS = 600L
 
+// A wide logo may take this much of the card's width (the others LOGO_WIDTH_SHARE)
+private const val LOGO_WIDE_WIDTH_SHARE = 0.6f
 private const val LOGO_WIDTH_SHARE = 0.5f
 private const val LOGO_HEIGHT_SHARE = 0.38f
 
