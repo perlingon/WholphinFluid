@@ -101,9 +101,8 @@ message PlaybackPreferences {
 
 enum PlayerBufferSize {
   BUFFER_STANDARD = 0;
-  BUFFER_SMALL = 1;
-  BUFFER_LARGE = 2;
-  BUFFER_XLARGE = 3;
+  BUFFER_LARGE = 1;
+  BUFFER_XLARGE = 2;
 }
 
 enum DpadSeekMode {

@@ -255,12 +255,11 @@ class PlayerFactory
          * The buffer is held in the Java heap (the app uses largeHeap), so every preset caps the bytes as
          * well as the time: whichever limit is hit first stops loading. High-bitrate video reaches the
          * byte cap long before the time limit. The numbers are estimates, not measured on the box.
-         * Standard is exactly ExoPlayer's default.
+         * Default is exactly ExoPlayer's default.
          */
         private fun createLoadControl(size: PlayerBufferSize): DefaultLoadControl {
             val (seconds, megabytes) =
                 when (size) {
-                    PlayerBufferSize.BUFFER_SMALL -> 20 to 48
                     PlayerBufferSize.BUFFER_LARGE -> 120 to 160
                     PlayerBufferSize.BUFFER_XLARGE -> 300 to 224
                     else -> return DefaultLoadControl.Builder().build()
