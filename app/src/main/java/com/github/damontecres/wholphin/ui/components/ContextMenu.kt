@@ -2,11 +2,9 @@ package com.github.damontecres.wholphin.ui.components
 
 import android.content.res.Resources
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -27,10 +25,8 @@ import com.github.damontecres.wholphin.data.model.ItemPlayback
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.ui.data.WatchLaterViewModel
-import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.util.supportedPlayableTypes
-import com.github.damontecres.wholphin.util.supportedShufflableTypes
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -361,20 +357,10 @@ private fun buildContextMenuItems(
     onClickWatchLater: () -> Unit,
 ): List<DialogItem> =
     buildList {
-        // Songs should not show Go to
-        if (contextMenu.showGoTo && item.type != BaseItemKind.AUDIO) {
-            add(
-                DialogItem(
-                    resources.getString(R.string.go_to),
-                    Icons.Default.ArrowForward,
-                    dismissOnClick = true,
-                ) {
-                    actions.onClickGoTo(item)
-                },
-            )
-        }
+        val isMusic = item.type == BaseItemKind.MUSIC_ALBUM || item.type == BaseItemKind.AUDIO
+        val started = item.playbackPosition > Duration.ZERO
         if (item.type in supportedPlayableTypes) {
-            if (item.playbackPosition > Duration.ZERO) {
+            if (started) {
                 add(
                     DialogItem(
                         resources.getString(R.string.resume),
@@ -382,10 +368,7 @@ private fun buildContextMenuItems(
                         dismissOnClick = true,
                     ) {
                         actions.navigateTo(
-                            Destination.Playback(
-                                item.id,
-                                item.playbackPosition.inWholeMilliseconds,
-                            ),
+                            Destination.Playback(item.id, item.playbackPosition.inWholeMilliseconds),
                         )
                     },
                 )
@@ -395,12 +378,7 @@ private fun buildContextMenuItems(
                         Icons.Default.Refresh,
                         dismissOnClick = true,
                     ) {
-                        actions.navigateTo(
-                            Destination.Playback(
-                                item.id,
-                                0L,
-                            ),
-                        )
+                        actions.navigateTo(Destination.Playback(item.id, 0L))
                     },
                 )
             } else {
@@ -410,86 +388,35 @@ private fun buildContextMenuItems(
                         Icons.Default.PlayArrow,
                         dismissOnClick = true,
                     ) {
-                        actions.navigateTo(
-                            Destination.Playback(
-                                item.id,
-                                0L,
-                            ),
-                        )
+                        actions.navigateTo(Destination.Playback(item.id, 0L))
                     },
                 )
             }
         }
-        if (item.type in supportedShufflableTypes) {
+        // Episodes: remove the series from Next up (only on that row), right after Play
+        if (contextMenu.canRemoveNextUp && item.type == BaseItemKind.EPISODE && item.data.seriesId != null) {
             add(
                 DialogItem(
-                    resources.getString(R.string.shuffle),
-                    R.string.fa_shuffle,
+                    text = R.string.remove_next_up,
+                    iconStringRes = R.string.fa_tag,
                     dismissOnClick = true,
                 ) {
-                    actions.navigateTo(
-                        Destination.PlaybackList(
-                            itemId = item.id,
-                            shuffle = true,
-                        ),
-                    )
+                    actions.onClickRemoveFromNextUp.invoke(item)
                 },
             )
         }
-        if (contextMenu.showStreamChoices) {
-            item.data.mediaSources?.letNotEmpty { sources ->
-                val source =
-                    sourceId?.let { sources.firstOrNull { it.id?.toUUIDOrNull() == sourceId } }
-                        ?: sources.firstOrNull()
-                source?.mediaStreams?.letNotEmpty { streams ->
-                    val audioCount = streams.count { it.type == MediaStreamType.AUDIO }
-                    val subtitleCount = streams.count { it.type == MediaStreamType.SUBTITLE }
-                    if (audioCount > 1) {
-                        add(
-                            DialogItem(
-                                resources.getString(
-                                    R.string.choose_stream,
-                                    resources.getString(R.string.audio),
-                                ),
-                                R.string.fa_volume_low,
-                                dismissOnClick = false,
-                            ) {
-                                onChooseTracks.invoke(MediaStreamType.AUDIO)
-                            },
-                        )
-                    }
-                    if (subtitleCount > 0) {
-                        add(
-                            DialogItem(
-                                resources.getString(
-                                    R.string.choose_stream,
-                                    resources.getString(R.string.subtitles),
-                                ),
-                                R.string.fa_closed_captioning,
-                                dismissOnClick = false,
-                            ) {
-                                onChooseTracks.invoke(MediaStreamType.SUBTITLE)
-                            },
-                        )
-                    }
-                }
-                if (sources.size > 1) {
-                    add(
-                        DialogItem(
-                            resources.getString(
-                                R.string.choose_stream,
-                                resources.getString(R.string.version),
-                            ),
-                            R.string.fa_file_video,
-                            dismissOnClick = false,
-                        ) {
-                            onChooseVersion.invoke()
-                        },
-                    )
-                }
-            }
+        if (contextMenu.canRemoveContinueWatching && !watched && started) {
+            add(
+                DialogItem(
+                    text = R.string.remove_continue_watching,
+                    iconStringRes = R.string.fa_eye,
+                    dismissOnClick = true,
+                ) {
+                    actions.onClickWatch.invoke(item.id, false)
+                },
+            )
         }
-        if (item.type == BaseItemKind.MUSIC_ALBUM || item.type == BaseItemKind.AUDIO) {
+        if (isMusic) {
             add(
                 DialogItem(
                     resources.getString(R.string.add_to_queue),
@@ -543,25 +470,16 @@ private fun buildContextMenuItems(
                 },
             )
         }
-        if (contextMenu.canRemoveContinueWatching && !watched && item.playbackPosition > Duration.ZERO) {
+        // Reset: started, or played for the first time -> mark as unplayed
+        val playCount = item.data.userData?.playCount ?: 0
+        if (started || (watched && playCount <= 1)) {
             add(
                 DialogItem(
-                    text = R.string.remove_continue_watching,
-                    iconStringRes = R.string.fa_eye,
+                    text = R.string.reset,
+                    iconStringRes = R.string.fa_eye_slash,
                     dismissOnClick = true,
                 ) {
                     actions.onClickWatch.invoke(item.id, false)
-                },
-            )
-        }
-        if (contextMenu.canRemoveNextUp && item.type == BaseItemKind.EPISODE && item.data.seriesId != null) {
-            add(
-                DialogItem(
-                    text = R.string.remove_next_up,
-                    iconStringRes = R.string.fa_tag,
-                    dismissOnClick = true,
-                ) {
-                    actions.onClickRemoveFromNextUp.invoke(item)
                 },
             )
         }
@@ -584,99 +502,29 @@ private fun buildContextMenuItems(
                 actions.onClickFavorite.invoke(item.id, !favorite)
             },
         )
-        item.data.albumId?.let { albumId ->
-            add(
-                DialogItem(
-                    resources.getString(R.string.go_to_album),
-                    R.string.fa_compact_disc,
-                    dismissOnClick = true,
-                ) {
-                    actions.navigateTo(
-                        Destination.MediaItem(
-                            albumId,
-                            BaseItemKind.MUSIC_ALBUM,
-                            null,
-                        ),
-                    )
-                },
-            )
-        }
-        item.data.artistItems?.firstOrNull()?.id?.let { artistId ->
-            add(
-                DialogItem(
-                    resources.getString(R.string.go_to_artist),
-                    R.string.fa_user,
-                    dismissOnClick = true,
-                ) {
-                    actions.navigateTo(
-                        Destination.MediaItem(
-                            artistId,
-                            BaseItemKind.MUSIC_ARTIST,
-                            null,
-                        ),
-                    )
-                },
-            )
-        }
-        seriesId?.let {
-            add(
-                DialogItem(
-                    resources.getString(R.string.go_to_series),
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    dismissOnClick = true,
-                ) {
-                    actions.navigateTo(
-                        Destination.MediaItem(
-                            seriesId,
-                            BaseItemKind.SERIES,
-                            null,
-                        ),
-                    )
-                },
-            )
-        }
-        if (item.data.mediaSources?.isNotEmpty() == true) {
-            add(
-                DialogItem(
-                    resources.getString(R.string.media_information),
-                    Icons.Default.Info,
-                    dismissOnClick = true,
-                ) {
-                    onShowOverview.invoke()
-                },
-            )
-        }
-        if (contextMenu.showStreamChoices && canClearChosenStreams) {
-            add(
-                DialogItem(
-                    resources.getString(R.string.clear_track_choices),
-                    Icons.Default.Delete,
-                    dismissOnClick = true,
-                ) {
-                    onClearChosenStreams()
-                },
-            )
-        }
-        if (item.type in supportedPlayableTypes) {
-            add(
-                DialogItem(
-                    resources.getString(R.string.play_with),
-                    Icons.Default.PlayArrow,
-                    dismissOnClick = false,
-                    onClick = onClickPlayWith,
-                ),
-            )
-        }
-        if (item.data.mediaSources?.isNotEmpty() == true) {
-            add(
-                DialogItem(
-                    text = R.string.send_media_info_log_to_server,
-                    iconStringRes = R.string.fa_file_video,
-                    dismissOnClick = true,
-                ) {
-                    actions.onSendMediaInfo.invoke(item.id)
-                },
-            )
+        if (isMusic) {
+            item.data.albumId?.let { albumId ->
+                add(
+                    DialogItem(
+                        resources.getString(R.string.go_to_album),
+                        R.string.fa_compact_disc,
+                        dismissOnClick = true,
+                    ) {
+                        actions.navigateTo(Destination.MediaItem(albumId, BaseItemKind.MUSIC_ALBUM, null))
+                    },
+                )
+            }
+            item.data.artistItems?.firstOrNull()?.id?.let { artistId ->
+                add(
+                    DialogItem(
+                        resources.getString(R.string.go_to_artist),
+                        R.string.fa_user,
+                        dismissOnClick = true,
+                    ) {
+                        actions.navigateTo(Destination.MediaItem(artistId, BaseItemKind.MUSIC_ARTIST, null))
+                    },
+                )
+            }
         }
     }
 
