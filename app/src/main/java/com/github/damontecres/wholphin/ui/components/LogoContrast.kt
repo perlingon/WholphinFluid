@@ -109,6 +109,9 @@ object LogoContrast {
 
     private const val PRELOAD_SIZE_PX = 160
 
+    // Where a card's logo sits: left, top, right, bottom as shares of the picture
+    val CARD_LOGO_AREA = listOf(0f, 0.55f, 0.55f, 1f)
+
     // The picture behind a card's logo is judged by its lightest fifth (the same rule as for the
     // page backdrop)
     private const val CARD_PERCENTILE = 0.8f
@@ -141,10 +144,11 @@ object LogoContrast {
     internal fun putCorner(
         imageUrl: String,
         bitmap: Bitmap,
+        area: List<Float> = CARD_LOGO_AREA,
     ) {
         if (corners.size > MAX_ENTRIES) corners.clear()
         // The bottom left part of the card, where ChapterCardLogo draws the logo
-        corners[imageUrl] = areaLuminance(bitmap, 0f, 0.55f, 0.55f, 1f, CARD_PERCENTILE)
+        corners[imageUrl] = areaLuminance(bitmap, area[0], area[1], area[2], area[3], CARD_PERCENTILE)
     }
 
     fun hasCorner(imageUrl: String) = corners.containsKey(imageUrl)
@@ -258,15 +262,18 @@ class LogoToneTransformation(
  */
 class CornerLightTransformation(
     private val url: String,
+    // Stored under this key (the address by default), measured in this part of the picture
+    private val key: String = url,
+    private val area: List<Float> = LogoContrast.CARD_LOGO_AREA,
 ) : Transformation() {
     override val cacheKey: String
-        get() = "CornerLightTransformation"
+        get() = "CornerLightTransformation_$area"
 
     override suspend fun transform(
         input: Bitmap,
         size: Size,
     ): Bitmap {
-        if (!LogoContrast.hasCorner(url) && input.width > 0 && input.height > 0) LogoContrast.putCorner(url, input)
+        if (!LogoContrast.hasCorner(key) && input.width > 0 && input.height > 0) LogoContrast.putCorner(key, input, area)
         return input
     }
 }
