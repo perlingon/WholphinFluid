@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
@@ -28,6 +29,8 @@ import com.github.damontecres.wholphin.ui.components.LogoContrast
 import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.components.LogoToneTransformation
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
@@ -115,7 +118,15 @@ fun BoxScope.ChapterCardLogo(
     // A light, monochrome logo turns dark over a light picture (see LogoContrast)
     val logoKey = request?.let { logoUrl -> (logoUrl.data as? String) }
     val filter = LogoContrast.filterFor(logoKey?.let(LogoContrast::get), LogoContrast.cornerIsLight(imageUrl) == true)
-    if (logo == null || error) return
+    // The logo waits (at most a moment) until the picture's logo corner has been measured, so it
+    // is drawn in the right colour from its first frame instead of switching afterwards
+    val cornerKnown by produceState(imageUrl == null || LogoContrast.cornerIsLight(imageUrl) != null, imageUrl) {
+        if (!value) {
+            withTimeoutOrNull(CORNER_WAIT_MS) { snapshotFlow { LogoContrast.cornerIsLight(imageUrl) != null }.first { it } }
+            value = true
+        }
+    }
+    if (logo == null || error || !cornerKnown) return
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
     // in its bottom left corner, so wide and tall logos all rest on the same line
     Box(
@@ -150,6 +161,9 @@ fun BoxScope.ChapterCardLogo(
 private fun roundUp(px: Int): Int = (px + LOGO_SIZE_STEP_PX - 1) / LOGO_SIZE_STEP_PX * LOGO_SIZE_STEP_PX
 
 // Share of the card's width and height the logo may take at most
+// Longest the logo waits for the corner measurement
+private const val CORNER_WAIT_MS = 600L
+
 private const val LOGO_WIDTH_SHARE = 0.5f
 private const val LOGO_HEIGHT_SHARE = 0.38f
 
