@@ -13,6 +13,7 @@ import coil3.request.transformations
 import coil3.size.Size
 import coil3.transform.Transformation
 import com.github.damontecres.wholphin.ui.nav.areaLuminance
+import kotlin.math.pow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -118,6 +119,28 @@ object LogoContrast {
 
     /** Whether the corner of the card picture at [imageUrl], where the logo sits, is light. Null until known */
     fun cornerIsLight(imageUrl: String?): Boolean? = imageUrl?.let { corners[it] }?.let { it > CARD_LIGHT_LEVEL }
+
+    /**
+     * Whether a logo is too close in brightness to the picture behind it to be read well, so it
+     * needs a shadow. Compares the logo's average brightness with the lightest fifth of its corner
+     * (which is darkened by [fadeDarkening], the share the card's dark fade takes off), as a
+     * contrast ratio; below [SHADOW_BELOW_CONTRAST] it is too close. False while either is unknown
+     */
+    fun needsShadow(
+        tone: LogoTone?,
+        imageUrl: String?,
+        fadeDarkening: Float,
+    ): Boolean {
+        val corner = imageUrl?.let { corners[it] } ?: return false
+        val logo = (tone ?: return false).luminance.toDouble().pow(2.2)
+        val back = corner * (1.0 - fadeDarkening)
+        val ratio = (maxOf(logo, back) + 0.05) / (minOf(logo, back) + 0.05)
+        return ratio < SHADOW_BELOW_CONTRAST
+    }
+
+    // A logo whose contrast with the picture behind it is below this ratio gets a shadow
+    // (3 is the usual minimum for large text; a guess for logos)
+    const val SHADOW_BELOW_CONTRAST = 3.0
 
     internal fun putCorner(
         imageUrl: String,
