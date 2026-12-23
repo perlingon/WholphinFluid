@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,11 +15,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transformations
@@ -143,6 +152,33 @@ fun BoxScope.ChapterCardLogo(
                 .onSizeChanged { boxSize = it },
     ) {
         if (request != null) {
+            // A soft dark shadow behind the logo, so a small or coloured logo stays readable on a
+            // busy picture. It is the logo's own shape in black, blurred and a little lower, drawn
+            // twice to make it stronger. Left out when the logo has been inverted to dark, which
+            // is what a light picture gets instead
+            if (filter == null) {
+                val shadowOffsetPx = with(LocalDensity.current) { SHADOW_OFFSET.toPx() }
+                val shadowBlurPx = with(LocalDensity.current) { SHADOW_BLUR.toPx() }
+                repeat(SHADOW_LAYERS) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.BottomStart,
+                        filterQuality = FilterQuality.High,
+                        colorFilter = ColorFilter.tint(Color.Black, BlendMode.SrcIn),
+                        modifier =
+                            Modifier.graphicsLayer {
+                                alpha = SHADOW_ALPHA
+                                translationY = shadowOffsetPx
+                                // Blurring needs Android 12; before that the shadow is a sharp copy
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    renderEffect = BlurEffect(shadowBlurPx, shadowBlurPx, TileMode.Decal)
+                                }
+                            },
+                    )
+                }
+            }
             // No size of its own: it takes the logo's shape, scaled to fit the box
             AsyncImage(
                 model = request,
@@ -157,6 +193,12 @@ fun BoxScope.ChapterCardLogo(
         }
     }
 }
+
+// The logo's shadow: how far down it is moved, how soft it is, how dark each copy is, how many copies
+private val SHADOW_OFFSET = 1.5.dp
+private val SHADOW_BLUR = 3.dp
+private const val SHADOW_ALPHA = 0.75f
+private const val SHADOW_LAYERS = 2
 
 private fun roundUp(px: Int): Int = (px + LOGO_SIZE_STEP_PX - 1) / LOGO_SIZE_STEP_PX * LOGO_SIZE_STEP_PX
 
