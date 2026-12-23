@@ -1,14 +1,25 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import android.content.Context
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.transformations
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.VerticalCrop
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.LocalEpisodeCardsShowSeason
+import com.github.damontecres.wholphin.ui.cards.VerticalCropTransformation
+import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
+import com.github.damontecres.wholphin.ui.components.LogoContrast
+import com.github.damontecres.wholphin.ui.components.normalLogoUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,8 +37,8 @@ import timber.log.Timber
  * background is usually ready and the transition is a plain crossfade between two finished images.
  *
  * Cards ask for their item's backdrop as they appear on screen ([PrebakeBackdrop]). Requests are
- * worked through one at a time in the background, most recent first, so what was scrolled into
- * view last is prepared first. Pages therefore fill in from what is visible, and more is added as
+ * worked through one at a time in the background, most recent first (cards that appeared together
+ * left to right), so what was scrolled into view last is prepared first. Pages therefore fill in from what is visible, and more is added as
  * you scroll.
  */
 object BackdropPrebaker {
@@ -38,12 +49,26 @@ object BackdropPrebaker {
     // Pause between two backdrops, to leave the device room for everything else
     private const val PAUSE_MS = 40L
 
+    // Requests closer together than this count as one burst
+    private const val BURST_NS = 60_000_000L
+    private var lastRequestAt = 0L
+    private var burstIndex = 0
+
     // Image addresses
     private val waiting = ArrayDeque<String>()
     private val done = LruCache<String, Boolean>(400)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var worker: Job? = null
     private var baker: (suspend (String) -> Unit)? = null
+
+    // Card pictures whose logo corner is still to be measured (see LogoContrast), most recent first
+    private val waitingCorners = ArrayDeque<CornerJob>()
+
+    private class CornerJob(
+        val context: Context,
+        val url: String,
+        val crop: VerticalCrop?,
+    )
 
     // Counts finished backdrops, so waiting for one can tell when to look again
     private val finished = MutableStateFlow(0)
@@ -66,11 +91,55 @@ object BackdropPrebaker {
         if (imageUrl.isNullOrBlank()) return
         synchronized(this) {
             if (done.get(imageUrl) != null) return
+            // Requests that arrive together (a row of cards being composed, or requestFirst) go to
+            // the front in the order they came, left to right, so the leftmost card is prepared
+            // first. A request after a pause goes in front of all of them
+            val now = System.nanoTime()
+            if (now - lastRequestAt > BURST_NS) burstIndex = 0
+            lastRequestAt = now
             waiting.removeAll { it == imageUrl }
-            waiting.addFirst(imageUrl)
+            waiting.add(burstIndex.coerceAtMost(waiting.size), imageUrl)
+            burstIndex++
             while (waiting.size > MAX_WAITING) waiting.removeLast()
         }
         startWorker()
+    }
+
+    /**
+     * Asks for the corner of a card picture, where its logo sits, to be measured ahead of time
+     * (how light it is, see LogoContrast.cornerLevel), so the logo is inverted from the first
+     * frame. Cheap, so these go before the backdrops in the queue
+     */
+    fun requestCorner(
+        context: Context,
+        imageUrl: String?,
+        crop: VerticalCrop?,
+    ) {
+        if (imageUrl.isNullOrBlank() || LogoContrast.hasCorner(imageUrl)) return
+        synchronized(this) {
+            waitingCorners.removeAll { it.url == imageUrl }
+            waitingCorners.addFirst(CornerJob(context.applicationContext, imageUrl, crop))
+            while (waitingCorners.size > MAX_WAITING) waitingCorners.removeLast()
+        }
+        startWorker()
+    }
+
+    private suspend fun measureCorner(job: CornerJob) {
+        if (LogoContrast.hasCorner(job.url)) return
+        val steps =
+            listOfNotNull(
+                job.crop?.let { VerticalCropTransformation(it) },
+                CornerLightTransformation(job.url),
+            )
+        job.context.imageLoader.execute(
+            ImageRequest
+                .Builder(job.context)
+                .data(job.url)
+                .size(480, 270)
+                .allowHardware(false)
+                .transformations(steps)
+                .build(),
+        )
     }
 
     /**
@@ -81,10 +150,10 @@ object BackdropPrebaker {
     fun requestFirst(
         items: List<BaseItem?>,
         imageUrlService: ImageUrlService,
-        count: Int = 4,
+        count: Int = 12,
     ) {
-        // Each request goes to the front of the queue, so the first item is asked for last
-        items.filterNotNull().take(count).asReversed().forEach { item ->
+        // One burst, so the first item ends up first in the queue
+        items.filterNotNull().take(count).forEach { item ->
             request(backdropImageUrl(item, imageUrlService, episodeOwnPicture = true))
         }
     }
@@ -112,15 +181,28 @@ object BackdropPrebaker {
             worker =
                 scope.launch {
                     while (true) {
+                        val corner = synchronized(this@BackdropPrebaker) { waitingCorners.removeFirstOrNull() }
+                        if (corner != null) {
+                            try {
+                                measureCorner(corner)
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w(ex, "Could not measure card picture")
+                            }
+                            continue
+                        }
                         val (request, bake) =
                             synchronized(this@BackdropPrebaker) {
                                 val currentBaker = baker
                                 if (currentBaker == null || waiting.isEmpty()) {
+                                    // Re-checked inside, so a corner job added meanwhile isn't dropped
+                                    if (waitingCorners.isNotEmpty()) return@synchronized null
                                     worker = null
                                     return@launch
                                 }
                                 waiting.removeFirst() to currentBaker
-                            }
+                            } ?: continue
                         try {
                             bake(request)
                             done.put(request, true)
@@ -138,15 +220,32 @@ object BackdropPrebaker {
 }
 
 /**
+ * Put in a card that draws a logo over its picture, to have the picture's logo corner measured
+ * ahead of time (see BackdropPrebaker.requestCorner)
+ */
+@Composable
+fun PrebakeCardLogoCorner(
+    imageUrl: String?,
+    crop: VerticalCrop?,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(imageUrl) { BackdropPrebaker.requestCorner(context, imageUrl, crop) }
+}
+
+/**
  * Put in a card to have its item's backdrop background prepared ahead of time
  */
 @Composable
 fun PrebakeBackdrop(item: BaseItem?) {
     val imageUrlService = LocalImageUrlService.current
     val episodeOwnPicture = LocalEpisodeCardsShowSeason.current
+    val context = LocalContext.current
     LaunchedEffect(item?.id) {
         if (item != null) {
             BackdropPrebaker.request(backdropImageUrl(item, imageUrlService, episodeOwnPicture))
+            // The item's logo is looked at too (light or dark, grey or coloured), so it is drawn
+            // with the right colours from the start
+            LogoContrast.preload(context, imageUrlService.readableLogoUrl(item, normalLogoUrl(item, imageUrlService)))
         }
     }
 }

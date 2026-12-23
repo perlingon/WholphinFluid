@@ -426,11 +426,13 @@ internal suspend fun bakeBackdropBackground(
         try {
             // Tiles that reflect an edge of the image which is one flat colour would only add a
             // flat patch, so they are left out
+            // The image is decoded once, at the size the edge check needs (the biggest of all the
+            // sizes used here), and everything below is made from that copy
+            val source = if (imageUrl != null) loadBakeSource(context, imageUrl) else null
             val flatEdges =
-                if (imageUrl != null && tiles.any { it.reflects != null }) {
+                if (source != null && tiles.any { it.reflects != null }) {
                     findFlatEdges(
-                        context,
-                        imageUrl,
+                        source,
                         flatEdgeStrip,
                         flatEdgeTolerance,
                         flatEdgeDarkLevel,
@@ -444,31 +446,10 @@ internal suspend fun bakeBackdropBackground(
 
             // The tiny versions of the backdrop that get stretched into blurs, one per resolution
             val tinyVersions = HashMap<Int, ImageBitmap?>()
-            if (imageUrl != null) {
+            if (source != null) {
                 shownTiles.map { it.resolution }.distinct().forEach { resolution ->
                     val tinyHeight = (resolution / imageAspect).toInt().coerceAtLeast(1)
-                    val request =
-                        ImageRequest
-                            .Builder(context)
-                            .data(imageUrl)
-                            .size(resolution, tinyHeight)
-                            .allowHardware(false)
-                            .bitmapConfig(Bitmap.Config.ARGB_8888)
-                            .build()
-                    val result = context.imageLoader.execute(request)
-                    var soft: Bitmap? = null
-                    if (result is SuccessResult) {
-                        soft =
-                            result.image
-                                .asDrawable(context.resources)
-                                .toBitmap(config = Bitmap.Config.ARGB_8888)
-                    }
-                    // Make sure it really is the tiny size asked for, so the stretch blurs it
-                    // as intended
-                    if (soft != null && (soft.width != resolution || soft.height != tinyHeight)) {
-                        soft = Bitmap.createScaledBitmap(soft, resolution, tinyHeight, true)
-                    }
-                    tinyVersions[resolution] = soft?.asImageBitmap()
+                    tinyVersions[resolution] = scaleDown(source, resolution, tinyHeight).asImageBitmap()
                 }
             }
 
@@ -775,8 +756,74 @@ internal fun DrawScope.drawFlatEdgeArrows(edges: Set<ImageEdge>) {
     }
 }
 
-// Width of the version of the image that is checked for flat edges
+// Width of the one copy of the image that baking works from: it is checked for flat edges, and
+// the blurred tiles are made from it
 private const val EDGE_CHECK_WIDTH = 480
+
+/**
+ * The last few images decoded for baking (see [loadBakeSource]), so the contrast measurement of
+ * the same backdrop can use that copy instead of loading the image again
+ */
+internal object BakeSources {
+    private val recent = android.util.LruCache<String, Bitmap>(4)
+
+    fun get(imageUrl: String): Bitmap? = synchronized(recent) { recent.get(imageUrl) }
+
+    fun put(
+        imageUrl: String,
+        bitmap: Bitmap,
+    ) {
+        synchronized(recent) { recent.put(imageUrl, bitmap) }
+    }
+}
+
+/** The image at [EDGE_CHECK_WIDTH], decoded once for a bake. Null if it could not be loaded */
+private suspend fun loadBakeSource(
+    context: Context,
+    imageUrl: Any,
+): Bitmap? {
+    val request =
+        ImageRequest
+            .Builder(context)
+            .data(imageUrl)
+            .size(EDGE_CHECK_WIDTH, EDGE_CHECK_WIDTH)
+            .allowHardware(false)
+            .bitmapConfig(Bitmap.Config.ARGB_8888)
+            .build()
+    val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
+    return result.image
+        .asDrawable(context.resources)
+        .toBitmap(config = Bitmap.Config.ARGB_8888)
+        .also { if (imageUrl is String) BakeSources.put(imageUrl, it) }
+}
+
+/**
+ * [source] at exactly [width] x [height]. Halved step by step while it is more than twice as big,
+ * so a big step down doesn't skip pixels (these become blurs, so no more care is needed)
+ */
+private fun scaleDown(
+    source: Bitmap,
+    width: Int,
+    height: Int,
+): Bitmap {
+    var current = source
+    while (current.width >= width * 2 && current.height >= height * 2) {
+        val next = Bitmap.createScaledBitmap(current, current.width / 2, current.height / 2, true)
+        if (current !== source) current.recycle()
+        current = next
+    }
+    val result =
+        if (current.width == width &&
+            current.height == height
+        ) {
+            current
+        } else {
+            Bitmap.createScaledBitmap(current, width, height, true)
+        }
+    if (current !== source && current !== result) current.recycle()
+    // Never hand back the shared source itself, so the caller can keep it apart
+    return if (result === source) source.copy(Bitmap.Config.ARGB_8888, false) else result
+}
 
 /**
  * The edges of the image that are one flat colour: along each, a strip [stripShare] of the
@@ -786,24 +833,13 @@ private const val EDGE_CHECK_WIDTH = 480
  *
  * @return each flat edge with its average colour
  */
-private suspend fun findFlatEdges(
-    context: Context,
-    imageUrl: Any,
+private fun findFlatEdges(
+    bitmap: Bitmap,
     stripShare: Float,
     tolerance: Float,
     darkLevel: Float,
     darkTolerance: Float,
 ): Map<ImageEdge, Color> {
-    val request =
-        ImageRequest
-            .Builder(context)
-            .data(imageUrl)
-            .size(EDGE_CHECK_WIDTH, EDGE_CHECK_WIDTH)
-            .allowHardware(false)
-            .bitmapConfig(Bitmap.Config.ARGB_8888)
-            .build()
-    val result = context.imageLoader.execute(request) as? SuccessResult ?: return emptyMap()
-    val bitmap = result.image.asDrawable(context.resources).toBitmap(config = Bitmap.Config.ARGB_8888)
     val width = bitmap.width
     val height = bitmap.height
     val strip = (width * stripShare).roundToInt().coerceIn(1, max(1, minOf(width, height) / 2))

@@ -60,19 +60,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import coil3.annotation.ExperimentalCoilApi
-import coil3.asDrawable
 import coil3.compose.AsyncImage
 import coil3.compose.useExistingImageAsPlaceholder
-import coil3.imageLoader
 import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.request.bitmapConfig
 import coil3.request.transitionFactory
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.services.BackdropResult
@@ -871,38 +865,28 @@ fun Backdrop(
                         return@LaunchedEffect
                     }
                     withContext(Dispatchers.Default) {
-                        val background = contrastBackground.asAndroidBitmap()
-
-                        fun level(area: List<Float>) = areaLuminance(background, area[0], area[1], area[2], area[3], contrastPercentile)
+                        // Already measured by the prebaker when this backdrop was prepared
+                        val levels =
+                            BackdropContrast.measuredLevels(contrastImageUrl)
+                                ?: measureBackdropContrast(
+                                    context,
+                                    contrastBackground.asAndroidBitmap(),
+                                    contrastImageUrl,
+                                    headerArea,
+                                    rowsArea,
+                                    clockArea,
+                                    contrastPercentile,
+                                ).also { found -> contrastImageUrl?.let { BackdropContrast.storeLevels(it, found) } }
 
                         fun isLight(
                             luminance: Float,
                             wasLight: Boolean,
                         ) = if (wasLight) luminance > whiteTextBelow else luminance > darkTextAbove
-                        val header = level(headerArea)
-                        val rows = level(rowsArea)
-                        // The image's own top right corner, where it reaches the top of the screen
-                        val imageCorner =
-                            contrastImageUrl?.let { url ->
-                                val request =
-                                    ImageRequest
-                                        .Builder(context)
-                                        .data(url)
-                                        .size(320, 180)
-                                        .allowHardware(false)
-                                        .bitmapConfig(Bitmap.Config.ARGB_8888)
-                                        .build()
-                                (context.imageLoader.execute(request) as? SuccessResult)
-                                    ?.image
-                                    ?.asDrawable(context.resources)
-                                    ?.toBitmap(config = Bitmap.Config.ARGB_8888)
-                                    ?.let { areaLuminance(it, 0.75f, 0f, 1f, 0.15f, contrastPercentile) }
-                            } ?: 0f
-                        val clock = max(level(clockArea), imageCorner)
                         withContext(Dispatchers.Main) {
-                            BackdropContrast.headerIsLight = isLight(header, BackdropContrast.headerIsLight)
-                            BackdropContrast.rowsIsLight = isLight(rows, BackdropContrast.rowsIsLight)
-                            BackdropContrast.clockIsLight = isLight(clock, BackdropContrast.clockIsLight)
+                            BackdropContrast.headerLevel = levels.header
+                            BackdropContrast.headerIsLight = isLight(levels.header, BackdropContrast.headerIsLight)
+                            BackdropContrast.rowsIsLight = isLight(levels.rows, BackdropContrast.rowsIsLight)
+                            BackdropContrast.clockIsLight = isLight(levels.clock, BackdropContrast.clockIsLight)
                         }
                     }
                 }
@@ -997,10 +981,25 @@ fun Backdrop(
                             val secondary = targetGlow(colors.secondary)
                             val tertiary = targetGlow(colors.tertiary)
                             val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows)
-                            if (bakedBackgrounds.load(key) == null) {
-                                bakeFor(imageUrl, primary, secondary, tertiary, glows)?.let {
-                                    bakedBackgrounds.put(key, it)
-                                }
+                            val baked =
+                                bakedBackgrounds.load(key)
+                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows)?.also {
+                                        bakedBackgrounds.put(key, it)
+                                    }
+                            // Text and logo colours for this backdrop are worked out now too
+                            if (baked != null && BackdropContrast.measuredLevels(imageUrl) == null) {
+                                BackdropContrast.storeLevels(
+                                    imageUrl,
+                                    measureBackdropContrast(
+                                        context,
+                                        baked.asAndroidBitmap(),
+                                        imageUrl,
+                                        headerArea,
+                                        rowsArea,
+                                        clockArea,
+                                        contrastPercentile,
+                                    ),
+                                )
                             }
                         }
                     }

@@ -7,6 +7,7 @@ import coil3.request.transformations
 import coil3.size.Size
 import coil3.transform.Transformation
 import com.github.damontecres.wholphin.services.VerticalCrop
+import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import kotlin.math.roundToInt
 
 /**
@@ -29,18 +30,27 @@ class VerticalCropTransformation(
     }
 }
 
-/** The Coil model for [url], cropped to [crop] when there is one */
+/**
+ * The Coil model for [url], cropped to [crop] when there is one. With [measureLogoCorner] the
+ * picture's bottom left corner is also measured (see [CornerLightTransformation]), for a card that
+ * draws a logo there
+ */
 fun croppedImageModel(
     context: Context,
     url: String,
     crop: VerticalCrop?,
+    measureLogoCorner: Boolean = false,
 ): Any =
-    if (crop == null) {
+    if (crop == null && !measureLogoCorner) {
         url
     } else {
         ImageRequest
             .Builder(context)
             .data(url)
-            .transformations(VerticalCropTransformation(crop))
-            .build()
+            .transformations(
+                listOfNotNull(
+                    crop?.let { VerticalCropTransformation(it) },
+                    if (measureLogoCorner) CornerLightTransformation(url) else null,
+                ),
+            ).build()
     }

@@ -41,10 +41,12 @@ import com.github.damontecres.wholphin.services.VerticalCrop
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.logCoilError
 import com.github.damontecres.wholphin.ui.nav.PrebakeBackdrop
+import com.github.damontecres.wholphin.ui.nav.PrebakeCardLogoCorner
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -161,16 +163,22 @@ fun ItemCardImage(
             AsyncImage(
                 model =
                     if (fullSize) {
-                        remember(imageUrl, crop) {
+                        remember(imageUrl, crop, logoItem != null) {
                             ImageRequest
                                 .Builder(context)
                                 .data(imageUrl)
                                 .size(Size.ORIGINAL)
-                                .apply { if (crop != null) transformations(VerticalCropTransformation(crop)) }
-                                .build()
+                                .apply {
+                                    val steps =
+                                        listOfNotNull(
+                                            crop?.let { VerticalCropTransformation(it) },
+                                            if (logoItem != null) CornerLightTransformation(imageUrl) else null,
+                                        )
+                                    if (steps.isNotEmpty()) transformations(steps)
+                                }.build()
                         }
                     } else {
-                        remember(imageUrl, crop) { croppedImageModel(context, imageUrl, crop) }
+                        remember(imageUrl, crop, logoItem != null) { croppedImageModel(context, imageUrl, crop, logoItem != null) }
                     },
                 contentDescription = name,
                 contentScale = contentScale,
@@ -185,7 +193,8 @@ fun ItemCardImage(
                         .align(Alignment.TopCenter),
             )
             if (logoItem != null) {
-                ChapterCardLogo(logoItem)
+                PrebakeCardLogoCorner(imageUrl, crop)
+                ChapterCardLogo(logoItem, imageUrl = imageUrl)
             }
         } else {
             fallback.invoke(this)
