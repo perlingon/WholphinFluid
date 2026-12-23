@@ -256,18 +256,22 @@ class PlayerFactory
          * Large and Extra large behave alike: loading stops at the max and resumes below the min, and
          * playback (re)starts only once the given amount is buffered.
          *
-         * The buffer is held in the Java heap (the app uses largeHeap), so the presets also cap the
-         * bytes: whichever limit is hit first stops loading. High-bitrate video reaches the byte cap
-         * long before the time limit. The byte caps are estimates, not measured on the box. Default is
-         * exactly ExoPlayer's default.
+         * The buffer is held in the Java heap, which is small on some TV boxes (the debug overlay's
+         * "Memory" line shows the heap in use / currently allocated, not the limit). So the byte cap is
+         * a share of [Runtime.maxMemory], never more than [BufferPreset.maxMegabytes], and whichever
+         * limit (time or bytes) is hit first stops loading. High-bitrate video reaches the byte cap long
+         * before the time limit. Default is exactly ExoPlayer's default.
          */
         private fun createLoadControl(size: PlayerBufferSize): DefaultLoadControl {
             val preset =
                 when (size) {
-                    PlayerBufferSize.BUFFER_LARGE -> BufferPreset(50_000, 120_000, 2_500, 5_000, 160)
-                    PlayerBufferSize.BUFFER_XLARGE -> BufferPreset(80_000, 240_000, 5_000, 10_000, 224)
+                    PlayerBufferSize.BUFFER_LARGE -> BufferPreset(50_000, 120_000, 2_500, 5_000, 0.3, 160)
+                    PlayerBufferSize.BUFFER_XLARGE -> BufferPreset(80_000, 240_000, 5_000, 10_000, 0.45, 224)
                     else -> return DefaultLoadControl.Builder().build()
                 }
+            val heapBytes = Runtime.getRuntime().maxMemory()
+            val bytes = minOf((heapBytes * preset.heapShare).toLong(), preset.maxMegabytes * 1024L * 1024L).toInt()
+            Timber.i("Buffer size %s: heap limit %d MiB, buffer cap %d MiB", size, heapBytes shr 20, bytes shr 20)
             return DefaultLoadControl
                 .Builder()
                 .setBufferDurationsMs(
@@ -275,7 +279,7 @@ class PlayerFactory
                     preset.maxMs,
                     preset.startMs,
                     preset.restartMs,
-                ).setTargetBufferBytes(preset.megabytes * 1024 * 1024)
+                ).setTargetBufferBytes(bytes)
                 .build()
         }
 
@@ -284,7 +288,8 @@ class PlayerFactory
             val maxMs: Int,
             val startMs: Int,
             val restartMs: Int,
-            val megabytes: Int,
+            val heapShare: Double,
+            val maxMegabytes: Int,
         )
 
         private fun createExtractorsFactory() =
