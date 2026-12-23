@@ -138,7 +138,7 @@ object BackdropPrebaker {
     fun requestFirst(
         items: List<BaseItem?>,
         imageUrlService: ImageUrlService,
-        count: Int = 4,
+        count: Int = 12,
     ) {
         // Each request goes to the front of the queue, so the first item is asked for last
         items.filterNotNull().take(count).asReversed().forEach { item ->
