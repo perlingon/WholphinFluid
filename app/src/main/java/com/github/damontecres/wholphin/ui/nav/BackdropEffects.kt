@@ -812,7 +812,14 @@ private fun scaleDown(
         if (current !== source) current.recycle()
         current = next
     }
-    val result = if (current.width == width && current.height == height) current else Bitmap.createScaledBitmap(current, width, height, true)
+    val result =
+        if (current.width == width &&
+            current.height == height
+        ) {
+            current
+        } else {
+            Bitmap.createScaledBitmap(current, width, height, true)
+        }
     if (current !== source && current !== result) current.recycle()
     // Never hand back the shared source itself, so the caller can keep it apart
     return if (result === source) source.copy(Bitmap.Config.ARGB_8888, false) else result

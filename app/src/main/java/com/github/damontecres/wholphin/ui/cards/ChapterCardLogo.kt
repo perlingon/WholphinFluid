@@ -42,14 +42,14 @@ import com.github.damontecres.wholphin.ui.components.LogoContrast
 import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.components.LogoToneTransformation
 import com.github.damontecres.wholphin.ui.theme.Spacing
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
 import kotlin.math.hypot
 import kotlin.time.Duration
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The item's logo (for an episode, its series' logo), scaled down in the bottom left corner of a

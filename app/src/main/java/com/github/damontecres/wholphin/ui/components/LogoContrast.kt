@@ -13,10 +13,10 @@ import coil3.request.transformations
 import coil3.size.Size
 import coil3.transform.Transformation
 import com.github.damontecres.wholphin.ui.nav.areaLuminance
-import kotlin.math.pow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlin.math.pow
 
 /**
  * How a logo is coloured, worked out from its own pixels

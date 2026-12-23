@@ -35,13 +35,13 @@ import coil3.request.transformations
 import coil3.size.Size
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.WatchedIndicatorType
 import com.github.damontecres.wholphin.services.VerticalCrop
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.logCoilError
@@ -175,8 +175,7 @@ fun ItemCardImage(
                                             if (logoItem != null) CornerLightTransformation(imageUrl) else null,
                                         )
                                     if (steps.isNotEmpty()) transformations(steps)
-                                }
-                                .build()
+                                }.build()
                         }
                     } else {
                         remember(imageUrl, crop, logoItem != null) { croppedImageModel(context, imageUrl, crop, logoItem != null) }
