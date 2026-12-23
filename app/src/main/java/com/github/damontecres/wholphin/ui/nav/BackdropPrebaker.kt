@@ -37,8 +37,8 @@ import timber.log.Timber
  * background is usually ready and the transition is a plain crossfade between two finished images.
  *
  * Cards ask for their item's backdrop as they appear on screen ([PrebakeBackdrop]). Requests are
- * worked through one at a time in the background, most recent first, so what was scrolled into
- * view last is prepared first. Pages therefore fill in from what is visible, and more is added as
+ * worked through one at a time in the background, most recent first (cards that appeared together
+ * left to right), so what was scrolled into view last is prepared first. Pages therefore fill in from what is visible, and more is added as
  * you scroll.
  */
 object BackdropPrebaker {
@@ -48,6 +48,11 @@ object BackdropPrebaker {
 
     // Pause between two backdrops, to leave the device room for everything else
     private const val PAUSE_MS = 40L
+
+    // Requests closer together than this count as one burst
+    private const val BURST_NS = 60_000_000L
+    private var lastRequestAt = 0L
+    private var burstIndex = 0
 
     // Image addresses
     private val waiting = ArrayDeque<String>()
@@ -86,8 +91,15 @@ object BackdropPrebaker {
         if (imageUrl.isNullOrBlank()) return
         synchronized(this) {
             if (done.get(imageUrl) != null) return
+            // Requests that arrive together (a row of cards being composed, or requestFirst) go to
+            // the front in the order they came, left to right, so the leftmost card is prepared
+            // first. A request after a pause goes in front of all of them
+            val now = System.nanoTime()
+            if (now - lastRequestAt > BURST_NS) burstIndex = 0
+            lastRequestAt = now
             waiting.removeAll { it == imageUrl }
-            waiting.addFirst(imageUrl)
+            waiting.add(burstIndex.coerceAtMost(waiting.size), imageUrl)
+            burstIndex++
             while (waiting.size > MAX_WAITING) waiting.removeLast()
         }
         startWorker()
@@ -140,8 +152,8 @@ object BackdropPrebaker {
         imageUrlService: ImageUrlService,
         count: Int = 12,
     ) {
-        // Each request goes to the front of the queue, so the first item is asked for last
-        items.filterNotNull().take(count).asReversed().forEach { item ->
+        // One burst, so the first item ends up first in the queue
+        items.filterNotNull().take(count).forEach { item ->
             request(backdropImageUrl(item, imageUrlService, episodeOwnPicture = true))
         }
     }
