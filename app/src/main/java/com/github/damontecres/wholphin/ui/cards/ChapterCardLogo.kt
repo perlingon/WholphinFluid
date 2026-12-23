@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.cards
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
@@ -146,6 +148,16 @@ fun BoxScope.ChapterCardLogo(
         }
     }
     if (logo == null || error || !cornerKnown) return
+    // A dark fade up the bottom half of the card, behind the logo, for contrast. Drawn with the
+    // logo, so only cards that show one get it
+    Box(
+        modifier =
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(CARD_FADE_HEIGHT_SHARE)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = CARD_FADE_ALPHA)))),
+    )
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
     // in its bottom left corner, so wide and tall logos all rest on the same line
     Box(
@@ -209,10 +221,15 @@ fun BoxScope.ChapterCardLogo(
     }
 }
 
+// The dark fade at the bottom of a card with a logo: how much of the card's height it covers and
+// how dark it is at the very bottom. LogoContrast.CARD_FADE_DARKENING allows for it
+private const val CARD_FADE_HEIGHT_SHARE = 0.5f
+private const val CARD_FADE_ALPHA = 0.7f
+
 // The logo's shadow: how far down it is moved, how soft it is, how dark each copy is, how many copies
 private val SHADOW_OFFSET = 1.5.dp
 private val SHADOW_BLUR = 6.dp
-private const val SHADOW_ALPHA = 0.9f
+private const val SHADOW_ALPHA = 0.7f
 private const val SHADOW_LAYERS = 3
 
 private fun roundUp(px: Int): Int = (px + LOGO_SIZE_STEP_PX - 1) / LOGO_SIZE_STEP_PX * LOGO_SIZE_STEP_PX

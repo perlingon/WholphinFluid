@@ -115,6 +115,10 @@ object LogoContrast {
     const val CARD_LIGHT_LEVEL = 0.32f
     private const val CARD_PERCENTILE = 0.8f
 
+    // The dark fade ChapterCardLogo puts over the bottom of the card darkens the corner by about
+    // this share on average (a guess from its strength), so the picture counts as that much darker
+    private const val CARD_FADE_DARKENING = 0.45f
+
     /** Whether the corner of the card picture at [imageUrl], where the logo sits, is light. Null until known */
     fun cornerIsLight(imageUrl: String?): Boolean? = imageUrl?.let { corners[it] }?.let { it > CARD_LIGHT_LEVEL }
 
@@ -124,7 +128,7 @@ object LogoContrast {
     ) {
         if (corners.size > MAX_ENTRIES) corners.clear()
         // The bottom left part of the card, where ChapterCardLogo draws the logo
-        corners[imageUrl] = areaLuminance(bitmap, 0f, 0.55f, 0.55f, 1f, CARD_PERCENTILE)
+        corners[imageUrl] = areaLuminance(bitmap, 0f, 0.55f, 0.55f, 1f, CARD_PERCENTILE) * (1f - CARD_FADE_DARKENING)
     }
 
     fun hasCorner(imageUrl: String) = corners.containsKey(imageUrl)
