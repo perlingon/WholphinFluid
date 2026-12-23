@@ -57,9 +57,9 @@ fun TitleOrLogo(
         // Width to height of the logo, known once it has loaded
         var logoAspect by remember(logoImageUrl) { mutableStateOf<Float?>(null) }
         // Whether the logo is monochrome and how light it is, kept by LogoContrast (ready before
-        // the logo is drawn when the prebaker has seen it). A light monochrome logo is inverted
-        // when the backdrop behind the header is light (the same switch that turns the header
-        // text dark); coloured logos are left alone
+        // the logo is drawn when the prebaker has seen it). A monochrome logo is inverted when
+        // that gives it better contrast with the backdrop behind the header; coloured logos are
+        // left alone
         val logoTone = logoImageUrl?.let(LogoContrast::get)
         Box(
             modifier = modifier.heightIn(max = logoMaxHeight),
@@ -90,7 +90,7 @@ fun TitleOrLogo(
                     model = logoRequest,
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
-                    colorFilter = LogoContrast.filterFor(logoTone, BackdropContrast.headerIsLight),
+                    colorFilter = LogoContrast.filterFor(logoTone, BackdropContrast.headerLevel),
                     onError = {
                         logCoilError(logoImageUrl, it.result)
                         imageError = true

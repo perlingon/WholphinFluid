@@ -107,7 +107,7 @@ object BackdropPrebaker {
 
     /**
      * Asks for the corner of a card picture, where its logo sits, to be measured ahead of time
-     * (how light it is, see LogoContrast.cornerIsLight), so the logo is inverted from the first
+     * (how light it is, see LogoContrast.cornerLevel), so the logo is inverted from the first
      * frame. Cheap, so these go before the backdrops in the queue
      */
     fun requestCorner(

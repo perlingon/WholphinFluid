@@ -883,6 +883,7 @@ fun Backdrop(
                             wasLight: Boolean,
                         ) = if (wasLight) luminance > whiteTextBelow else luminance > darkTextAbove
                         withContext(Dispatchers.Main) {
+                            BackdropContrast.headerLevel = levels.header
                             BackdropContrast.headerIsLight = isLight(levels.header, BackdropContrast.headerIsLight)
                             BackdropContrast.rowsIsLight = isLight(levels.rows, BackdropContrast.rowsIsLight)
                             BackdropContrast.clockIsLight = isLight(levels.clock, BackdropContrast.clockIsLight)

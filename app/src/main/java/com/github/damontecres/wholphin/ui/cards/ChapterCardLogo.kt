@@ -139,14 +139,14 @@ fun BoxScope.ChapterCardLogo(
     // Hidden for the moment before its shape is known, so it never jumps to its size
     val logoWidth = Modifier.fillMaxWidth(if (wide) 1f else LOGO_WIDTH_SHARE / LOGO_WIDE_WIDTH_SHARE)
     val logoModifier = logoWidth.graphicsLayer { if (logoAspect == null) alpha = 0f }
-    // A light, monochrome logo turns dark over a light picture (see LogoContrast)
+    // A monochrome logo is inverted where that gives it better contrast with the picture (see LogoContrast)
     val logoKey = request?.let { logoUrl -> (logoUrl.data as? String) }
-    val filter = LogoContrast.filterFor(logoKey?.let(LogoContrast::get), LogoContrast.cornerIsLight(imageUrl) == true)
+    val filter = LogoContrast.filterFor(logoKey?.let(LogoContrast::get), LogoContrast.cornerLevel(imageUrl))
     // The logo waits (at most a moment) until the picture's logo corner has been measured, so it
     // is drawn in the right colour from its first frame instead of switching afterwards
-    val cornerKnown by produceState(imageUrl == null || LogoContrast.cornerIsLight(imageUrl) != null, imageUrl) {
+    val cornerKnown by produceState(imageUrl == null || LogoContrast.cornerLevel(imageUrl) != null, imageUrl) {
         if (!value) {
-            withTimeoutOrNull(CORNER_WAIT_MS) { snapshotFlow { LogoContrast.cornerIsLight(imageUrl) != null }.first { it } }
+            withTimeoutOrNull(CORNER_WAIT_MS) { snapshotFlow { LogoContrast.cornerLevel(imageUrl) != null }.first { it } }
             value = true
         }
     }

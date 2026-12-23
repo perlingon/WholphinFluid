@@ -29,6 +29,10 @@ object BackdropContrast {
     var headerIsLight by mutableStateOf(false)
         internal set
 
+    /** How light the backdrop behind the header is, as relative luminance (0 black, 1 white); for logos */
+    var headerLevel by mutableStateOf<Float?>(null)
+        internal set
+
     /** Behind the row headlines, down the left side */
     var rowsIsLight by mutableStateOf(false)
         internal set
@@ -63,6 +67,7 @@ object BackdropContrast {
 
     internal fun reset() {
         headerIsLight = false
+        headerLevel = null
         rowsIsLight = false
         clockIsLight = false
     }

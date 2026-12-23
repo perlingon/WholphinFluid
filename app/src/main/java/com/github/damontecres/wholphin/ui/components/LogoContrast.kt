@@ -31,19 +31,16 @@ data class LogoTone(
 )
 
 /**
- * Keeps a logo readable on whatever it is drawn over: a light, monochrome logo is inverted (white
- * becomes black) when the picture behind it is light. Used wherever a logo is drawn:
- *  - title logos over the page backdrop: [filterFor] with BackdropContrast.headerIsLight
- *  - logos on cards: [filterFor] with [cornerIsLight] of the card's picture (see ChapterCardLogo)
+ * Keeps a logo readable on whatever it is drawn over: a monochrome logo is inverted (white
+ * becomes black and the other way round) when that gives it better contrast with the picture behind it. Used wherever a logo is drawn:
+ *  - title logos over the page backdrop: [filterFor] with BackdropContrast.headerLevel
+ *  - logos on cards: [filterFor] with [cornerLevel] of the card's picture (see ChapterCardLogo)
  *
  * What is learnt (a logo's tone, how light a card picture is in its logo corner) is kept in
  * snapshot maps, so a logo that is already on screen switches as soon as the answer arrives, and
  * [preload] can have the answers ready before the logo is first drawn
  */
 object LogoContrast {
-    // A logo brighter than this (0-1) counts as light. Logos that are already dark stay as they are
-    val lightLogoLevel = 0.5f
-
     // A pixel counts as grey when its red, green and blue differ by at most this much (0-255),
     // which leaves room for anti-aliasing and compression noise
     const val GREY_MAX_CHROMA = 36
@@ -112,13 +109,12 @@ object LogoContrast {
 
     private const val PRELOAD_SIZE_PX = 160
 
-    // The picture behind a card's logo counts as light above this relative luminance, judged by
-    // its lightest fifth (the same rule as for the page backdrop)
-    const val CARD_LIGHT_LEVEL = 0.32f
+    // The picture behind a card's logo is judged by its lightest fifth (the same rule as for the
+    // page backdrop)
     private const val CARD_PERCENTILE = 0.8f
 
-    /** Whether the corner of the card picture at [imageUrl], where the logo sits, is light. Null until known */
-    fun cornerIsLight(imageUrl: String?): Boolean? = imageUrl?.let { corners[it] }?.let { it > CARD_LIGHT_LEVEL }
+    /** How light the corner of the card picture at [imageUrl], where the logo sits, is (relative luminance). Null until known */
+    fun cornerLevel(imageUrl: String?): Float? = imageUrl?.let { corners[it] }
 
     /**
      * Whether a logo is too close in brightness to the picture behind it to be read well, so it
@@ -186,22 +182,26 @@ object LogoContrast {
         )
 
     /**
-     * The filter to draw a logo with: inverted when the logo is monochrome and light and the
-     * backdrop behind it is light (see BackdropContrast.headerIsLight), otherwise none
+     * The filter to draw a logo with: inverted when the logo is monochrome, its contrast with the
+     * backdrop behind it (whose relative luminance is [backdropLevel], 0 black to 1 white) is
+     * below [SHADOW_BELOW_CONTRAST], and inverting would make it better. So a light logo on a
+     * light backdrop turns dark, and a dark logo on a dark backdrop turns light. Otherwise none
      */
     fun filterFor(
         tone: LogoTone?,
-        backdropIsLight: Boolean,
-    ): ColorFilter? =
-        if (backdropIsLight &&
-            tone != null &&
-            tone.monochrome &&
-            tone.luminance > lightLogoLevel
-        ) {
-            invertFilter
-        } else {
-            null
-        }
+        backdropLevel: Float?,
+    ): ColorFilter? {
+        if (tone == null || !tone.monochrome || backdropLevel == null) return null
+        val back = backdropLevel.toDouble()
+        val now = contrastRatio(tone.luminance.toDouble().pow(2.2), back)
+        val inverted = contrastRatio((1.0 - tone.luminance).toDouble().pow(2.2), back)
+        return if (now < SHADOW_BELOW_CONTRAST && inverted > now) invertFilter else null
+    }
+
+    private fun contrastRatio(
+        a: Double,
+        b: Double,
+    ): Double = (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
 
     fun analyse(bitmap: Bitmap): LogoTone? {
         val width = bitmap.width
