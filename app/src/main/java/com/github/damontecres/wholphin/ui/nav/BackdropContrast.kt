@@ -172,6 +172,8 @@ suspend fun measureBackdropContrast(
     // The image's own top right corner, where it reaches the top of the screen
     val imageCorner =
         imageUrl?.let { url ->
+            // The copy the bake just decoded, when there is one; otherwise a small one is loaded
+            BakeSources.get(url)?.let { return@let areaLuminance(it, 0.75f, 0f, 1f, 0.15f, percentile) }
             val request =
                 coil3.request.ImageRequest
                     .Builder(context)

@@ -760,6 +760,23 @@ internal fun DrawScope.drawFlatEdgeArrows(edges: Set<ImageEdge>) {
 // the blurred tiles are made from it
 private const val EDGE_CHECK_WIDTH = 480
 
+/**
+ * The last few images decoded for baking (see [loadBakeSource]), so the contrast measurement of
+ * the same backdrop can use that copy instead of loading the image again
+ */
+internal object BakeSources {
+    private val recent = android.util.LruCache<String, Bitmap>(4)
+
+    fun get(imageUrl: String): Bitmap? = synchronized(recent) { recent.get(imageUrl) }
+
+    fun put(
+        imageUrl: String,
+        bitmap: Bitmap,
+    ) {
+        synchronized(recent) { recent.put(imageUrl, bitmap) }
+    }
+}
+
 /** The image at [EDGE_CHECK_WIDTH], decoded once for a bake. Null if it could not be loaded */
 private suspend fun loadBakeSource(
     context: Context,
@@ -774,7 +791,10 @@ private suspend fun loadBakeSource(
             .bitmapConfig(Bitmap.Config.ARGB_8888)
             .build()
     val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
-    return result.image.asDrawable(context.resources).toBitmap(config = Bitmap.Config.ARGB_8888)
+    return result.image
+        .asDrawable(context.resources)
+        .toBitmap(config = Bitmap.Config.ARGB_8888)
+        .also { if (imageUrl is String) BakeSources.put(imageUrl, it) }
 }
 
 /**
