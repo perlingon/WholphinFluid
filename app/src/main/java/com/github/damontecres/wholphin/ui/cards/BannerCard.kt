@@ -50,6 +50,7 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.joinNotBlank
 import com.github.damontecres.wholphin.ui.nav.PrebakeBackdrop
+import com.github.damontecres.wholphin.ui.nav.PrebakeCardLogoCorner
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -202,6 +203,7 @@ fun BannerCard(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (showsLogo && item != null) {
+                    PrebakeCardLogoCorner(imageUrl, cardImage.crop)
                     ChapterCardLogo(item, imageUrl = imageUrl)
                 }
             } else if (!cardImage.pending) {

@@ -46,6 +46,7 @@ import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.logCoilError
 import com.github.damontecres.wholphin.ui.nav.PrebakeBackdrop
+import com.github.damontecres.wholphin.ui.nav.PrebakeCardLogoCorner
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -193,6 +194,7 @@ fun ItemCardImage(
                         .align(Alignment.TopCenter),
             )
             if (logoItem != null) {
+                PrebakeCardLogoCorner(imageUrl, crop)
                 ChapterCardLogo(logoItem, imageUrl = imageUrl)
             }
         } else {

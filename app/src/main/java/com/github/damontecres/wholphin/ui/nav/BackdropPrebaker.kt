@@ -1,11 +1,19 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import android.content.Context
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.transformations
+import com.github.damontecres.wholphin.services.VerticalCrop
+import com.github.damontecres.wholphin.ui.cards.VerticalCropTransformation
+import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -48,6 +56,15 @@ object BackdropPrebaker {
     private var worker: Job? = null
     private var baker: (suspend (String) -> Unit)? = null
 
+    // Card pictures whose logo corner is still to be measured (see LogoContrast), most recent first
+    private val waitingCorners = ArrayDeque<CornerJob>()
+
+    private class CornerJob(
+        val context: Context,
+        val url: String,
+        val crop: VerticalCrop?,
+    )
+
     // Counts finished backdrops, so waiting for one can tell when to look again
     private val finished = MutableStateFlow(0)
 
@@ -74,6 +91,43 @@ object BackdropPrebaker {
             while (waiting.size > MAX_WAITING) waiting.removeLast()
         }
         startWorker()
+    }
+
+    /**
+     * Asks for the corner of a card picture, where its logo sits, to be measured ahead of time
+     * (how light it is, see LogoContrast.cornerIsLight), so the logo is inverted from the first
+     * frame. Cheap, so these go before the backdrops in the queue
+     */
+    fun requestCorner(
+        context: Context,
+        imageUrl: String?,
+        crop: VerticalCrop?,
+    ) {
+        if (imageUrl.isNullOrBlank() || LogoContrast.hasCorner(imageUrl)) return
+        synchronized(this) {
+            waitingCorners.removeAll { it.url == imageUrl }
+            waitingCorners.addFirst(CornerJob(context.applicationContext, imageUrl, crop))
+            while (waitingCorners.size > MAX_WAITING) waitingCorners.removeLast()
+        }
+        startWorker()
+    }
+
+    private suspend fun measureCorner(job: CornerJob) {
+        if (LogoContrast.hasCorner(job.url)) return
+        val steps =
+            listOfNotNull(
+                job.crop?.let { VerticalCropTransformation(it) },
+                CornerLightTransformation(job.url),
+            )
+        job.context.imageLoader.execute(
+            ImageRequest
+                .Builder(job.context)
+                .data(job.url)
+                .size(480, 270)
+                .allowHardware(false)
+                .transformations(steps)
+                .build(),
+        )
     }
 
     /**
@@ -115,15 +169,28 @@ object BackdropPrebaker {
             worker =
                 scope.launch {
                     while (true) {
+                        val corner = synchronized(this@BackdropPrebaker) { waitingCorners.removeFirstOrNull() }
+                        if (corner != null) {
+                            try {
+                                measureCorner(corner)
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w(ex, "Could not measure card picture")
+                            }
+                            continue
+                        }
                         val (request, bake) =
                             synchronized(this@BackdropPrebaker) {
                                 val currentBaker = baker
                                 if (currentBaker == null || waiting.isEmpty()) {
+                                    // Re-checked inside, so a corner job added meanwhile isn't dropped
+                                    if (waitingCorners.isNotEmpty()) return@synchronized null
                                     worker = null
                                     return@launch
                                 }
                                 waiting.removeFirst() to currentBaker
-                            }
+                            } ?: continue
                         try {
                             bake(request)
                             done.put(request, true)
@@ -138,6 +205,19 @@ object BackdropPrebaker {
                 }
         }
     }
+}
+
+/**
+ * Put in a card that draws a logo over its picture, to have the picture's logo corner measured
+ * ahead of time (see BackdropPrebaker.requestCorner)
+ */
+@Composable
+fun PrebakeCardLogoCorner(
+    imageUrl: String?,
+    crop: VerticalCrop?,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(imageUrl) { BackdropPrebaker.requestCorner(context, imageUrl, crop) }
 }
 
 /**
