@@ -666,6 +666,13 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, _ -> prefs },
             )
 
+        val AllowInstall =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.allow_install_apps,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
         val AutoCheckForUpdates =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.auto_check_for_updates,
@@ -1506,6 +1513,7 @@ val advancedPreferences =
                     preferences =
                         listOf(
                             AppPreference.AutoCheckForUpdates,
+                            AppPreference.AllowInstall,
                             AppPreference.UpdateUrl,
                         ),
                 ),

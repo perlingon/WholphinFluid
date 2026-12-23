@@ -1393,4 +1393,5 @@
     <string name="discover_person_series_editing">Discover more series edited by %1$s</string>
     <string name="discover_person_mixed_editing">Discover more edited by %1$s</string>
     <string name="discover_person_other">Discover more with %1$s</string>
+    <string name="allow_install_apps">Allow Phin to install apps</string>
 </resources>

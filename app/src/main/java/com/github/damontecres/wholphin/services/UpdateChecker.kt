@@ -293,7 +293,7 @@ class UpdateChecker
          * Open the system page where the user allows this app to install apps. Shows a toast saying
          * what to allow, and a fallback hint if the device has no such page
          */
-        suspend fun requestInstallPermission() {
+        suspend fun requestInstallPermission(showHint: Boolean = true) {
             val opened =
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                     try {
@@ -308,6 +308,7 @@ class UpdateChecker
                         Timber.w(ex, "No settings page for installing unknown apps")
                         false
                     }
+            if (opened && !showHint) return
             showToast(
                 context,
                 context.getString(
