@@ -9,8 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.core.graphics.drawable.toBitmap
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
+import coil3.asDrawable
+import coil3.imageLoader
+import coil3.request.allowHardware
+import coil3.request.bitmapConfig
 import kotlin.math.pow
 
 /**
@@ -34,6 +39,27 @@ object BackdropContrast {
 
     /** The almost black used for text on a light backdrop */
     val DarkText = Color(0xFF141414)
+
+    /** How light each area is (relative luminance), as measured by [measureBackdropContrast] */
+    data class Levels(
+        val header: Float,
+        val rows: Float,
+        val clock: Float,
+    )
+
+    // Worked out by the prebaker for backdrops that are about to be shown, so the text and logo
+    // are already right when the backdrop arrives instead of switching a moment later. Keyed by
+    // the image address
+    private val measured = android.util.LruCache<String, Levels>(400)
+
+    fun measuredLevels(imageUrl: String?): Levels? = imageUrl?.let { synchronized(measured) { measured.get(it) } }
+
+    fun storeLevels(
+        imageUrl: String,
+        levels: Levels,
+    ) {
+        synchronized(measured) { measured.put(imageUrl, levels) }
+    }
 
     internal fun reset() {
         headerIsLight = false
@@ -126,4 +152,39 @@ internal fun areaLuminance(
         }
     levels.sort()
     return levels[((levels.size - 1) * percentile.coerceIn(0f, 1f)).toInt()]
+}
+
+/**
+ * Measures how light the areas of a baked [background] are, and for the clock also the top right
+ * corner of the sharp image at [imageUrl]. Areas are shares of the screen (left, top, right,
+ * bottom); [percentile] is the share of pixels that may be lighter than the level reported
+ */
+suspend fun measureBackdropContrast(
+    context: android.content.Context,
+    background: Bitmap,
+    imageUrl: String?,
+    headerArea: List<Float>,
+    rowsArea: List<Float>,
+    clockArea: List<Float>,
+    percentile: Float,
+): BackdropContrast.Levels {
+    fun level(area: List<Float>) = areaLuminance(background, area[0], area[1], area[2], area[3], percentile)
+    // The image's own top right corner, where it reaches the top of the screen
+    val imageCorner =
+        imageUrl?.let { url ->
+            val request =
+                coil3.request.ImageRequest
+                    .Builder(context)
+                    .data(url)
+                    .size(320, 180)
+                    .allowHardware(false)
+                    .bitmapConfig(Bitmap.Config.ARGB_8888)
+                    .build()
+            (context.imageLoader.execute(request) as? coil3.request.SuccessResult)
+                ?.image
+                ?.asDrawable(context.resources)
+                ?.toBitmap(config = Bitmap.Config.ARGB_8888)
+                ?.let { areaLuminance(it, 0.75f, 0f, 1f, 0.15f, percentile) }
+        } ?: 0f
+    return BackdropContrast.Levels(level(headerArea), level(rowsArea), maxOf(level(clockArea), imageCorner))
 }

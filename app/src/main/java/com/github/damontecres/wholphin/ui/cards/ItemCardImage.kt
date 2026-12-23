@@ -35,6 +35,7 @@ import coil3.request.transformations
 import coil3.size.Size
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.WatchedIndicatorType
 import com.github.damontecres.wholphin.services.VerticalCrop
@@ -161,16 +162,23 @@ fun ItemCardImage(
             AsyncImage(
                 model =
                     if (fullSize) {
-                        remember(imageUrl, crop) {
+                        remember(imageUrl, crop, logoItem != null) {
                             ImageRequest
                                 .Builder(context)
                                 .data(imageUrl)
                                 .size(Size.ORIGINAL)
-                                .apply { if (crop != null) transformations(VerticalCropTransformation(crop)) }
+                                .apply {
+                                    val steps =
+                                        listOfNotNull(
+                                            crop?.let { VerticalCropTransformation(it) },
+                                            if (logoItem != null) CornerLightTransformation(imageUrl) else null,
+                                        )
+                                    if (steps.isNotEmpty()) transformations(steps)
+                                }
                                 .build()
                         }
                     } else {
-                        remember(imageUrl, crop) { croppedImageModel(context, imageUrl, crop) }
+                        remember(imageUrl, crop, logoItem != null) { croppedImageModel(context, imageUrl, crop, logoItem != null) }
                     },
                 contentDescription = name,
                 contentScale = contentScale,
@@ -185,7 +193,7 @@ fun ItemCardImage(
                         .align(Alignment.TopCenter),
             )
             if (logoItem != null) {
-                ChapterCardLogo(logoItem)
+                ChapterCardLogo(logoItem, imageUrl = imageUrl)
             }
         } else {
             fallback.invoke(this)

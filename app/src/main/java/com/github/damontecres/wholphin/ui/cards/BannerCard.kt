@@ -180,8 +180,20 @@ fun BannerCard(
         ) {
             if (!imageError && imageUrl != null) {
                 val context = LocalContext.current
+                // A chapter image or an episode's own picture doesn't say which title it is; nor
+                // does a season or movie backdrop, unless it has the title in it
+                val showsLogo =
+                    item != null &&
+                        (
+                            cardImage.isChapter ||
+                                (showsEpisodeImage && (!seasonPicture || backdropHasText == false)) ||
+                                (movieBackdrop && backdropHasText == false)
+                        )
                 AsyncImage(
-                    model = remember(imageUrl, cardImage.crop) { croppedImageModel(context, imageUrl, cardImage.crop) },
+                    model =
+                        remember(imageUrl, cardImage.crop, showsLogo) {
+                            croppedImageModel(context, imageUrl, cardImage.crop, showsLogo)
+                        },
                     contentDescription = null,
                     // A chapter image fills the card, cropped from the left (its right part stays)
                     contentScale = if (cardImage.isChapter) ContentScale.Crop else imageContentScale,
@@ -189,16 +201,8 @@ fun BannerCard(
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
-                // A chapter image or an episode's own picture doesn't say which title it is; nor
-                // does a season or movie backdrop, unless it has the title in it
-                if (item != null &&
-                    (
-                        cardImage.isChapter ||
-                            (showsEpisodeImage && (!seasonPicture || backdropHasText == false)) ||
-                            (movieBackdrop && backdropHasText == false)
-                    )
-                ) {
-                    ChapterCardLogo(item)
+                if (showsLogo && item != null) {
+                    ChapterCardLogo(item, imageUrl = imageUrl)
                 }
             } else if (!cardImage.pending) {
                 Text(

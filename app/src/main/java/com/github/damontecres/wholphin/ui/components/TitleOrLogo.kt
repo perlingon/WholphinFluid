@@ -29,6 +29,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transformations
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.CoilTrimTransformation
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.logCoilError
@@ -55,10 +56,11 @@ fun TitleOrLogo(
         var imageError by remember { mutableStateOf(false) }
         // Width to height of the logo, known once it has loaded
         var logoAspect by remember(logoImageUrl) { mutableStateOf<Float?>(null) }
-        // Whether the logo is monochrome and how light it is, known once it has loaded. A light
-        // monochrome logo is inverted when the backdrop behind the header is light (the same
-        // switch that turns the header text dark); coloured logos are left alone
-        var logoTone by remember(logoImageUrl) { mutableStateOf(LogoTones.get(logoImageUrl)) }
+        // Whether the logo is monochrome and how light it is, kept by LogoContrast (ready before
+        // the logo is drawn when the prebaker has seen it). A light monochrome logo is inverted
+        // when the backdrop behind the header is light (the same switch that turns the header
+        // text dark); coloured logos are left alone
+        val logoTone = logoImageUrl?.let(LogoContrast::get)
         Box(
             modifier = modifier.heightIn(max = logoMaxHeight),
         ) {
@@ -88,7 +90,7 @@ fun TitleOrLogo(
                     model = logoRequest,
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
-                    colorFilter = LogoTones.filterFor(logoTone, BackdropContrast.headerIsLight),
+                    colorFilter = LogoContrast.filterFor(logoTone, BackdropContrast.headerIsLight),
                     onError = {
                         logCoilError(logoImageUrl, it.result)
                         imageError = true
@@ -100,14 +102,15 @@ fun TitleOrLogo(
                         }
                         // Usually worked out while loading (LogoToneTransformation). When the logo
                         // came straight from the memory cache, it is worked out here instead
-                        logoTone = LogoTones.get(logoImageUrl)
-                            ?: (image as? BitmapImage)
+                        if (LogoContrast.get(logoImageUrl) == null) {
+                            (image as? BitmapImage)
                                 ?.bitmap
                                 ?.takeIf { bitmap ->
                                     Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                                         bitmap.config != Bitmap.Config.HARDWARE
-                                }?.let(LogoTones::analyse)
-                                ?.also { tone -> LogoTones.put(logoImageUrl, tone) }
+                                }?.let(LogoContrast::analyse)
+                                ?.also { tone -> LogoContrast.put(logoImageUrl, tone) }
+                        }
                     },
                     modifier =
                         logoAspect.let { aspect ->
@@ -167,26 +170,30 @@ fun TitleOrLogo(
     )
 }
 
+/** The address of the item's own logo (an episode's or season's series' logo), null when it has none */
+fun normalLogoUrl(
+    item: BaseItem?,
+    imageUrlService: ImageUrlService,
+): String? =
+    if ((item?.type == BaseItemKind.EPISODE || item?.type == BaseItemKind.SEASON) &&
+        item.data.seriesId != null &&
+        item.data.parentLogoImageTag != null
+    ) {
+        imageUrlService.getItemImageUrl(
+            itemId = item.data.seriesId!!,
+            imageType = ImageType.LOGO,
+            tag = item.data.parentLogoImageTag.takeIf { item.data.parentLogoItemId == item.data.seriesId },
+        )
+    } else if (ImageType.LOGO in item?.data?.imageTags.orEmpty()) {
+        imageUrlService.getItemImageUrl(item, ImageType.LOGO)
+    } else {
+        null
+    }
+
 @Composable
 fun rememberLogoUrl(item: BaseItem?): String? {
     val imageUrlService = LocalImageUrlService.current
-    val normal =
-        remember(item?.id) {
-            if ((item?.type == BaseItemKind.EPISODE || item?.type == BaseItemKind.SEASON) &&
-                item.data.seriesId != null &&
-                item.data.parentLogoImageTag != null
-            ) {
-                imageUrlService.getItemImageUrl(
-                    itemId = item.data.seriesId!!,
-                    imageType = ImageType.LOGO,
-                    tag = item.data.parentLogoImageTag.takeIf { item.data.parentLogoItemId == item.data.seriesId },
-                )
-            } else if (ImageType.LOGO in item?.data?.imageTags.orEmpty()) {
-                imageUrlService.getItemImageUrl(item, ImageType.LOGO)
-            } else {
-                null
-            }
-        }
+    val normal = remember(item?.id) { normalLogoUrl(item, imageUrlService) }
     // For a title in a script most viewers can't read, no logo is shown until one with readable
     // Latin text has been found among the item's logos
     val needsCheck = remember(item?.id) { LogoLanguage.shouldHideLogo(item) }

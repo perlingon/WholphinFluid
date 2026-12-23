@@ -20,10 +20,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.transformations
 import coil3.size.Scale
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.LogoContrast
 import com.github.damontecres.wholphin.ui.components.LogoLanguage
+import com.github.damontecres.wholphin.ui.components.LogoToneTransformation
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
@@ -39,6 +42,8 @@ import kotlin.time.Duration
 @Composable
 fun BoxScope.ChapterCardLogo(
     item: BaseItem,
+    // The card's picture, so the logo can be inverted when that picture is light where the logo sits
+    imageUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val imageUrlService = LocalImageUrlService.current
@@ -101,11 +106,15 @@ fun BoxScope.ChapterCardLogo(
                             .data(url)
                             .size(width, height)
                             .scale(Scale.FIT)
+                            .transformations(LogoToneTransformation(url))
                             .build()
                     }
             }
         }
     var error by remember(logo) { mutableStateOf(false) }
+    // A light, monochrome logo turns dark over a light picture (see LogoContrast)
+    val logoKey = request?.let { logoUrl -> (logoUrl.data as? String) }
+    val filter = LogoContrast.filterFor(logoKey?.let(LogoContrast::get), LogoContrast.cornerIsLight(imageUrl) == true)
     if (logo == null || error) return
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
     // in its bottom left corner, so wide and tall logos all rest on the same line
@@ -131,6 +140,7 @@ fun BoxScope.ChapterCardLogo(
                 alignment = Alignment.BottomStart,
                 // Smooth scaling for the little that is left to scale
                 filterQuality = FilterQuality.High,
+                colorFilter = filter,
                 onError = { error = true },
             )
         }

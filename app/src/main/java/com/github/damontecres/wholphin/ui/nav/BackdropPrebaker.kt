@@ -5,10 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.LocalEpisodeCardsShowSeason
+import com.github.damontecres.wholphin.ui.components.LogoContrast
+import com.github.damontecres.wholphin.ui.components.normalLogoUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -144,9 +147,13 @@ object BackdropPrebaker {
 fun PrebakeBackdrop(item: BaseItem?) {
     val imageUrlService = LocalImageUrlService.current
     val episodeOwnPicture = LocalEpisodeCardsShowSeason.current
+    val context = LocalContext.current
     LaunchedEffect(item?.id) {
         if (item != null) {
             BackdropPrebaker.request(backdropImageUrl(item, imageUrlService, episodeOwnPicture))
+            // The item's logo is looked at too (light or dark, grey or coloured), so it is drawn
+            // with the right colours from the start
+            LogoContrast.preload(context, imageUrlService.readableLogoUrl(item, normalLogoUrl(item, imageUrlService)))
         }
     }
 }
