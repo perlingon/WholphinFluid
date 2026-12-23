@@ -47,8 +47,9 @@ object LogoContrast {
     // which leaves room for anti-aliasing and compression noise
     const val GREY_MAX_CHROMA = 36
 
-    // A logo counts as monochrome when at least this share of its solid pixels is grey
-    const val GREY_MIN_SHARE = 0.96f
+    // A logo counts as monochrome when at least this share of its solid pixels is grey. Strict,
+    // since a logo with a little colour in it (a red splash in a grey logo) can't be inverted
+    const val GREY_MIN_SHARE = 0.99f
 
     // How solid (0-255) a pixel has to be to count as part of the logo
     const val SOLID_ALPHA = 128
@@ -115,10 +116,6 @@ object LogoContrast {
     const val CARD_LIGHT_LEVEL = 0.32f
     private const val CARD_PERCENTILE = 0.8f
 
-    // The dark fade ChapterCardLogo puts over the bottom of the card darkens the corner by about
-    // this share on average (a guess from its strength), so the picture counts as that much darker
-    private const val CARD_FADE_DARKENING = 0.45f
-
     /** Whether the corner of the card picture at [imageUrl], where the logo sits, is light. Null until known */
     fun cornerIsLight(imageUrl: String?): Boolean? = imageUrl?.let { corners[it] }?.let { it > CARD_LIGHT_LEVEL }
 
@@ -128,7 +125,7 @@ object LogoContrast {
     ) {
         if (corners.size > MAX_ENTRIES) corners.clear()
         // The bottom left part of the card, where ChapterCardLogo draws the logo
-        corners[imageUrl] = areaLuminance(bitmap, 0f, 0.55f, 0.55f, 1f, CARD_PERCENTILE) * (1f - CARD_FADE_DARKENING)
+        corners[imageUrl] = areaLuminance(bitmap, 0f, 0.55f, 0.55f, 1f, CARD_PERCENTILE)
     }
 
     fun hasCorner(imageUrl: String) = corners.containsKey(imageUrl)

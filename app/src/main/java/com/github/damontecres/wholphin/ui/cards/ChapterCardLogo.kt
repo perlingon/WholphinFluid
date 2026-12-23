@@ -148,16 +148,19 @@ fun BoxScope.ChapterCardLogo(
         }
     }
     if (logo == null || error || !cornerKnown) return
-    // A dark fade up the bottom half of the card, behind the logo, for contrast. Drawn with the
-    // logo, so only cards that show one get it
-    Box(
-        modifier =
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(CARD_FADE_HEIGHT_SHARE)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = CARD_FADE_ALPHA)))),
-    )
+    // A dark fade up the bottom half of the card, behind the logo, for contrast. Only for a logo
+    // that has colour in it, which can't be inverted when the picture is light
+    val coloured = logoKey?.let(LogoContrast::get)?.let { !it.monochrome } == true
+    if (coloured) {
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(CARD_FADE_HEIGHT_SHARE)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = CARD_FADE_ALPHA)))),
+        )
+    }
     // The box the logo may fill; the logo is sized to fit inside it keeping its shape, and sits
     // in its bottom left corner, so wide and tall logos all rest on the same line
     Box(
@@ -222,7 +225,7 @@ fun BoxScope.ChapterCardLogo(
 }
 
 // The dark fade at the bottom of a card with a logo: how much of the card's height it covers and
-// how dark it is at the very bottom. LogoContrast.CARD_FADE_DARKENING allows for it
+// how dark it is at the very bottom
 private const val CARD_FADE_HEIGHT_SHARE = 0.5f
 private const val CARD_FADE_ALPHA = 0.7f
 
