@@ -17,6 +17,7 @@ import com.github.damontecres.wholphin.data.model.SeriesRenewal
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
+import com.github.damontecres.wholphin.services.DiskWarmupService
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.MediaInsightsService
@@ -109,6 +110,7 @@ class SeriesViewModel
         private val seerrService: SeerrService,
         private val mediaManagementService: MediaManagementService,
         private val mediaInsightsService: MediaInsightsService,
+        private val diskWarmupService: DiskWarmupService,
         private val tmdbService: TmdbService,
         @Assisted val seriesId: UUID,
         @Assisted val seasonEpisodeIds: SeasonEpisodeIds?,
@@ -759,6 +761,8 @@ class SeriesViewModel
                                 ),
                             ).content.items
                             .firstOrNull()
+                // Wake the disk the episode lives on while the page is still open
+                nextUp?.let { diskWarmupService.warmUp(it.id) }
                 _state.update {
                     it.copy(
                         nextUp = nextUp?.let { BaseItem(it) },
