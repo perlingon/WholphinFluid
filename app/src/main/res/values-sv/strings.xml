@@ -889,8 +889,8 @@
         <item quantity="other">\'%1$s\' %2$d sökträffar</item>
     </plurals>
     <string name="remove_recent_search">Ta bort från sökhistoriken</string>
-    <string name="watchlist_playlist">Spellista för 'Vill se'</string>
-    <string name="add_to_watchlist">Lägg till i 'Vill se'</string>
+    <string name="watchlist_playlist">Spellista för \'Vill se\'</string>
+    <string name="add_to_watchlist">Lägg till i \'Vill se\'</string>
     <string name="current_row_continue">Fortsätt titta</string>
     <string name="current_row_new_episodes">Nya avsnitt</string>
     <string name="current_row_new_movies">Nytt i biblioteket</string>
