@@ -252,29 +252,40 @@ class PlayerFactory
         }
 
         /**
-         * The buffer is held in the Java heap (the app uses largeHeap), so every preset caps the bytes as
-         * well as the time: whichever limit is hit first stops loading. High-bitrate video reaches the
-         * byte cap long before the time limit. The numbers are estimates, not measured on the box.
-         * Default is exactly ExoPlayer's default.
+         * The durations follow the official Jellyfin Android TV app's "Buffer length" presets, so that
+         * Large and Extra large behave alike: loading stops at the max and resumes below the min, and
+         * playback (re)starts only once the given amount is buffered.
+         *
+         * The buffer is held in the Java heap (the app uses largeHeap), so the presets also cap the
+         * bytes: whichever limit is hit first stops loading. High-bitrate video reaches the byte cap
+         * long before the time limit. The byte caps are estimates, not measured on the box. Default is
+         * exactly ExoPlayer's default.
          */
         private fun createLoadControl(size: PlayerBufferSize): DefaultLoadControl {
-            val (seconds, megabytes) =
+            val preset =
                 when (size) {
-                    PlayerBufferSize.BUFFER_LARGE -> 120 to 160
-                    PlayerBufferSize.BUFFER_XLARGE -> 300 to 224
+                    PlayerBufferSize.BUFFER_LARGE -> BufferPreset(50_000, 120_000, 2_500, 5_000, 160)
+                    PlayerBufferSize.BUFFER_XLARGE -> BufferPreset(80_000, 240_000, 5_000, 10_000, 224)
                     else -> return DefaultLoadControl.Builder().build()
                 }
-            val ms = seconds * 1000
             return DefaultLoadControl
                 .Builder()
                 .setBufferDurationsMs(
-                    ms,
-                    ms,
-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
-                ).setTargetBufferBytes(megabytes * 1024 * 1024)
+                    preset.minMs,
+                    preset.maxMs,
+                    preset.startMs,
+                    preset.restartMs,
+                ).setTargetBufferBytes(preset.megabytes * 1024 * 1024)
                 .build()
         }
+
+        private data class BufferPreset(
+            val minMs: Int,
+            val maxMs: Int,
+            val startMs: Int,
+            val restartMs: Int,
+            val megabytes: Int,
+        )
 
         private fun createExtractorsFactory() =
             DefaultExtractorsFactory()
