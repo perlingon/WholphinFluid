@@ -759,6 +759,8 @@ class SeriesViewModel
                                 ),
                             ).content.items
                             .firstOrNull()
+                // Wake the disk the episode lives on while the page is still open
+                nextUp?.let { mediaInsightsService.warmUp(it.id) }
                 _state.update {
                     it.copy(
                         nextUp = nextUp?.let { BaseItem(it) },

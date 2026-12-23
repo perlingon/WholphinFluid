@@ -156,6 +156,7 @@ class MovieViewModel
                         )
                     }
                 }
+                mediaInsightsService.warmUp(itemId)
                 viewModelScope.launchIO {
                     val insights = mediaInsightsService.get(itemId)
                     _state.update { it.copy(insights = insights) }
