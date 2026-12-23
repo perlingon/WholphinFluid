@@ -412,6 +412,18 @@ fun PreferencesContent(
                                     )
                                 }
 
+                                AppPreference.AllowInstall -> {
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        onClick = {
+                                            if (movementSounds) playOnClickSound(context)
+                                            scope.launch { updateVM.updater.requestInstallPermission(showHint = false) }
+                                        },
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
                                 AppPreference.ClearImageCache -> {
                                     val summary =
                                         remember(cacheUsage) {

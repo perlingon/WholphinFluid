@@ -967,4 +967,5 @@
     <string name="discover_person_series_editing">Upptäck fler serier klippta av %1$s</string>
     <string name="discover_person_mixed_editing">Upptäck mer klippt av %1$s</string>
     <string name="discover_person_other">Upptäck mer med %1$s</string>
+    <string name="allow_install_apps">Tillåt Phin att installera appar</string>
 </resources>
