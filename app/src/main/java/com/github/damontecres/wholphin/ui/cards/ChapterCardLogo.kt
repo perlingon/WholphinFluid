@@ -211,9 +211,9 @@ fun BoxScope.ChapterCardLogo(
 
 // The logo's shadow: how far down it is moved, how soft it is, how dark each copy is, how many copies
 private val SHADOW_OFFSET = 1.5.dp
-private val SHADOW_BLUR = 3.dp
-private const val SHADOW_ALPHA = 0.75f
-private const val SHADOW_LAYERS = 2
+private val SHADOW_BLUR = 6.dp
+private const val SHADOW_ALPHA = 0.9f
+private const val SHADOW_LAYERS = 3
 
 private fun roundUp(px: Int): Int = (px + LOGO_SIZE_STEP_PX - 1) / LOGO_SIZE_STEP_PX * LOGO_SIZE_STEP_PX
 
