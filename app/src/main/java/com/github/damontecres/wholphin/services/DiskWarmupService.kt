@@ -18,7 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Asks the Disk Warmup server plugin to read the start and end of an item's file, so a sleeping
+ * Asks the Playback Helpers server plugin to read the start and end of an item's file, so a sleeping
  * disk is awake by the time playback starts. Fire and forget; without the plugin the server
  * answers 404 and nothing happens.
  */
@@ -40,7 +40,7 @@ class DiskWarmupService
             warmedAt[itemId] = now
             scope.launch {
                 val base = api.baseUrl ?: return@launch
-                val url = (base.trimEnd('/') + "/DiskWarmup/Items/$itemId").toHttpUrl()
+                val url = (base.trimEnd('/') + "/PlaybackHelpers/Warmup/$itemId").toHttpUrl()
                 try {
                     okHttpClient
                         .newCall(
