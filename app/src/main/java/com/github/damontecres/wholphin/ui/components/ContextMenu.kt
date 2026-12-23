@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.model.AudioItem
@@ -25,6 +26,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.ItemPlayback
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.preferences.PlayerBackend
+import com.github.damontecres.wholphin.ui.data.WatchLaterViewModel
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.util.supportedPlayableTypes
@@ -185,6 +187,16 @@ fun ContextMenuDialog(
     }
 }
 
+private val watchLaterTypes =
+    setOf(
+        BaseItemKind.MOVIE,
+        BaseItemKind.SERIES,
+        BaseItemKind.SEASON,
+        BaseItemKind.EPISODE,
+        BaseItemKind.VIDEO,
+        BaseItemKind.MUSIC_VIDEO,
+    )
+
 @Composable
 fun ContextMenu(
     onDismissRequest: () -> Unit,
@@ -199,6 +211,7 @@ fun ContextMenu(
     var chooseVersion by remember { mutableStateOf<DialogParams?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showPlayWithDialog by remember { mutableStateOf(false) }
+    val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
 
     val dialogItems =
         remember(resources, item, chosenStreams) {
@@ -267,6 +280,7 @@ fun ContextMenu(
                 },
                 onClickDelete = { showDeleteDialog = true },
                 onClickPlayWith = { showPlayWithDialog = true },
+                onClickWatchLater = { watchLaterViewModel.add(item) },
             )
         }
     DialogPopup(
@@ -344,6 +358,7 @@ private fun buildContextMenuItems(
     onClearChosenStreams: () -> Unit,
     onClickDelete: () -> Unit,
     onClickPlayWith: () -> Unit,
+    onClickWatchLater: () -> Unit,
 ): List<DialogItem> =
     buildList {
         // Songs should not show Go to
@@ -493,6 +508,17 @@ private fun buildContextMenuItems(
                     dismissOnClick = true,
                 ) {
                     actions.onRemoveFromPlaylist.invoke(contextMenu.index, item.id)
+                },
+            )
+        }
+        if (item.type in watchLaterTypes) {
+            add(
+                DialogItem(
+                    text = R.string.add_to_watchlist,
+                    iconStringRes = R.string.fa_bookmark,
+                    dismissOnClick = true,
+                ) {
+                    onClickWatchLater.invoke()
                 },
             )
         }

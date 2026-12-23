@@ -889,7 +889,8 @@
         <item quantity="other">\'%1$s\' %2$d sökträffar</item>
     </plurals>
     <string name="remove_recent_search">Ta bort från sökhistoriken</string>
-    <string name="watchlist_playlist">Watchlist-spellista</string>
+    <string name="watchlist_playlist">Spellista för 'Vill se'</string>
+    <string name="add_to_watchlist">Lägg till i 'Vill se'</string>
     <string name="current_row_continue">Fortsätt titta</string>
     <string name="current_row_new_episodes">Nya avsnitt</string>
     <string name="current_row_new_movies">Nytt i biblioteket</string>
@@ -906,7 +907,7 @@
     <string name="current_note_new_in_library">Ny i biblioteket</string>
     <string name="current_note_whole_series">Hela serien tillagd</string>
     <string name="current_note_sequel">Dags för uppföljaren</string>
-    <string name="current_note_watchlist">På din lista</string>
+    <string name="current_note_watchlist">Vill se</string>
     <string name="current_note_daily_pick">Dagens tips</string>
     <string name="current_note_hidden_gem">Gömd pärla</string>
     <string name="current_note_anniversary">Fyller %1$d år</string>
