@@ -14,6 +14,7 @@ import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -31,6 +32,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.MediaExtensionStatus
 import com.github.damontecres.wholphin.preferences.PlayerBackend
+import com.github.damontecres.wholphin.preferences.PlayerBufferSize
 import com.github.damontecres.wholphin.preferences.get
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.playback.MediaButtonCallback
@@ -184,6 +186,7 @@ class PlayerFactory
                             // Outermost, so libass's subtitle renderer gets the delay too
                             .setRenderersFactory(SubtitleDelayRenderersFactory(renderersFactory))
                             .setTrackSelector(trackSelector)
+                            .setLoadControl(createLoadControl(prefs.playerBufferSize))
                             .build()
                             .apply {
                                 assHandler?.init(this)
@@ -247,6 +250,47 @@ class PlayerFactory
                     )
                 }
         }
+
+        /**
+         * The durations follow the official Jellyfin Android TV app's "Buffer length" presets, so that
+         * Large and Extra large behave alike: loading stops at the max and resumes below the min, and
+         * playback (re)starts only once the given amount is buffered.
+         *
+         * The buffer is held in the Java heap, which is small on some TV boxes (the debug overlay's
+         * "Memory" line shows the heap in use / currently allocated, not the limit). So the byte cap is
+         * a share of [Runtime.maxMemory], never more than [BufferPreset.maxMegabytes], and whichever
+         * limit (time or bytes) is hit first stops loading. High-bitrate video reaches the byte cap long
+         * before the time limit. Default is exactly ExoPlayer's default.
+         */
+        private fun createLoadControl(size: PlayerBufferSize): DefaultLoadControl {
+            val preset =
+                when (size) {
+                    PlayerBufferSize.BUFFER_LARGE -> BufferPreset(50_000, 120_000, 2_500, 5_000, 0.3, 160)
+                    PlayerBufferSize.BUFFER_XLARGE -> BufferPreset(80_000, 240_000, 5_000, 10_000, 0.45, 224)
+                    else -> return DefaultLoadControl.Builder().build()
+                }
+            val heapBytes = Runtime.getRuntime().maxMemory()
+            val bytes = minOf((heapBytes * preset.heapShare).toLong(), preset.maxMegabytes * 1024L * 1024L).toInt()
+            Timber.i("Buffer size %s: heap limit %d MiB, buffer cap %d MiB", size, heapBytes shr 20, bytes shr 20)
+            return DefaultLoadControl
+                .Builder()
+                .setBufferDurationsMs(
+                    preset.minMs,
+                    preset.maxMs,
+                    preset.startMs,
+                    preset.restartMs,
+                ).setTargetBufferBytes(bytes)
+                .build()
+        }
+
+        private data class BufferPreset(
+            val minMs: Int,
+            val maxMs: Int,
+            val startMs: Int,
+            val restartMs: Int,
+            val heapShare: Double,
+            val maxMegabytes: Int,
+        )
 
         private fun createExtractorsFactory() =
             DefaultExtractorsFactory()

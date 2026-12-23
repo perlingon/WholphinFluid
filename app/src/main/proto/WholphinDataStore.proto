@@ -96,6 +96,13 @@ message PlaybackPreferences {
   string external_player = 24;
   bool cinema_mode = 25;
   DpadSeekMode dpad_seek_mode = 26;
+  PlayerBufferSize player_buffer_size = 27;
+}
+
+enum PlayerBufferSize {
+  BUFFER_STANDARD = 0;
+  BUFFER_LARGE = 1;
+  BUFFER_XLARGE = 2;
 }
 
 enum DpadSeekMode {

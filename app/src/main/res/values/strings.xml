@@ -965,6 +965,18 @@
         <item>@string/dpad_seek_mode_none_summary</item>
     </string-array>
 
+    <string name="player_buffer_size">Buffer size</string>
+    <string-array name="player_buffer_size_options">
+        <item>Default</item>
+        <item>Large</item>
+        <item>Extra large</item>
+    </string-array>
+    <string-array name="player_buffer_size_summaries">
+        <item>About 50 seconds ahead (default)</item>
+        <item>About 2 minutes ahead, uses more memory</item>
+        <item>About 5 minutes ahead, uses the most memory</item>
+    </string-array>
+
     <string name="blocklist_verb">Blocklist</string>
     <string name="blocklisted">Blocklisted</string>
     <string name="unavailable">Unavailable</string>

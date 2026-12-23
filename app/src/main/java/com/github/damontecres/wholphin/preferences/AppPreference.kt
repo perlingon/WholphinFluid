@@ -794,6 +794,20 @@ sealed interface AppPreference<Pref, T> {
                 subtitles = R.array.dpad_seek_mode_summaries,
             )
 
+        val PlayerBufferSizePref =
+            AppChoicePreference<AppPreferences, PlayerBufferSize>(
+                title = R.string.player_buffer_size,
+                defaultValue = PlayerBufferSize.BUFFER_STANDARD,
+                getter = { it.playbackPreferences.playerBufferSize },
+                setter = { prefs, value ->
+                    prefs.updatePlaybackPreferences { playerBufferSize = value }
+                },
+                displayValues = R.array.player_buffer_size_options,
+                indexToValue = { PlayerBufferSize.forNumber(it) },
+                valueToIndex = { if (it != PlayerBufferSize.UNRECOGNIZED) it.number else 0 },
+                subtitles = R.array.player_buffer_size_summaries,
+            )
+
         val GlobalContentScale =
             AppChoicePreference<AppPreferences, PrefContentScale>(
                 title = R.string.global_content_scale,
@@ -1458,6 +1472,7 @@ val advancedPreferences =
                         AppPreference.GlobalContentScale,
                         AppPreference.SkipSegments,
                         AppPreference.DpadSeekModePref,
+                        AppPreference.PlayerBufferSizePref,
                         AppPreference.MaxResolutionPref,
                         AppPreference.MaxBitrate,
                         AppPreference.RefreshRateSwitching,
