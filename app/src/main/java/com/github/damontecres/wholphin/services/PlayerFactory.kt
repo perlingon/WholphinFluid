@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
@@ -31,6 +32,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.MediaExtensionStatus
 import com.github.damontecres.wholphin.preferences.PlayerBackend
+import com.github.damontecres.wholphin.preferences.PlayerBufferSize
 import com.github.damontecres.wholphin.preferences.get
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.playback.MediaButtonCallback
@@ -184,6 +186,7 @@ class PlayerFactory
                             // Outermost, so libass's subtitle renderer gets the delay too
                             .setRenderersFactory(SubtitleDelayRenderersFactory(renderersFactory))
                             .setTrackSelector(trackSelector)
+                            .setLoadControl(createLoadControl(prefs.playerBufferSize))
                             .build()
                             .apply {
                                 assHandler?.init(this)
@@ -246,6 +249,32 @@ class PlayerFactory
                         true,
                     )
                 }
+        }
+
+        /**
+         * The buffer is held in the Java heap (the app uses largeHeap), so every preset caps the bytes as
+         * well as the time: whichever limit is hit first stops loading. High-bitrate video reaches the
+         * byte cap long before the time limit. The numbers are estimates, not measured on the box.
+         * Standard is exactly ExoPlayer's default.
+         */
+        private fun createLoadControl(size: PlayerBufferSize): DefaultLoadControl {
+            val (seconds, megabytes) =
+                when (size) {
+                    PlayerBufferSize.BUFFER_SMALL -> 20 to 48
+                    PlayerBufferSize.BUFFER_LARGE -> 120 to 160
+                    PlayerBufferSize.BUFFER_XLARGE -> 300 to 224
+                    else -> return DefaultLoadControl.Builder().build()
+                }
+            val ms = seconds * 1000
+            return DefaultLoadControl
+                .Builder()
+                .setBufferDurationsMs(
+                    ms,
+                    ms,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                ).setTargetBufferBytes(megabytes * 1024 * 1024)
+                .build()
         }
 
         private fun createExtractorsFactory() =
