@@ -90,6 +90,7 @@ class TestHomeRowJobs {
                 latestNextUpService = mockk(),
                 imageUrlService = mockk(relaxed = true),
                 mediaInsightsService = mockk(relaxed = true),
+                diskWarmupService = mockk(relaxed = true),
             )
     }
 

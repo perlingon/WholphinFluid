@@ -12,6 +12,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.CurrentRowHistory
 import com.github.damontecres.wholphin.services.DatePlayedService
+import com.github.damontecres.wholphin.services.DiskWarmupService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.HomeDataService
 import com.github.damontecres.wholphin.services.HomePageResolvedSettings
@@ -84,6 +85,7 @@ class HomeViewModel
         private val latestNextUpService: LatestNextUpService,
         private val imageUrlService: ImageUrlService,
         private val mediaInsightsService: MediaInsightsService,
+        private val diskWarmupService: DiskWarmupService,
     ) : ViewModel() {
         private val _state = MutableStateFlow(HomeState.EMPTY)
         val state: StateFlow<HomeState> = _state
@@ -411,6 +413,10 @@ class HomeViewModel
         }
 
         fun updateBackdrop(item: BaseItem) {
+            // A film or episode that gets focus is probably played next: wake its disk
+            if (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE) {
+                diskWarmupService.warmUp(item.id, settle = 600L)
+            }
             viewModelScope.launchIO {
                 backdropService.submit(item, episodeOwnPicture = true)
             }
