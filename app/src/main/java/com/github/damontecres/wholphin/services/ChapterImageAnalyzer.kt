@@ -102,7 +102,7 @@ class ChapterImageAnalyzer
                 try {
                     val bitmap = load(url) ?: return@withLock null
                     val crop = withContext(Dispatchers.Default) { findLetterbox(bitmap) }
-                    val hasText = if (needText) hasOverlayText(bitmap) else null
+                    val hasText = if (needText) hasOverlayText(bitmap, url) else null
                     ChapterImageCheck(hasText = hasText, crop = crop).also {
                         memory[key] = it
                         prefs.edit { putString(KEY_VERSION + key, encode(it)) }
@@ -129,12 +129,15 @@ class ChapterImageAnalyzer
          */
         suspend fun hasTitleText(url: String): Boolean? {
             val key = TITLE_KEY + url
-            cached(key)?.let { return it.hasText }
+            cached(key)?.let {
+                Timber.tag(LOG_TAG).i("title check of %s -> hasText=%s (saved result)", url, it.hasText)
+                return it.hasText
+            }
             return mutex.withLock {
                 cached(key)?.let { return@withLock it.hasText }
                 try {
                     val bitmap = load(url) ?: return@withLock null
-                    val hasText = hasText(bitmap, ::isTitleLine)
+                    val hasText = hasText(bitmap, "title", url, ::isTitleLine)
                     val check = ChapterImageCheck(hasText = hasText, crop = null)
                     memory[key] = check
                     prefs.edit { putString(KEY_VERSION + key, encode(check)) }
@@ -209,10 +212,15 @@ class ChapterImageAnalyzer
             return (result as? SuccessResult)?.image?.toBitmap()
         }
 
-        private suspend fun hasOverlayText(bitmap: Bitmap): Boolean = hasText(bitmap, ::isOverlayLine)
+        private suspend fun hasOverlayText(
+            bitmap: Bitmap,
+            url: String,
+        ): Boolean = hasText(bitmap, "overlay", url, ::isOverlayLine)
 
         private suspend fun hasText(
             bitmap: Bitmap,
+            kind: String,
+            url: String,
             countsAsText: (String, Rect?, Float, Float, Int, Int) -> Boolean,
         ): Boolean {
             val text =
@@ -222,11 +230,27 @@ class ChapterImageAnalyzer
                         .addOnSuccessListener { cont.resume(it) }
                         .addOnFailureListener { cont.resumeWithException(it) }
                 }
-            return text.textBlocks.any { block ->
-                block.lines.any { line ->
-                    countsAsText(line.text, line.boundingBox, line.angle, line.confidence, bitmap.width, bitmap.height)
+            // Logged (tag ChapterImage) so it can be seen what each picture was judged on
+            var found = false
+            text.textBlocks.forEach { block ->
+                block.lines.forEach { line ->
+                    val counts = countsAsText(line.text, line.boundingBox, line.angle, line.confidence, bitmap.width, bitmap.height)
+                    found = found || counts
+                    Timber
+                        .tag(LOG_TAG)
+                        .d(
+                            "%s line \"%s\" confidence=%.2f height=%.3f angle=%.1f counts=%s",
+                            kind,
+                            line.text,
+                            line.confidence,
+                            (line.boundingBox?.height() ?: 0).toFloat() / bitmap.height,
+                            line.angle,
+                            counts,
+                        )
                 }
             }
+            Timber.tag(LOG_TAG).i("%s check of %dx%d picture %s -> hasText=%s", kind, bitmap.width, bitmap.height, url, found)
+            return found
         }
 
         companion object {
@@ -236,6 +260,8 @@ class ChapterImageAnalyzer
              * wants them at least around 16 px tall, which this width gives for a 16:9 frame
              */
             const val ANALYSIS_WIDTH = 720
+
+            const val LOG_TAG = "ChapterImage"
 
             private const val PREFS_NAME = "chapter_image_checks"
 

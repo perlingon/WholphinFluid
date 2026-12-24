@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.util.LocalInterfaceCustomization
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import timber.log.Timber
 import java.util.UUID
 
 /**
@@ -149,6 +151,24 @@ fun BannerCard(
             } else {
                 false
             }
+    }
+    // Logged (tag CardLogo) to see why a card does or doesn't show a logo
+    LaunchedEffect(item?.id, imageUrl, backdropHasText) {
+        if (item != null && (seasonPicture || movieBackdrop || showsEpisodeImage)) {
+            Timber
+                .tag("CardLogo")
+                .i(
+                    "\"%s\" shown=%s analysed=%s episodeImage=%s seasonPicture=%s movieBackdrop=%s chapter=%s hasText=%s",
+                    item.title,
+                    imageUrl,
+                    imageUrlService.backdropAnalysisUrl(item),
+                    showsEpisodeImage,
+                    seasonPicture,
+                    movieBackdrop,
+                    cardImage.isChapter,
+                    backdropHasText,
+                )
+        }
     }
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
