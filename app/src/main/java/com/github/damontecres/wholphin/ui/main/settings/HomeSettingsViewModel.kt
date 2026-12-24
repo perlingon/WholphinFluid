@@ -32,10 +32,12 @@ import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
+import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionException
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
 import com.github.damontecres.wholphin.services.getRecentlyAddedTitle
 import com.github.damontecres.wholphin.services.viewOptionsForCollectionType
 import com.github.damontecres.wholphin.ui.formatTypeName
@@ -91,8 +93,13 @@ class HomeSettingsViewModel
         private val seerrServerRepository: SeerrServerRepository,
         private val serverPluginApi: ServerPluginApi,
         val preferencesDataStore: DataStore<AppPreferences>,
+        val watchlistPlaylistStore: WatchlistPlaylistStore,
+        private val playlistCreator: PlaylistCreator,
         val navigationManager: NavigationManager,
     ) : ViewModel() {
+        /** False when the watchlist is off for the signed-in account */
+        val watchlistEnabled = watchlistPlaylistStore.nameFlow.map { it != null }
+
         private val _state = MutableStateFlow(HomePageSettingsState.EMPTY)
         val state: StateFlow<HomePageSettingsState> = _state
 
@@ -278,6 +285,7 @@ class HomeSettingsViewModel
                         MetaRowType.FAVORITES,
                         MetaRowType.COLLECTION,
                         MetaRowType.PLAYLIST,
+                        MetaRowType.WATCHLIST,
                         -> {
                             throw IllegalArgumentException("Should use a different addRow() instead")
                         }
@@ -458,14 +466,21 @@ class HomeSettingsViewModel
             parent: BaseItem,
         ) = viewModelScope.launchIO {
             Timber.v("Adding %s row for %s", type, parent.id)
+            addParentRow(parent.id, parent.name ?: "")
+        }
+
+        private suspend fun addParentRow(
+            parentId: UUID,
+            title: String,
+        ) {
             val id = idCounter++
             val newRow =
                 HomeRowConfigDisplay(
                     id = id,
-                    title = StringStringProvider(parent.name ?: ""),
+                    title = StringStringProvider(title),
                     config =
                         HomeRowConfig.ByParent(
-                            parentId = parent.id,
+                            parentId = parentId,
                             recursive = false,
                         ),
                 )
@@ -477,6 +492,17 @@ class HomeSettingsViewModel
             }
             fetchRowData()
         }
+
+        /** Adds the signed-in account's watchlist playlist as a row; nothing happens if it has no playlist yet */
+        fun addWatchlistRow() =
+            viewModelScope.launchIO {
+                val name = watchlistPlaylistStore.name() ?: return@launchIO
+                val playlist =
+                    playlistCreator
+                        .getServerPlaylists(name, null)
+                        .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return@launchIO
+                addParentRow(playlist.id, playlist.name)
+            }
 
         fun updateViewOptions(
             rowId: Int,

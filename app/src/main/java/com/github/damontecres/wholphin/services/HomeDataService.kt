@@ -10,7 +10,6 @@ import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.data.model.createGenreDestination
 import com.github.damontecres.wholphin.data.model.createStudioDestination
 import com.github.damontecres.wholphin.preferences.HomePagePreferences
-import com.github.damontecres.wholphin.preferences.WATCHLIST_DEFAULT_NAME
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.HomeItemFields
 import com.github.damontecres.wholphin.ui.ProgramItemFields
@@ -81,6 +80,7 @@ class HomeDataService
         private val imageUrlService: ImageUrlService,
         private val suggestionService: SuggestionService,
         private val currentRowService: CurrentRowService,
+        private val watchlistPlaylistStore: WatchlistPlaylistStore,
     ) {
         /**
          * Fetch the data from the server for a given [HomeRowConfig]
@@ -166,7 +166,7 @@ class HomeDataService
                     val result =
                         currentRowService.build(
                             userId = userDto.id,
-                            watchlistName = prefs.watchlistPlaylist.ifBlank { WATCHLIST_DEFAULT_NAME },
+                            watchlistName = watchlistPlaylistStore.name(),
                         )
                     Success(
                         title =

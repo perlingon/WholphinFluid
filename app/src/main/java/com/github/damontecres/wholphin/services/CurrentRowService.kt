@@ -56,7 +56,7 @@ class CurrentRowService
     ) {
         suspend fun build(
             userId: UUID,
-            watchlistName: String,
+            watchlistName: String?,
             now: LocalDateTime = LocalDateTime.now(),
         ): CurrentRow.Result =
             coroutineScope {
@@ -65,7 +65,7 @@ class CurrentRowService
                 val seasons = async { safely { newSeasons(userId, now) } }
                 val movies = async { safely { newMovies(userId, now) } }
                 val filmSeries = async { safely { filmSeriesNext(userId, now) } }
-                val watchlist = async { safely { watchlist(userId, watchlistName) } }
+                val watchlist = async { safely { watchlistName?.let { watchlist(userId, it) }.orEmpty() } }
                 val discover = async { safely { discover(userId, now) } }
                 val candidates =
                     resume.await() + nextUp.await() + seasons.await() + movies.await() +

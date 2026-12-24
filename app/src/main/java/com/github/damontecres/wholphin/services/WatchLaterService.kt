@@ -4,7 +4,6 @@ import android.content.Context
 import android.widget.Toast
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.ui.showToast
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
@@ -37,24 +36,23 @@ class WatchLaterService
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
         private val playlistCreator: PlaylistCreator,
-        private val userPreferencesService: UserPreferencesService,
+        private val watchlistPlaylistStore: WatchlistPlaylistStore,
     ) {
-        /** The watchlist playlist's name, from the settings */
-        private suspend fun playlistName(): String =
-            AppPreference.WatchlistPlaylist.getter(userPreferencesService.getCurrent().appPreferences)
+        /** The signed-in account's watchlist playlist name */
+        private suspend fun playlistName(): String? = watchlistPlaylistStore.name()
 
         private val mutex = Mutex()
 
         suspend fun add(item: BaseItem) =
             mutex.withLock {
                 try {
+                    val name = playlistName() ?: return@withLock // watchlist is off for this account
                     val target = targetFor(item)
                     if (target == null) {
                         showToast(context, "Can't save this item", Toast.LENGTH_SHORT)
                         return@withLock
                     }
                     val (itemId, title) = target
-                    val name = playlistName()
                     val playlistId = findPlaylist(name)
                     if (playlistId == null) {
                         playlistCreator.createServerPlaylist(name, listOf(itemId))
