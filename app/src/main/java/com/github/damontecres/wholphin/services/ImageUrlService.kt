@@ -719,7 +719,8 @@ class ImageUrlService
             return analyzer.hasTitleText(url) ?: false
         }
 
-        private fun backdropAnalysisUrl(item: BaseItem): String? =
+        /** The address of the picture that is checked for title text (see [backdropHasText]) */
+        fun backdropAnalysisUrl(item: BaseItem): String? =
             getItemImageUrl(item, ImageType.BACKDROP, fillWidth = ChapterImageAnalyzer.ANALYSIS_WIDTH)
 
         /**
