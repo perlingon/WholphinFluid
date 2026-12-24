@@ -1126,7 +1126,12 @@ fun Backdrop(
                         .transitionFactory(CrossFadeFactory(imageFade))
                         .build(),
                 onSuccess = { loadedImageUrl.value = it.result.request.data as? String },
-                onError = { retryScope.launch { delay(3_000); if (imageRetry.intValue < 3) imageRetry.intValue++ } },
+                onError = {
+                    retryScope.launch {
+                        delay(3_000)
+                        if (imageRetry.intValue < 3) imageRetry.intValue++
+                    }
+                },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
