@@ -60,6 +60,9 @@ object LogoContrast {
 
     // The darkest fifth of the same area: a dark logo only works when even this is light
     private val cornersDark = mutableStateMapOf<String, Float>()
+
+    // The average colour (ARGB) of the lighter half of the same area, for a light fade behind a dark logo
+    private val cornerColours = mutableStateMapOf<String, Int>()
     private val preloadSlots = Semaphore(2)
 
     /**
@@ -125,6 +128,9 @@ object LogoContrast {
     /** How light the darkest fifth of that corner is; a dark logo reads well only if this is light too */
     fun cornerDarkLevel(imageUrl: String?): Float? = imageUrl?.let { cornersDark[it] }
 
+    /** The average colour of the lighter half of that corner (ARGB), null until known */
+    fun cornerColour(imageUrl: String?): Int? = imageUrl?.let { cornerColours[it] }
+
     /**
      * Whether a logo is too close in brightness to the picture behind it to be read well, so it
      * needs a shadow. Compares the logo's average brightness with the lightest fifth of its corner
@@ -155,10 +161,41 @@ object LogoContrast {
         if (corners.size > MAX_ENTRIES) {
             corners.clear()
             cornersDark.clear()
+            cornerColours.clear()
         }
         // The bottom left part of the card, where ChapterCardLogo draws the logo
         corners[imageUrl] = areaLuminance(bitmap, area[0], area[1], area[2], area[3], CARD_PERCENTILE)
         cornersDark[imageUrl] = areaLuminance(bitmap, area[0], area[1], area[2], area[3], 1f - CARD_PERCENTILE)
+        cornerColours[imageUrl] = lighterHalfColour(bitmap, area)
+    }
+
+    // Averages the lighter half of the area's pixels (sampled, not every one)
+    private fun lighterHalfColour(
+        bitmap: Bitmap,
+        area: List<Float>,
+    ): Int {
+        val x0 = (bitmap.width * area[0]).toInt().coerceIn(0, bitmap.width - 1)
+        val y0 = (bitmap.height * area[1]).toInt().coerceIn(0, bitmap.height - 1)
+        val x1 = (bitmap.width * area[2]).toInt().coerceIn(x0 + 1, bitmap.width)
+        val y1 = (bitmap.height * area[3]).toInt().coerceIn(y0 + 1, bitmap.height)
+        val stepX = maxOf(1, (x1 - x0) / 40)
+        val stepY = maxOf(1, (y1 - y0) / 25)
+        val samples = ArrayList<Int>()
+        var y = y0
+        while (y < y1) {
+            var x = x0
+            while (x < x1) {
+                samples.add(bitmap.getPixel(x, y))
+                x += stepX
+            }
+            y += stepY
+        }
+        fun luma(p: Int) = 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
+        val lighter = samples.sortedBy { luma(it) }.takeLast(maxOf(1, samples.size / 2))
+        val r = lighter.sumOf { (it shr 16) and 0xFF } / lighter.size
+        val g = lighter.sumOf { (it shr 8) and 0xFF } / lighter.size
+        val b = lighter.sumOf { it and 0xFF } / lighter.size
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     fun hasCorner(imageUrl: String) = corners.containsKey(imageUrl)

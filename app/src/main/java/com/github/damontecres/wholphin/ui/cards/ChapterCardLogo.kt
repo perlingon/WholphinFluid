@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -171,7 +172,16 @@ fun BoxScope.ChapterCardLogo(
         } else {
             LogoContrast.needsShadow(tone, imageUrl, CARD_FADE_DARKENING)
         }
-    if (lightOnFade) {
+    // A dark logo on a light picture gets a light fade in the picture's own light colour (a little
+    // lightened), so it stands out from the busier parts, and no shadow
+    val fadeColour: Color? =
+        when {
+            lightOnFade -> Color.Black
+            mono && darkLogoWorks ->
+                LogoContrast.cornerColour(imageUrl)?.let { lerp(Color(it), Color.White, LIGHT_FADE_LIGHTEN) }
+            else -> null
+        }
+    if (fadeColour != null) {
         Box(
             modifier =
                 Modifier
@@ -188,7 +198,7 @@ fun BoxScope.ChapterCardLogo(
                         val reach = (size.height * (1f - CARD_FADE_RIGHT_END)) * -direction.y
                         drawRect(
                             Brush.linearGradient(
-                                colors = listOf(Color.Black.copy(alpha = CARD_FADE_ALPHA), Color.Transparent),
+                                colors = listOf(fadeColour.copy(alpha = CARD_FADE_ALPHA), Color.Transparent),
                                 start = start,
                                 end = start + direction * reach,
                             ),
@@ -266,6 +276,9 @@ fun BoxScope.ChapterCardLogo(
 private const val DARK_LOGO_MIN_BACKDROP = 0.3f
 
 private const val CARD_FADE_ALPHA = 0.85f
+
+// How far the light fade's colour (the picture's lighter half) is mixed towards white
+private const val LIGHT_FADE_LIGHTEN = 0.3f
 
 // How much the fade takes off the brightness of the card's bottom left corner on average (a guess)
 private const val CARD_FADE_DARKENING = 0.6f
