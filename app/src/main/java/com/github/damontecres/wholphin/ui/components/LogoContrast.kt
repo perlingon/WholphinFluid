@@ -190,6 +190,7 @@ object LogoContrast {
             }
             y += stepY
         }
+
         fun luma(p: Int) = 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
         val lighter = samples.sortedBy { luma(it) }.takeLast(maxOf(1, samples.size / 2))
         val r = lighter.sumOf { (it shr 16) and 0xFF } / lighter.size

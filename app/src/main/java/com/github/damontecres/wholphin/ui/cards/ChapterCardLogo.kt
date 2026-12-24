@@ -176,10 +176,17 @@ fun BoxScope.ChapterCardLogo(
     // lightened), so it stands out from the busier parts, and no shadow
     val fadeColour: Color? =
         when {
-            lightOnFade -> Color.Black
-            mono && darkLogoWorks ->
+            lightOnFade -> {
+                Color.Black
+            }
+
+            mono && darkLogoWorks -> {
                 LogoContrast.cornerColour(imageUrl)?.let { lerp(Color(it), Color.White, LIGHT_FADE_LIGHTEN) }
-            else -> null
+            }
+
+            else -> {
+                null
+            }
         }
     if (fadeColour != null) {
         Box(
