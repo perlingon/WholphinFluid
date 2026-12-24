@@ -76,16 +76,14 @@ import com.github.damontecres.wholphin.ui.components.ExpandablePlayButtons
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.InCollectionsRow
 import com.github.damontecres.wholphin.ui.components.LoadingPage
-import com.github.damontecres.wholphin.ui.components.Optional
 import com.github.damontecres.wholphin.ui.components.PersonContextActions
 import com.github.damontecres.wholphin.ui.components.bleedToScreenEdges
 import com.github.damontecres.wholphin.ui.components.pageSidePadding
 import com.github.damontecres.wholphin.ui.components.pageStartPadding
-import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ChooseVersionParams
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
-import com.github.damontecres.wholphin.ui.detail.PlaylistDialog
+import com.github.damontecres.wholphin.ui.data.rememberAddToPlaylistDialog
 import com.github.damontecres.wholphin.ui.discover.DiscoverRow
 import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.letNotEmpty
@@ -103,7 +101,6 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.sdk.model.serializer.toUUID
-import java.util.UUID
 import kotlin.time.Duration
 
 @Composable
@@ -115,7 +112,6 @@ fun MovieDetails(
         hiltViewModel<MovieViewModel, MovieViewModel.Factory>(
             creationCallback = { it.create(destination.itemId) },
         ),
-    playlistViewModel: AddPlaylistViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     KeepScreenCornerNote(destination.itemId)
@@ -127,8 +123,7 @@ fun MovieDetails(
 
     var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var showContextMenu by remember { mutableStateOf<ContextMenu?>(null) }
-    var showPlaylistDialog by remember { mutableStateOf<Optional<UUID>>(Optional.absent()) }
-    val playlistState by playlistViewModel.playlistState.collectAsState()
+    val showPlaylistDialog = rememberAddToPlaylistDialog()
 
     val userDto by viewModel.serverRepository.currentUserDtoFlow.collectAsState(null)
     val preferredSubtitleLanguage = userDto?.configuration?.subtitleLanguagePreference
@@ -140,8 +135,7 @@ fun MovieDetails(
                 onClickWatch = viewModel::setWatched,
                 onClickFavorite = viewModel::setFavorite,
                 onClickAddPlaylist = { itemId ->
-                    playlistViewModel.loadPlaylists()
-                    showPlaylistDialog.makePresent(itemId)
+                    showPlaylistDialog.showFor(itemId)
                 },
                 onSendMediaInfo = viewModel.serverReportService::sendMediaReportFor,
                 onDeleteItem = viewModel::deleteItem,
@@ -263,7 +257,12 @@ fun MovieDetails(
                         )
                 },
                 trailerOnClick = {
-                    TrailerService.onClick(context, it, viewModel::navigateTo)
+                    TrailerService.onClick(
+                        context,
+                        it,
+                        viewModel::navigateTo,
+                        preferences.appPreferences.interfacePreferences.trailerApp,
+                    )
                 },
                 onClickExtra = { index, extra ->
                     viewModel.navigateTo(extra.destination)
@@ -296,24 +295,7 @@ fun MovieDetails(
             onDismissRequest = { overviewDialog = null },
         )
     }
-    showPlaylistDialog.compose { itemId ->
-        PlaylistDialog(
-            title = stringResource(R.string.add_to_playlist),
-            state = playlistState,
-            onDismissRequest = { showPlaylistDialog.makeAbsent() },
-            onClick = {
-                playlistViewModel.addToPlaylist(it.id, itemId)
-                showPlaylistDialog.makeAbsent()
-            },
-            createEnabled = true,
-            onCreatePlaylist = {
-                playlistViewModel.createPlaylistAndAddItem(it, itemId)
-                showPlaylistDialog.makeAbsent()
-            },
-            onSearch = playlistViewModel::loadPlaylists,
-            elevation = 3.dp,
-        )
-    }
+    showPlaylistDialog.Compose()
 }
 
 private const val HEADER_ROW = 0

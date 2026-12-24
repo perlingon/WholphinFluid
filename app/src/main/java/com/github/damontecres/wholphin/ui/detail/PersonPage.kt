@@ -83,7 +83,6 @@ import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.DiscoverRequestType
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
-import com.github.damontecres.wholphin.util.RowLoadingState
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -174,11 +173,11 @@ class PersonViewModel
         private fun fetchRow(
             itemId: UUID,
             type: BaseItemKind,
-            update: (PersonState, RowLoadingState) -> PersonState,
+            update: (PersonState, DataLoadingState<List<BaseItem?>>) -> PersonState,
         ) {
             viewModelScope.launchIO {
                 _state.update {
-                    update.invoke(it, RowLoadingState.Loading)
+                    update.invoke(it, DataLoadingState.Loading)
                 }
                 try {
                     val request =
@@ -206,12 +205,12 @@ class PersonViewModel
                             useSeriesForPrimary = false,
                         ).init()
                     _state.update {
-                        update.invoke(it, RowLoadingState.Success(pager))
+                        update.invoke(it, DataLoadingState.Success(pager))
                     }
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error fetching $type for $itemId")
                     _state.update {
-                        update.invoke(it, RowLoadingState.Error(ex))
+                        update.invoke(it, DataLoadingState.Error(ex))
                     }
                 }
             }
@@ -440,8 +439,8 @@ data class PersonState(
     val connectionItems: Map<UUID, BaseItem> = emptyMap(),
     // Collection id -> picture for the collection cards
     val themeImages: Map<String, String?> = emptyMap(),
-    val movies: RowLoadingState = RowLoadingState.Pending,
-    val series: RowLoadingState = RowLoadingState.Pending,
+    val movies: DataLoadingState<List<BaseItem?>> = DataLoadingState.Pending,
+    val series: DataLoadingState<List<BaseItem?>> = DataLoadingState.Pending,
     // Episodes in series the person isn't credited on as a whole, per series; null until loaded
     val episodeGroups: List<EpisodeGroup>? = null,
     // The person's main department, then maybe a second one (such as an actor who also directs)
@@ -580,8 +579,8 @@ fun PersonPageContent(
     favorite: Boolean,
     movieCount: Int,
     seriesCount: Int,
-    movies: RowLoadingState,
-    series: RowLoadingState,
+    movies: DataLoadingState<List<BaseItem?>>,
+    series: DataLoadingState<List<BaseItem?>>,
     episodeGroups: List<EpisodeGroup>?,
     connections: PersonConnections?,
     connectionItems: Map<UUID, BaseItem>,
@@ -604,8 +603,8 @@ fun PersonPageContent(
 
     // "Movies (12)" and "TV shows (3)"; a tab without anything in it isn't shown. The counts are
     // the loaded rows' once there, Jellyfin's until then
-    val movieTotal = (movies as? RowLoadingState.Success)?.items?.size ?: movieCount
-    val seriesTotal = (series as? RowLoadingState.Success)?.items?.size ?: seriesCount
+    val movieTotal = (movies as? DataLoadingState.Success)?.data?.size ?: movieCount
+    val seriesTotal = (series as? DataLoadingState.Success)?.data?.size ?: seriesCount
     // Series counted once, whether credited on the series or only on some of its episodes
     val showsTotal =
         seriesTotal +
@@ -1023,10 +1022,10 @@ private fun firstName(name: String): String = name.trim().substringBefore(' ').i
 
 fun rowTitle(
     prefix: String,
-    state: RowLoadingState,
+    state: DataLoadingState<List<BaseItem?>>,
 ): String =
-    if (state is RowLoadingState.Success) {
-        "$prefix (${state.items.size})"
+    if (state is DataLoadingState.Success) {
+        "$prefix (${state.data.size})"
     } else {
         prefix
     }

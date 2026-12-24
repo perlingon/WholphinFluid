@@ -107,7 +107,12 @@ fun DiscoverSeriesDetails(
                     viewModel.goTo(item.mediaInfo, BaseItemKind.SERIES)
                 },
                 trailerOnClick = {
-                    TrailerService.onClick(context, it, viewModel::navigateTo)
+                    TrailerService.onClick(
+                        context,
+                        it,
+                        viewModel::navigateTo,
+                        preferences.appPreferences.interfacePreferences.trailerApp,
+                    )
                 },
                 trailers = state.trailers,
                 requestOnClick = {

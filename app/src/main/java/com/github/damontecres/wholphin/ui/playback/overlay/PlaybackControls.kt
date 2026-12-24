@@ -92,6 +92,7 @@ import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.PlayMethodLabel
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.formatDuration
@@ -114,6 +115,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.MediaSegmentDto
+import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.extensions.ticks
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -178,6 +180,7 @@ fun PlaybackControls(
     modifier: Modifier = Modifier,
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    playMethod: PlayMethod? = null,
     // Where Up from the play button or seek bar goes (the back button), null when it isn't shown
     upFocusRequester: FocusRequester? = null,
     // Where the seek bar starts on screen, so the title above can line up with it
@@ -352,6 +355,7 @@ fun PlaybackControls(
                     iconSize = rowIconSize,
                     containerColor = rowButtonBackground,
                 )
+                PlayMethodLabel(playMethod)
             }
 
             // On the right: the skip button when there is a segment, then the chapter/episode hint

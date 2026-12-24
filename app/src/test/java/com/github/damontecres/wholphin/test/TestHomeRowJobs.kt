@@ -91,6 +91,8 @@ class TestHomeRowJobs {
                 imageUrlService = mockk(relaxed = true),
                 mediaInsightsService = mockk(relaxed = true),
                 diskWarmupService = mockk(relaxed = true),
+                api = mockk(),
+                musicService = mockk(),
             )
     }
 

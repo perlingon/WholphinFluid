@@ -22,6 +22,7 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LatestNextUpService
 import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
+import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.ServerReportService
@@ -32,6 +33,7 @@ import com.github.damontecres.wholphin.services.withPlayed
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.combinePair
 import com.github.damontecres.wholphin.ui.data.RowColumn
+import com.github.damontecres.wholphin.ui.detail.music.playMusic
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.BackdropPrebaker
@@ -59,6 +61,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
@@ -74,6 +77,8 @@ class HomeViewModel
         val navigationManager: NavigationManager,
         val serverRepository: ServerRepository,
         val serverReportService: ServerReportService,
+        private val api: ApiClient,
+        private val musicService: MusicService,
         private val navDrawerService: NavDrawerService,
         private val homeSettingsService: HomeSettingsService,
         private val homeDataService: HomeDataService,
@@ -464,6 +469,8 @@ class HomeViewModel
                 Timber.w("Item is not an episode %s", item.id)
             }
         }
+
+        fun playMusic(item: BaseItem) = playMusic(api, musicService, item)
     }
 
 // Longest the loading spinner waits for the first backdrop on the home page
