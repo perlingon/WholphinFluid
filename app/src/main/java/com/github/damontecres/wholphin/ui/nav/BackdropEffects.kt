@@ -429,6 +429,12 @@ internal suspend fun bakeBackdropBackground(
             // The image is decoded once, at the size the edge check needs (the biggest of all the
             // sizes used here), and everything below is made from that copy
             val source = if (imageUrl != null) loadBakeSource(context, imageUrl) else null
+            // A background without its image must never be kept (it would be saved and reused),
+            // so report failure and let the caller try again
+            if (imageUrl != null && source == null) {
+                Timber.tag("BackdropBake").w("Image could not be loaded, not baking: %s", imageUrl)
+                return@withContext null
+            }
             val flatEdges =
                 if (source != null && tiles.any { it.reflects != null }) {
                     findFlatEdges(

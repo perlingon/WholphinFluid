@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.android.androidDevice
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
@@ -95,7 +96,10 @@ object AppModule {
         OkHttpClient
             .Builder()
             .apply {
-                // TODO user agent, timeouts, logging, etc
+                // A server disk that has spun down can take 10+ seconds to answer the first request
+                connectTimeout(15, TimeUnit.SECONDS)
+                readTimeout(30, TimeUnit.SECONDS)
+                // TODO user agent, logging, etc
             }.build()
 
     @AuthOkHttpClient

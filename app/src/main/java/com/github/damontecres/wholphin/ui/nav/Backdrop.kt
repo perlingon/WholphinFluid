@@ -67,6 +67,7 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.AsyncImage
 import coil3.compose.useExistingImageAsPlaceholder
 import coil3.request.ImageRequest
+import coil3.request.memoryCacheKeyExtra
 import coil3.request.transitionFactory
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.services.BackdropResult
@@ -644,6 +645,9 @@ fun Backdrop(
             val bakedImageWidths = remember { WeakHashMap<ImageBitmap, Dp>() }
             // The sharp image that has finished loading, to know when it is safe to lift the black
             val loadedImageUrl = remember { mutableStateOf<String?>(null) }
+            // Raised when the sharp image failed to load, to ask for it again
+            val imageRetry = remember { mutableIntStateOf(0) }
+            val retryScope = androidx.compose.runtime.rememberCoroutineScope()
             // How much black is over the backdrop at the moment, 0 to 1
             val dip = remember { Animatable(0f) }
             // How visible the sharp image is, 0 to 1. Right after opening a page that asked for it
@@ -827,14 +831,22 @@ fun Backdrop(
                         value = backdrop.imageUrl to it
                         return@produceState
                     }
-                    val result =
-                        bakeFor(
-                            backdrop.imageUrl,
-                            targetPrimary,
-                            targetSecondary,
-                            targetTertiary,
-                            showGlows,
-                        )
+                    // The image may be slow to arrive (a sleeping disk), so a failed bake is tried
+                    // again a few times
+                    var result: ImageBitmap? = null
+                    var attempt = 0
+                    while (result == null && attempt < 4) {
+                        if (attempt > 0) delay(3_000L * attempt)
+                        result =
+                            bakeFor(
+                                backdrop.imageUrl,
+                                targetPrimary,
+                                targetSecondary,
+                                targetTertiary,
+                                showGlows,
+                            )
+                        attempt++
+                    }
                     // Keep showing the previous background if this one could not be made
                     if (result != null) {
                         bakedBackgrounds.put(bakeKey, result)
@@ -1109,10 +1121,12 @@ fun Backdrop(
                         // When baked, the image changes together with the background (see above)
                         // and crossfades from the previous one
                         .data(if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
+                        .memoryCacheKeyExtra("retry", imageRetry.intValue.toString())
                         .useExistingImageAsPlaceholder(bakeBackground || useExistingImageAsPlaceholder)
                         .transitionFactory(CrossFadeFactory(imageFade))
                         .build(),
                 onSuccess = { loadedImageUrl.value = it.result.request.data as? String },
+                onError = { retryScope.launch { delay(3_000); if (imageRetry.intValue < 3) imageRetry.intValue++ } },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
