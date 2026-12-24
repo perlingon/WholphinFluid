@@ -1734,7 +1734,7 @@ class SearchViewModel
         private suspend fun watchlistItems(): List<BaseItem> {
             watchlistCache?.let { (at, items) -> if (System.currentTimeMillis() - at < WATCHLIST_CACHE_MS) return items }
             val userId = serverRepository.currentUser?.id ?: return emptyList()
-            val name = watchlistPlaylistStore.name()
+            val name = watchlistPlaylistStore.name() ?: return emptyList()
             val playlist =
                 playlistCreator
                     .getServerPlaylists(name, null)

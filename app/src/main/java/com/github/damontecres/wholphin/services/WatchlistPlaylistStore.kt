@@ -6,7 +6,6 @@ import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.WATCHLIST_DEFAULT_NAME
 import com.github.damontecres.wholphin.preferences.updateHomePagePreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +20,7 @@ import javax.inject.Singleton
 
 /**
  * Which playlist is the watchlist, kept separately for each account (server + user).
+ * An account that has not chosen one has the watchlist off, and the app hides it.
  *
  * The value used to be one device-wide setting in [AppPreferences]. The first time the store is read
  * with a signed-in account, that old value moves to that account and is cleared from the device-wide settings.
@@ -49,18 +49,18 @@ class WatchlistPlaylistStore
             prefs.edit { putBoolean(MIGRATED, true) }
         }
 
-        private suspend fun read(user: JellyfinUser?): String =
+        private suspend fun read(user: JellyfinUser?): String? =
             mutex.withLock {
-                if (user == null) return@withLock WATCHLIST_DEFAULT_NAME
+                if (user == null) return@withLock null
                 migrateLegacy(user)
-                prefs.getString(key(user), null)?.ifBlank { null } ?: WATCHLIST_DEFAULT_NAME
+                prefs.getString(key(user), null)?.ifBlank { null }
             }
 
-        /** The current account's watchlist playlist name */
-        suspend fun name(): String = read(serverRepository.currentUser)
+        /** The current account's watchlist playlist name, or null when the watchlist is off for it (no name chosen) */
+        suspend fun name(): String? = read(serverRepository.currentUser)
 
-        /** The current account's watchlist playlist name, updated when the account or the value changes */
-        val nameFlow: Flow<String> =
+        /** Like [name], updated when the account or the value changes */
+        val nameFlow: Flow<String?> =
             combine(serverRepository.currentUserFlow, changes) { user, _ -> user }
                 .map { read(it) }
 

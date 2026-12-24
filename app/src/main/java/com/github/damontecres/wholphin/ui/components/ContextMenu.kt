@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -211,9 +212,10 @@ fun ContextMenu(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showPlayWithDialog by remember { mutableStateOf(false) }
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+    val watchlistEnabled by watchLaterViewModel.enabled.collectAsState(false)
 
     val dialogItems =
-        remember(resources, item, chosenStreams) {
+        remember(resources, item, chosenStreams, watchlistEnabled) {
             buildContextMenuItems(
                 resources = resources,
                 item = item,
@@ -279,7 +281,7 @@ fun ContextMenu(
                 },
                 onClickDelete = { showDeleteDialog = true },
                 onClickPlayWith = { showPlayWithDialog = true },
-                onClickWatchLater = { watchLaterViewModel.add(item) },
+                onClickWatchLater = if (watchlistEnabled) ({ watchLaterViewModel.add(item) }) else null,
             )
         }
     DialogPopup(
@@ -357,7 +359,7 @@ private fun buildContextMenuItems(
     onClearChosenStreams: () -> Unit,
     onClickDelete: () -> Unit,
     onClickPlayWith: () -> Unit,
-    onClickWatchLater: () -> Unit,
+    onClickWatchLater: (() -> Unit)?,
 ): List<DialogItem> =
     buildList {
         val isMusic = item.type == BaseItemKind.MUSIC_ALBUM || item.type == BaseItemKind.AUDIO
@@ -441,7 +443,7 @@ private fun buildContextMenuItems(
                 },
             )
         }
-        if (item.type in watchLaterTypes) {
+        if (onClickWatchLater != null && item.type in watchLaterTypes) {
             add(
                 DialogItem(
                     text = R.string.add_to_watchlist,

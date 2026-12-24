@@ -19,6 +19,7 @@ import com.github.damontecres.wholphin.ui.ifElse
 fun HomeSettingsAddRow(
     libraries: List<Library>,
     showDiscover: Boolean,
+    showWatchlist: Boolean,
     onClick: (Library) -> Unit,
     onClickMeta: (MetaRowType) -> Unit,
     modifier: Modifier,
@@ -77,6 +78,16 @@ fun HomeSettingsAddRow(
                     modifier = Modifier,
                 )
             }
+            if (showWatchlist) {
+                item {
+                    HomeSettingsListItem(
+                        selected = false,
+                        headlineText = stringResource(MetaRowType.WATCHLIST.stringId),
+                        onClick = { onClickMeta.invoke(MetaRowType.WATCHLIST) },
+                        modifier = Modifier,
+                    )
+                }
+            }
             if (showDiscover) {
                 item {
                     HomeSettingsListItem(
@@ -101,4 +112,5 @@ enum class MetaRowType(
     DISCOVER(R.string.discover),
     COLLECTION(R.string.collection),
     PLAYLIST(R.string.playlist),
+    WATCHLIST(R.string.watchlist_row),
 }

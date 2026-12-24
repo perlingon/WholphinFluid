@@ -243,8 +243,8 @@ sealed interface AppPreference<Pref, T> {
         val WatchlistPlaylist =
             AppStringPreference<AppPreferences>(
                 title = R.string.watchlist_playlist,
-                defaultValue = WATCHLIST_DEFAULT_NAME,
-                getter = { it.homePagePreferences.watchlistPlaylist.ifBlank { WATCHLIST_DEFAULT_NAME } },
+                defaultValue = "",
+                getter = { it.homePagePreferences.watchlistPlaylist },
                 setter = { prefs, value ->
                     prefs.updateHomePagePreferences { watchlistPlaylist = value.trim() }
                 },
@@ -1693,5 +1693,3 @@ class AppSliderPreference<Pref>(
             ?: value?.toString()
 }
 
-/** The watchlist playlist when none is chosen */
-const val WATCHLIST_DEFAULT_NAME = "Watch later"

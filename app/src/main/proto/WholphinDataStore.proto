@@ -117,7 +117,7 @@ message HomePagePreferences{
   bool combine_continue_next = 3 [deprecated = true];
   int32 max_days_next_up = 4;
   bool click_to_play = 5;
-  // Name of the playlist that is the user's watchlist; empty = "Watch later"
+  // Legacy: the watchlist playlist is now stored per account (WatchlistPlaylistStore); only read once to migrate
   string watchlist_playlist = 6;
 }
 

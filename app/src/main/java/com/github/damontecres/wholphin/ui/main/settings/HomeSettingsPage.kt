@@ -33,7 +33,6 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.WATCHLIST_DEFAULT_NAME
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
@@ -75,6 +74,7 @@ fun HomeSettingsPage(
     // TODO discover rows
     val discoverEnabled = false // by viewModel.discoverEnabled.collectAsState(false)
     val settingsHaveChanged by viewModel.settingsChanged.collectAsState()
+    val watchlistOn by viewModel.watchlistEnabled.collectAsState(false)
 
     // Adds a row, waits until its done loading, then scrolls to the new row
     fun addRow(
@@ -156,6 +156,7 @@ fun HomeSettingsPage(
                                 HomeSettingsAddRow(
                                     libraries = state.libraries,
                                     showDiscover = discoverEnabled,
+                                    showWatchlist = watchlistOn,
                                     onClick = { backStack.add(ChooseRowType(it)) },
                                     onClickMeta = {
                                         when (it) {
@@ -180,6 +181,10 @@ fun HomeSettingsPage(
 
                                             MetaRowType.PLAYLIST -> {
                                                 searchForDialog = BaseItemKind.PLAYLIST
+                                            }
+
+                                            MetaRowType.WATCHLIST -> {
+                                                addRow { viewModel.addWatchlistRow() }
                                             }
                                         }
                                     },
@@ -287,13 +292,11 @@ fun HomeSettingsPage(
                                     )
 
                                 val watchlistPlaylist by
-                                    viewModel.watchlistPlaylistStore.nameFlow.collectAsState(
-                                        WATCHLIST_DEFAULT_NAME,
-                                    )
+                                    viewModel.watchlistPlaylistStore.nameFlow.collectAsState(null)
 
                                 HomeSettingsGlobal(
                                     preferences = preferences,
-                                    watchlistPlaylist = watchlistPlaylist,
+                                    watchlistPlaylist = watchlistPlaylist.orEmpty(),
                                     onWatchlistPlaylistChange = {
                                         scope.launchIO { viewModel.watchlistPlaylistStore.set(it) }
                                     },

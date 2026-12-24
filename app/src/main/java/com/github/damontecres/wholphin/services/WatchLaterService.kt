@@ -39,20 +39,20 @@ class WatchLaterService
         private val watchlistPlaylistStore: WatchlistPlaylistStore,
     ) {
         /** The signed-in account's watchlist playlist name */
-        private suspend fun playlistName(): String = watchlistPlaylistStore.name()
+        private suspend fun playlistName(): String? = watchlistPlaylistStore.name()
 
         private val mutex = Mutex()
 
         suspend fun add(item: BaseItem) =
             mutex.withLock {
                 try {
+                    val name = playlistName() ?: return@withLock // watchlist is off for this account
                     val target = targetFor(item)
                     if (target == null) {
                         showToast(context, "Can't save this item", Toast.LENGTH_SHORT)
                         return@withLock
                     }
                     val (itemId, title) = target
-                    val name = playlistName()
                     val playlistId = findPlaylist(name)
                     if (playlistId == null) {
                         playlistCreator.createServerPlaylist(name, listOf(itemId))
