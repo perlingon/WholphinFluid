@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -141,7 +142,15 @@ fun BoxScope.ChapterCardLogo(
     val logoModifier = logoWidth.graphicsLayer { if (logoAspect == null) alpha = 0f }
     // A monochrome logo is inverted where that gives it better contrast with the picture (see LogoContrast)
     val logoKey = request?.let { logoUrl -> (logoUrl.data as? String) }
-    val filter = LogoContrast.filterFor(logoKey?.let(LogoContrast::get), LogoContrast.cornerLevel(imageUrl))
+    val tone = logoKey?.let(LogoContrast::get)
+    // A monochrome logo is dark only where the picture is light all through (even its darker
+    // fifth), and otherwise light, with the dark fade and a shadow behind it. So a busy picture
+    // with some light parts gets a light logo, which the fade and shadow keep readable
+    val darkSide = LogoContrast.cornerDarkLevel(imageUrl)
+    val darkLogoWorks = darkSide != null && darkSide > DARK_LOGO_MIN_BACKDROP
+    val mono = tone?.monochrome == true
+    val filter =
+        if (mono && tone != null && (tone.luminance < 0.5f) != darkLogoWorks) LogoContrast.invertFilter else null
     // The logo waits (at most a moment) until the picture's logo corner has been measured, so it
     // is drawn in the right colour from its first frame instead of switching afterwards
     val cornerKnown by produceState(imageUrl == null || LogoContrast.cornerLevel(imageUrl) != null, imageUrl) {
@@ -152,12 +161,34 @@ fun BoxScope.ChapterCardLogo(
     }
     if (logo == null || error || !cornerKnown) return
     // A dark fade up from the bottom of the card, behind the logo, for contrast. It is tilted: it
-    // reaches higher on the left than on the right. Only for a logo that has colour in it, which
-    // can't be inverted when the picture is light
-    val coloured = logoKey?.let(LogoContrast::get)?.let { !it.monochrome } == true
+    // reaches higher on the left than on the right. For a logo that has colour in it, or a light
+    // logo on a picture that is not light all through
+    val coloured = tone?.monochrome == false
+    // Fade and shadow behind a light logo (a coloured one, or a monochrome one on a busy picture)
+    val lightOnFade = coloured || (mono && !darkLogoWorks)
     val needsShadow =
-        filter == null && LogoContrast.needsShadow(logoKey?.let(LogoContrast::get), imageUrl, if (coloured) CARD_FADE_DARKENING else 0f)
-    if (coloured) {
+        if (mono) {
+            !darkLogoWorks
+        } else {
+            LogoContrast.needsShadow(tone, imageUrl, CARD_FADE_DARKENING)
+        }
+    // A dark logo on a light picture gets a light fade in the picture's own light colour (a little
+    // lightened), so it stands out from the busier parts, and no shadow
+    val fadeColour: Color? =
+        when {
+            lightOnFade -> {
+                Color.Black
+            }
+
+            mono && darkLogoWorks -> {
+                LogoContrast.cornerColour(imageUrl)?.let { lerp(Color(it), Color.White, LIGHT_FADE_LIGHTEN) }
+            }
+
+            else -> {
+                null
+            }
+        }
+    if (fadeColour != null) {
         Box(
             modifier =
                 Modifier
@@ -174,7 +205,7 @@ fun BoxScope.ChapterCardLogo(
                         val reach = (size.height * (1f - CARD_FADE_RIGHT_END)) * -direction.y
                         drawRect(
                             Brush.linearGradient(
-                                colors = listOf(Color.Black.copy(alpha = CARD_FADE_ALPHA), Color.Transparent),
+                                colors = listOf(fadeColour.copy(alpha = CARD_FADE_ALPHA), Color.Transparent),
                                 start = start,
                                 end = start + direction * reach,
                             ),
@@ -201,7 +232,7 @@ fun BoxScope.ChapterCardLogo(
             // A soft dark shadow behind the logo, so a small or coloured logo stays readable on a
             // busy picture. It is the logo's own shape in black, blurred and a little lower, drawn
             // twice to make it stronger. Only where the logo is too close in brightness to the
-            // picture behind it (see LogoContrast.needsShadow); never on an inverted logo
+            // picture behind it (see LogoContrast.needsShadow), and always behind a light monochrome logo
             if (needsShadow) {
                 val shadowOffsetPx = with(LocalDensity.current) { SHADOW_OFFSET.toPx() }
                 val shadowBlurPx = with(LocalDensity.current) { SHADOW_BLUR.toPx() }
@@ -247,7 +278,14 @@ fun BoxScope.ChapterCardLogo(
 
 // The dark fade at the bottom of a card with a logo: how dark it is at the bottom, and how far
 // up it reaches at the card's left and right edges, as shares of the card's height from the top
+// A dark logo is used only if the darker fifth of the picture where it sits is at least this
+// light (relative luminance; a guess)
+private const val DARK_LOGO_MIN_BACKDROP = 0.3f
+
 private const val CARD_FADE_ALPHA = 0.85f
+
+// How far the light fade's colour (the picture's lighter half) is mixed towards white
+private const val LIGHT_FADE_LIGHTEN = 0.3f
 
 // How much the fade takes off the brightness of the card's bottom left corner on average (a guess)
 private const val CARD_FADE_DARKENING = 0.6f

@@ -49,6 +49,7 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.AsyncImage
 import coil3.compose.useExistingImageAsPlaceholder
 import coil3.request.ImageRequest
+import coil3.request.transformations
 import coil3.request.transitionFactory
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -157,7 +158,10 @@ fun AppScreensaverContent(
                         ImageRequest
                             .Builder(LocalContext.current)
                             .data(currentItem?.backdropUrl)
-                            .transitionFactory(CrossFadeFactory(2000.milliseconds))
+                            // Measures the picture where the logo sits, for the logo's contrast
+                            .apply {
+                                currentItem?.backdropUrl?.let { transformations(CornerLogo.measureBackdrop(it)) }
+                            }.transitionFactory(CrossFadeFactory(2000.milliseconds))
                             .useExistingImageAsPlaceholder(true)
                             .build(),
                     contentDescription = null,
@@ -175,6 +179,7 @@ fun AppScreensaverContent(
                     // Same placement, size and fade as the logo in the paused player
                     CornerLogo(
                         logoUrl = currentItem?.logoUrl,
+                        backdropUrl = currentItem?.backdropUrl,
                         onError = { logoError = true },
                         modifier = Modifier.align(Alignment.BottomStart),
                     )
