@@ -41,7 +41,10 @@ class WatchlistPlaylistStore
 
         private suspend fun migrateLegacy(user: JellyfinUser) {
             if (prefs.getBoolean(MIGRATED, false)) return
-            val legacy = appPreferences.data.first().homePagePreferences.watchlistPlaylist
+            val legacy =
+                appPreferences.data
+                    .first()
+                    .homePagePreferences.watchlistPlaylist
             if (legacy.isNotBlank() && !prefs.contains(key(user))) {
                 prefs.edit { putString(key(user), legacy) }
             }
