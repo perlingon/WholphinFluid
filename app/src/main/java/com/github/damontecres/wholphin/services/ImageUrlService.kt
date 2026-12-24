@@ -760,7 +760,7 @@ class ImageUrlService
         }
 
         companion object {
-            private const val QUALITY = 88
+            private const val QUALITY = 96
 
             // Width logos are fetched at to read their text
             private const val LOGO_CHECK_WIDTH = 600
