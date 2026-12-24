@@ -506,6 +506,8 @@
     <string name="local">Local</string>
     <string name="play_trailer">Play trailer</string>
     <string name="no_trailers">No trailers</string>
+    <string name="trailer_app">YouTube trailer app</string>
+    <string name="no_trailer_app">No app found to play this trailer</string>
     <string name="clear_track_choices">Clear track choices</string>
     <string name="dts_x">DTS:X</string>
     <string name="dts_hd">DTS:HD</string>
@@ -1394,4 +1396,6 @@
     <string name="discover_person_mixed_editing">Discover more edited by %1$s</string>
     <string name="discover_person_other">Discover more with %1$s</string>
     <string name="allow_install_apps">Allow Phin to install apps</string>
+    <string name="direct_play">Direct</string>
+    <string name="direct_stream">Direct Stream</string>
 </resources>

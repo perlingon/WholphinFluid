@@ -23,12 +23,12 @@ import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.nav.BackdropContrast
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.rowHeadline
-import com.github.damontecres.wholphin.util.RowLoadingState
+import com.github.damontecres.wholphin.util.DataLoadingState
 
 @Composable
 fun LoadingRow(
     title: String,
-    state: RowLoadingState,
+    state: DataLoadingState<List<BaseItem?>>,
     rowIndex: Int,
     position: RowColumn,
     focusRequester: FocusRequester,
@@ -62,7 +62,7 @@ fun LoadingRow(
     },
 ) {
     when (val r = state) {
-        is RowLoadingState.Error -> {
+        is DataLoadingState.Error -> {
             LoadingRowPlaceholder(
                 title = title,
                 message = r.localizedMessage,
@@ -71,8 +71,8 @@ fun LoadingRow(
             )
         }
 
-        RowLoadingState.Pending,
-        RowLoadingState.Loading,
+        DataLoadingState.Pending,
+        DataLoadingState.Loading,
         -> {
             LoadingRowPlaceholder(
                 title = title,
@@ -81,11 +81,11 @@ fun LoadingRow(
             )
         }
 
-        is RowLoadingState.Success -> {
-            if (r.items.isNotEmpty()) {
+        is DataLoadingState.Success -> {
+            if (r.data.isNotEmpty()) {
                 ItemRow(
                     title = title,
-                    items = r.items,
+                    items = r.data,
                     onClickItem = onClickItem,
                     onLongClickItem = { _, _ -> },
                     modifier = modifier,

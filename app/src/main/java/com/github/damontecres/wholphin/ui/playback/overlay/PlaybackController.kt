@@ -45,6 +45,7 @@ import com.github.damontecres.wholphin.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.jellyfin.sdk.model.api.MediaSegmentDto
+import org.jellyfin.sdk.model.api.PlayMethod
 import java.time.LocalTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -71,6 +72,7 @@ fun PlaybackController(
     modifier: Modifier = Modifier,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onTitleHeightChange: (Dp) -> Unit = {},
+    playMethod: PlayMethod? = null,
     queueHeadline: String? = null,
     chapters: List<Chapter> = emptyList(),
     playFocusRequester: FocusRequester = remember { FocusRequester() },
@@ -139,6 +141,7 @@ fun PlaybackController(
         onClickPlaybackDialogType = onClickPlaybackDialogType,
         onSeekProgress = onSeekBarChange,
         seekBarInteractionSource = seekBarInteractionSource,
+        playMethod = playMethod,
         currentSegment = currentSegment,
         onTitleHeightChange = onTitleHeightChange,
         playFocusRequester = playFocusRequester,
@@ -174,6 +177,7 @@ fun Controller(
     modifier: Modifier = Modifier,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onTitleHeightChange: (Dp) -> Unit = {},
+    playMethod: PlayMethod? = null,
     playFocusRequester: FocusRequester = remember { FocusRequester() },
     restartFocusRequester: FocusRequester? = null,
     nextHint: (@Composable () -> Unit)? = null,
@@ -297,6 +301,7 @@ fun Controller(
             onClickPlaybackDialogType = onClickPlaybackDialogType,
             initialFocusRequester = playFocusRequester,
             upFocusRequester = restartFocusRequester,
+            playMethod = playMethod,
         )
     }
 }

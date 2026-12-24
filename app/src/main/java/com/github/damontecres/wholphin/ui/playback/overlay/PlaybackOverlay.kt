@@ -371,6 +371,7 @@ fun PlaybackOverlay(
                                         controllerHeight = with(density) { it.size.height.toDp() }
                                     },
                             seekBarInteractionSource = seekBarInteractionSource,
+                            playMethod = currentPlayback?.playMethod,
                             onTitleHeightChange = { titleHeight = it },
                             chapters = chapters,
                             queueHeadline = queueHeadline(remember(queue) { groupQueueBySeason(queue) }, item, seriesEnded, seriesEpisodes),

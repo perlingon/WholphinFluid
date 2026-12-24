@@ -27,7 +27,6 @@ import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.services.withFavorite
 import com.github.damontecres.wholphin.services.withPlayed
 import com.github.damontecres.wholphin.ui.cards.GridCard
-import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -192,7 +191,6 @@ fun ItemGrid(
     preferences: UserPreferences,
     destination: Destination.ItemGrid<*>,
     modifier: Modifier = Modifier,
-    playlistViewModel: AddPlaylistViewModel = hiltViewModel(),
     viewModel: ItemGridViewModel =
         hiltViewModel<ItemGridViewModel, ItemGridViewModel.Factory>(
             creationCallback = { it.create(destination) },

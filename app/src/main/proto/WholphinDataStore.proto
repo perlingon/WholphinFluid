@@ -250,6 +250,7 @@ message InterfacePreferences {
   DiscoverPreferences discover_preferences = 101;
 
   CardInterfacePreferences card_interface_preferences = 16;
+  string trailer_app = 17;
 }
 
 // Phin: Discover (Seerr) visibility
