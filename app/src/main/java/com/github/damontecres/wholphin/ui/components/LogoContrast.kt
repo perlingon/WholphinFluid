@@ -57,6 +57,9 @@ object LogoContrast {
     private const val MAX_ENTRIES = 600
     private val tones = mutableStateMapOf<String, LogoTone>()
     private val corners = mutableStateMapOf<String, Float>()
+
+    // The darkest fifth of the same area: a dark logo only works when even this is light
+    private val cornersDark = mutableStateMapOf<String, Float>()
     private val preloadSlots = Semaphore(2)
 
     /**
@@ -119,6 +122,9 @@ object LogoContrast {
     /** How light the corner of the card picture at [imageUrl], where the logo sits, is (relative luminance). Null until known */
     fun cornerLevel(imageUrl: String?): Float? = imageUrl?.let { corners[it] }
 
+    /** How light the darkest fifth of that corner is; a dark logo reads well only if this is light too */
+    fun cornerDarkLevel(imageUrl: String?): Float? = imageUrl?.let { cornersDark[it] }
+
     /**
      * Whether a logo is too close in brightness to the picture behind it to be read well, so it
      * needs a shadow. Compares the logo's average brightness with the lightest fifth of its corner
@@ -146,9 +152,13 @@ object LogoContrast {
         bitmap: Bitmap,
         area: List<Float> = CARD_LOGO_AREA,
     ) {
-        if (corners.size > MAX_ENTRIES) corners.clear()
+        if (corners.size > MAX_ENTRIES) {
+            corners.clear()
+            cornersDark.clear()
+        }
         // The bottom left part of the card, where ChapterCardLogo draws the logo
         corners[imageUrl] = areaLuminance(bitmap, area[0], area[1], area[2], area[3], CARD_PERCENTILE)
+        cornersDark[imageUrl] = areaLuminance(bitmap, area[0], area[1], area[2], area[3], 1f - CARD_PERCENTILE)
     }
 
     fun hasCorner(imageUrl: String) = corners.containsKey(imageUrl)
