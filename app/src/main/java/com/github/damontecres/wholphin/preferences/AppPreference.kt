@@ -1692,4 +1692,3 @@ class AppSliderPreference<Pref>(
             ?: summary?.let { context.getString(it) }
             ?: value?.toString()
 }
-
