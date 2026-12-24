@@ -11,7 +11,6 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.WATCHLIST_DEFAULT_NAME
 import com.github.damontecres.wholphin.preferences.updateSearchPreferences
 import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.services.CollectionTreeService
@@ -28,6 +27,7 @@ import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
 import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.ui.ProgramItemFields
 import com.github.damontecres.wholphin.ui.SlimItemFields
@@ -112,6 +112,7 @@ class SearchViewModel
         private val mediaInsightsService: MediaInsightsService,
         private val imageUrlService: ImageUrlService,
         private val playlistCreator: PlaylistCreator,
+        private val watchlistPlaylistStore: WatchlistPlaylistStore,
     ) : ViewModel(),
         ContextMenuProvider {
         val seerrActive =
@@ -1733,11 +1734,7 @@ class SearchViewModel
         private suspend fun watchlistItems(): List<BaseItem> {
             watchlistCache?.let { (at, items) -> if (System.currentTimeMillis() - at < WATCHLIST_CACHE_MS) return items }
             val userId = serverRepository.currentUser?.id ?: return emptyList()
-            val name =
-                appPreferences.data
-                    .first()
-                    .homePagePreferences.watchlistPlaylist
-                    .ifBlank { WATCHLIST_DEFAULT_NAME }
+            val name = watchlistPlaylistStore.name()
             val playlist =
                 playlistCreator
                     .getServerPlaylists(name, null)
