@@ -992,6 +992,8 @@ class SeriesViewModel
                 .build<UUID, Deferred<PeopleInItem>>()
 
         suspend fun lookupPeopleInEpisode(item: BaseItem) {
+            // The episode row has focus on this episode: wake its disk
+            diskWarmupService.warmUp(item.id)
             peopleInEpisodeJob?.cancel()
             if (state.value.peopleInEpisode.itemId != item.id) {
                 _state.update { it.copy(peopleInEpisode = PeopleInItem()) }
