@@ -26,6 +26,7 @@ import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.DeviceInfo
+import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -95,7 +96,10 @@ object AppModule {
         OkHttpClient
             .Builder()
             .apply {
-                // TODO user agent, timeouts, logging, etc
+                // A server disk that has spun down can take 10+ seconds to answer the first request
+                connectTimeout(15, TimeUnit.SECONDS)
+                readTimeout(30, TimeUnit.SECONDS)
+                // TODO user agent, logging, etc
             }.build()
 
     @AuthOkHttpClient
