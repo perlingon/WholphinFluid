@@ -31,7 +31,7 @@ fun HomeSettingsGlobal(
     preferences: AppPreferences,
     onPreferenceChange: (AppPreferences) -> Unit,
     watchlistPlaylist: String,
-    onWatchlistPlaylistChange: (String) -> Unit,
+    onClickWatchlist: () -> Unit,
     onClickResize: (Int) -> Unit,
     onClickViewNextUp: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,11 +101,11 @@ fun HomeSettingsGlobal(
                 )
             }
             item {
-                ComposablePreference(
-                    preference = AppPreference.WatchlistPlaylist,
-                    value = watchlistPlaylist,
-                    onValueChange = { onWatchlistPlaylistChange.invoke(it.trim()) },
-                    onNavigate = {},
+                HomeSettingsListItem(
+                    selected = false,
+                    headlineText = stringResource(R.string.watchlist_playlist),
+                    supportingContent = { Text(text = watchlistPlaylist.ifBlank { stringResource(R.string.watchlist_off) }) },
+                    onClick = onClickWatchlist,
                     modifier = Modifier,
                 )
             }

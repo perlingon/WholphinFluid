@@ -36,6 +36,8 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
+import com.github.damontecres.wholphin.ui.components.DialogItem
+import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.detail.possibleFavoriteTypes
 import com.github.damontecres.wholphin.ui.launchIO
@@ -66,6 +68,8 @@ fun HomeSettingsPage(
     var showConfirmDialog by remember { mutableStateOf<ShowConfirm?>(null) }
     var searchForDialog by remember { mutableStateOf<BaseItemKind?>(null) }
     var showRemovedNextUpDialog by remember { mutableStateOf(false) }
+    var showWatchlistDialog by remember { mutableStateOf(false) }
+    var pickWatchlistPlaylist by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
 
     val state by viewModel.state.collectAsState()
@@ -297,9 +301,7 @@ fun HomeSettingsPage(
                                 HomeSettingsGlobal(
                                     preferences = preferences,
                                     watchlistPlaylist = watchlistPlaylist.orEmpty(),
-                                    onWatchlistPlaylistChange = {
-                                        scope.launchIO { viewModel.watchlistPlaylistStore.set(it) }
-                                    },
+                                    onClickWatchlist = { showWatchlistDialog = true },
                                     onPreferenceChange = { newPrefs ->
                                         scope.launchIO {
                                             viewModel.preferencesDataStore.updateData { newPrefs }
@@ -396,12 +398,62 @@ fun HomeSettingsPage(
     }
     searchForDialog?.let { searchType ->
         SearchForDialog(
-            onDismissRequest = { searchForDialog = null },
+            onDismissRequest = {
+                searchForDialog = null
+                pickWatchlistPlaylist = false
+            },
             searchType = searchType,
             onClick = {
                 searchForDialog = null
-                addRow { viewModel.addRow(searchType, it) }
+                if (pickWatchlistPlaylist) {
+                    pickWatchlistPlaylist = false
+                    scope.launchIO { viewModel.watchlistPlaylistStore.set(it.name ?: "") }
+                } else {
+                    addRow { viewModel.addRow(searchType, it) }
+                }
             },
+        )
+    }
+    if (showWatchlistDialog) {
+        val watchlistName by viewModel.watchlistPlaylistStore.nameFlow.collectAsState(null)
+        DialogPopup(
+            showDialog = true,
+            title = stringResource(R.string.watchlist_playlist),
+            dialogItems =
+                buildList {
+                    add(
+                        DialogItem(
+                            text = R.string.watchlist_choose,
+                            iconStringRes = R.string.fa_list_ul,
+                            dismissOnClick = true,
+                        ) {
+                            pickWatchlistPlaylist = true
+                            searchForDialog = BaseItemKind.PLAYLIST
+                        },
+                    )
+                    add(
+                        DialogItem(
+                            text = R.string.watchlist_create,
+                            iconStringRes = R.string.fa_plus,
+                            dismissOnClick = true,
+                        ) {
+                            // The playlist is created on the server the first time something is saved
+                            scope.launchIO { viewModel.watchlistPlaylistStore.set("Watchlist") }
+                        },
+                    )
+                    if (watchlistName != null) {
+                        add(
+                            DialogItem(
+                                text = R.string.watchlist_off,
+                                iconStringRes = R.string.fa_circle_xmark,
+                                dismissOnClick = true,
+                            ) {
+                                scope.launchIO { viewModel.watchlistPlaylistStore.set("") }
+                            },
+                        )
+                    }
+                },
+            onDismissRequest = { showWatchlistDialog = false },
         )
     }
     if (showRemovedNextUpDialog) {

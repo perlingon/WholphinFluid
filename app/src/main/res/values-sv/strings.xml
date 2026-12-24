@@ -890,6 +890,9 @@
     </plurals>
     <string name="remove_recent_search">Ta bort från sökhistoriken</string>
     <string name="watchlist_row">Vill se</string>
+    <string name="watchlist_choose">Välj playlist</string>
+    <string name="watchlist_create">Skapa en playlist som heter Watchlist</string>
+    <string name="watchlist_off">Av</string>
     <string name="watchlist_playlist">Spellista för \'Vill se\'</string>
     <string name="add_to_watchlist">Lägg till i \'Vill se\'</string>
     <string name="current_row_continue">Fortsätt titta</string>
