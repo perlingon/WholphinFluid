@@ -19,25 +19,30 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Which playlist is the watchlist, kept separately for each account (server + user).
- * An account that has not chosen one has the watchlist off, and the app hides it.
+ * Whether the watchlist ("Vill se") is on, kept separately for each account (server + user).
+ * The watchlist is the server's Likes flag (see [WatchlistService]); when it is off the app hides it.
  *
- * The value used to be one device-wide setting in [AppPreferences]. The first time the store is read
- * with a signed-in account, that old value moves to that account and is cleared from the device-wide settings.
+ * Earlier versions kept the watchlist in a playlist chosen by name. An account that had one chosen
+ * has the watchlist on, now as Likes. Before that, the name was one device-wide setting in [AppPreferences];
+ * the first time the store is read with a signed-in account, that old value moves to that account
+ * and is cleared from the device-wide settings.
  */
 @Singleton
-class WatchlistPlaylistStore
+class WatchlistStore
     @Inject
     constructor(
         @param:ApplicationContext context: Context,
         private val serverRepository: ServerRepository,
         private val appPreferences: DataStore<AppPreferences>,
     ) {
+        // The file keeps its old name so that earlier choices are found
         private val prefs = context.applicationContext.getSharedPreferences("watchlist_playlist", Context.MODE_PRIVATE)
         private val mutex = Mutex()
         private val changes = MutableStateFlow(0)
 
         private fun key(user: JellyfinUser) = "${user.serverId}/${user.id}"
+
+        private fun likesKey(user: JellyfinUser) = "${key(user)}/likes"
 
         private suspend fun migrateLegacy(user: JellyfinUser) {
             if (prefs.getBoolean(MIGRATED, false)) return
@@ -52,26 +57,29 @@ class WatchlistPlaylistStore
             prefs.edit { putBoolean(MIGRATED, true) }
         }
 
-        private suspend fun read(user: JellyfinUser?): String? =
+        private suspend fun read(user: JellyfinUser?): Boolean =
             mutex.withLock {
-                if (user == null) return@withLock null
+                if (user == null) return@withLock false
                 migrateLegacy(user)
-                prefs.getString(key(user), null)?.ifBlank { null }
+                prefs.getBoolean(likesKey(user), false) || !prefs.getString(key(user), null).isNullOrBlank()
             }
 
-        /** The current account's watchlist playlist name, or null when the watchlist is off for it (no name chosen) */
-        suspend fun name(): String? = read(serverRepository.currentUser)
+        /** True when the watchlist is on for the current account */
+        suspend fun enabled(): Boolean = read(serverRepository.currentUser)
 
-        /** Like [name], updated when the account or the value changes */
-        val nameFlow: Flow<String?> =
+        /** Like [enabled], updated when the account or the value changes */
+        val enabledFlow: Flow<Boolean> =
             combine(serverRepository.currentUserFlow, changes) { user, _ -> user }
                 .map { read(it) }
 
-        suspend fun set(name: String) {
+        suspend fun setEnabled(enabled: Boolean) {
             val user = serverRepository.currentUser ?: return
             mutex.withLock {
                 migrateLegacy(user)
-                prefs.edit { putString(key(user), name.trim()) }
+                prefs.edit {
+                    putBoolean(likesKey(user), enabled)
+                    if (!enabled) remove(key(user))
+                }
             }
             changes.value++
         }

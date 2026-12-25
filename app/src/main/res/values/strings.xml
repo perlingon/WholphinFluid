@@ -1324,10 +1324,10 @@
     <string name="remove_recent_search">Remove from search history</string>
     <string name="add_to_watchlist">Add to \'Watch later\'</string>
     <string name="watchlist_row">Watchlist</string>
-    <string name="watchlist_choose">Choose a playlist</string>
-    <string name="watchlist_create">Create a playlist called Watchlist</string>
     <string name="watchlist_off">Off</string>
-    <string name="watchlist_playlist">Watchlist playlist</string>
+    <string name="watchlist_playlist">Watchlist source</string>
+    <string name="watchlist_likes">Use Likes (shared with the web)</string>
+    <string name="watchlist_likes_short">Likes</string>
     <string name="current_row_continue">Continue watching</string>
     <string name="current_row_new_episodes">New episodes</string>
     <string name="current_row_new_movies">New in the library</string>

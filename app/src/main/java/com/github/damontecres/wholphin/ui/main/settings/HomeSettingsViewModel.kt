@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HasHomeRowTitle
+import com.github.damontecres.wholphin.data.model.HomeGetItemsFilter
 import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.ContinueWatching
@@ -32,12 +33,12 @@ import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
-import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionException
 import com.github.damontecres.wholphin.services.UserPreferencesService
-import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
+import com.github.damontecres.wholphin.services.WatchlistService
+import com.github.damontecres.wholphin.services.WatchlistStore
 import com.github.damontecres.wholphin.services.getRecentlyAddedTitle
 import com.github.damontecres.wholphin.services.viewOptionsForCollectionType
 import com.github.damontecres.wholphin.ui.formatTypeName
@@ -72,6 +73,9 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
+import org.jellyfin.sdk.model.api.ItemFilter
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
 import timber.log.Timber
 import java.util.UUID
@@ -93,12 +97,11 @@ class HomeSettingsViewModel
         private val seerrServerRepository: SeerrServerRepository,
         private val serverPluginApi: ServerPluginApi,
         val preferencesDataStore: DataStore<AppPreferences>,
-        val watchlistPlaylistStore: WatchlistPlaylistStore,
-        private val playlistCreator: PlaylistCreator,
+        val watchlistStore: WatchlistStore,
         val navigationManager: NavigationManager,
     ) : ViewModel() {
         /** False when the watchlist is off for the signed-in account */
-        val watchlistEnabled = watchlistPlaylistStore.nameFlow.map { it != null }
+        val watchlistEnabled = watchlistStore.enabledFlow
 
         private val _state = MutableStateFlow(HomePageSettingsState.EMPTY)
         val state: StateFlow<HomePageSettingsState> = _state
@@ -493,16 +496,40 @@ class HomeSettingsViewModel
             fetchRowData()
         }
 
-        /** Adds the signed-in account's watchlist playlist as a row; nothing happens if it has no playlist yet */
+        /** Adds the watchlist (liked movies and series) as a row */
         fun addWatchlistRow() =
             viewModelScope.launchIO {
-                val name = watchlistPlaylistStore.name() ?: return@launchIO
-                val playlist =
-                    playlistCreator
-                        .getServerPlaylists(name, null)
-                        .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return@launchIO
-                addParentRow(playlist.id, playlist.name)
+                if (watchlistStore.enabled()) addLikesRow()
             }
+
+        /** A row of liked movies and series, newest added first (see [com.github.damontecres.wholphin.services.WatchlistService]) */
+        private suspend fun addLikesRow() {
+            val id = idCounter++
+            val newRow =
+                HomeRowConfigDisplay(
+                    id = id,
+                    title = ResStringProvider(R.string.watchlist_row),
+                    config =
+                        HomeRowConfig.GetItems(
+                            title = context.getString(R.string.watchlist_row),
+                            filter =
+                                HomeGetItemsFilter(
+                                    filters = listOf(ItemFilter.LIKES),
+                                    includeItemTypes = WatchlistService.LIKED_TYPES,
+                                    recursive = true,
+                                    sortBy = listOf(ItemSortBy.DATE_CREATED),
+                                    sortOrder = listOf(SortOrder.DESCENDING),
+                                ),
+                        ),
+                )
+            updateState {
+                it.copy(
+                    loading = LoadingState.Loading,
+                    rows = it.rows.toMutableList().apply { add(newRow) },
+                )
+            }
+            fetchRowData()
+        }
 
         fun updateViewOptions(
             rowId: Int,

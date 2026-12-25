@@ -16,6 +16,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
@@ -339,6 +340,7 @@ data class HomeGetItemsFilter(
     val parentId: UUID? = null,
     val includeItemTypes: List<BaseItemKind>? = null,
     val isFavorite: Boolean? = null,
+    val filters: List<ItemFilter>? = null,
     val isPlayed: Boolean? = null,
     val officialRatings: Collection<String>? = null,
     val tags: List<String>? = null,
@@ -363,6 +365,7 @@ data class HomeGetItemsFilter(
             parentId = parentId,
             includeItemTypes = includeItemTypes,
             isFavorite = isFavorite,
+            filters = filters,
             isPlayed = isPlayed,
             officialRatings = officialRatings,
             tags = tags,
