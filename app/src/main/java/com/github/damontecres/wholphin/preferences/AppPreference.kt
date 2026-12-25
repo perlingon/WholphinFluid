@@ -1332,7 +1332,7 @@ sealed interface AppPreference<Pref, T> {
 }
 
 val basicPreferences =
-    listOf(
+    listOfNotNull(
         PreferenceGroup(
             title = R.string.profile_specific_settings,
             preferences =
@@ -1392,18 +1392,23 @@ val basicPreferences =
                     }
                 },
         ),
+        if (BuildConfig.DISCOVER_ENABLED) {
+            PreferenceGroup(
+                title = R.string.seerr_section,
+                preferences =
+                    listOf(
+                        AppPreference.SeerrIntegration,
+                        AppPreference.DiscoverHideInLibrary,
+                        AppPreference.DiscoverFutureTitlesPref,
+                        AppPreference.PersonConnectionsPref,
+                    ),
+            )
+        } else {
+            null
+        },
         PreferenceGroup(
             title = R.string.more,
-            preferences =
-                buildList {
-                    if (BuildConfig.DISCOVER_ENABLED) {
-                        add(AppPreference.SeerrIntegration)
-                        add(AppPreference.DiscoverHideInLibrary)
-                        add(AppPreference.DiscoverFutureTitlesPref)
-                        add(AppPreference.PersonConnectionsPref)
-                    }
-                    add(AppPreference.AdvancedSettings)
-                },
+            preferences = listOf(AppPreference.AdvancedSettings),
         ),
     )
 

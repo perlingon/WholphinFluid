@@ -1270,6 +1270,7 @@
         <item>@string/discover_future_hide_no_date</item>
         <item>@string/discover_future_hide_all</item>
     </string-array>
+    <string name="seerr_section" translatable="false">Seerr</string>
     <string name="person_connections_source">Person page connections</string>
     <string name="person_connections_library">Jellyfin</string>
     <string name="person_connections_seerr">Seerr</string>
