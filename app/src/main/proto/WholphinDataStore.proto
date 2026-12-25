@@ -258,13 +258,6 @@ message DiscoverPreferences {
   // false (default) = hide titles Seerr marks as available or partly available in the library
   bool show_in_library = 1;
   DiscoverFutureTitles future_titles = 2;
-  PersonConnectionsSource person_connections = 3;
-}
-
-// Phin: where the person page's connection rows come from
-enum PersonConnectionsSource {
-  PERSON_CONNECTIONS_LIBRARY = 0;
-  PERSON_CONNECTIONS_SEERR = 1;
 }
 
 enum DiscoverFutureTitles {

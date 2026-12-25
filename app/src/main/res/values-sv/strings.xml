@@ -846,9 +846,6 @@
     <string name="discover_future_show_separate">Visa i en egen karusell</string>
     <string name="discover_future_hide_no_date">Dölj de utan releasedatum</string>
     <string name="discover_future_hide_all">Dölj alla framtida titlar</string>
-    <string name="person_connections_source">Personsidans kopplingar</string>
-    <string name="person_connections_library">Från biblioteket</string>
-    <string name="person_connections_seerr">Från Seerr</string>
     <!-- WholphinFluid top menu and search side panel -->
     <string name="menu_start">Start</string>
     <string name="search_panel_placeholder">Sök film, serie, person</string>

@@ -1259,22 +1259,6 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { it.number },
             )
 
-        /** Where the person page's connection rows come from; only shown with Seerr set up */
-        val PersonConnectionsPref =
-            AppChoicePreference<AppPreferences, PersonConnectionsSource>(
-                title = R.string.person_connections_source,
-                defaultValue = PersonConnectionsSource.PERSON_CONNECTIONS_LIBRARY,
-                getter = { it.interfacePreferences.discoverPreferences.personConnections },
-                setter = { prefs, value ->
-                    prefs.updateDiscoverPreferences { personConnections = value }
-                },
-                displayValues = R.array.person_connections_source_options,
-                indexToValue = {
-                    PersonConnectionsSource.forNumber(it) ?: PersonConnectionsSource.PERSON_CONNECTIONS_LIBRARY
-                },
-                valueToIndex = { it.number },
-            )
-
         val QuickConnect =
             AppClickablePreference<AppPreferences>(
                 title = R.string.quick_connect,
@@ -1400,7 +1384,6 @@ val basicPreferences =
                         add(AppPreference.SeerrIntegration)
                         add(AppPreference.DiscoverHideInLibrary)
                         add(AppPreference.DiscoverFutureTitlesPref)
-                        add(AppPreference.PersonConnectionsPref)
                     }
                     add(AppPreference.AdvancedSettings)
                 },

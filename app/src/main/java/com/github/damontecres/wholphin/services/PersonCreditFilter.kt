@@ -166,12 +166,9 @@ object PersonCreditFilter {
             .maxBy { (_, list) -> list.distinctBy { it.mediaType to it.id }.size }
             .key
 
-    /** An appearance as oneself or in archive footage rather than a part */
-    fun isSelf(character: String?): Boolean = character != null && SELF_CHARACTER.containsMatchIn(character)
-
     private fun isRelevant(credit: PersonCredit<*>): Boolean {
         if (credit.adult) return false
-        if (isSelf(credit.character)) return false
+        if (credit.character != null && SELF_CHARACTER.containsMatchIn(credit.character)) return false
         if (credit.mediaType == "tv" && credit.genreIds.any { it in EXCLUDED_TV_GENRES }) return false
         return true
     }
