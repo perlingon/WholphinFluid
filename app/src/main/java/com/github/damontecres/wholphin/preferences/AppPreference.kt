@@ -1263,14 +1263,14 @@ sealed interface AppPreference<Pref, T> {
         val PersonConnectionsPref =
             AppChoicePreference<AppPreferences, PersonConnectionsSource>(
                 title = R.string.person_connections_source,
-                defaultValue = PersonConnectionsSource.PERSON_CONNECTIONS_LIBRARY,
+                defaultValue = PersonConnectionsSource.PERSON_CONNECTIONS_SEERR,
                 getter = { it.interfacePreferences.discoverPreferences.personConnections },
                 setter = { prefs, value ->
                     prefs.updateDiscoverPreferences { personConnections = value }
                 },
                 displayValues = R.array.person_connections_source_options,
                 indexToValue = {
-                    PersonConnectionsSource.forNumber(it) ?: PersonConnectionsSource.PERSON_CONNECTIONS_LIBRARY
+                    PersonConnectionsSource.forNumber(it) ?: PersonConnectionsSource.PERSON_CONNECTIONS_SEERR
                 },
                 valueToIndex = { it.number },
             )

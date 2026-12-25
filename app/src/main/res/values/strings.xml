@@ -1274,8 +1274,8 @@
     <string name="person_connections_library">Jellyfin</string>
     <string name="person_connections_seerr">Seerr</string>
     <string-array name="person_connections_source_options">
-        <item>@string/person_connections_library</item>
         <item>@string/person_connections_seerr</item>
+        <item>@string/person_connections_library</item>
     </string-array>
     <!-- WholphinFluid top menu and search side panel -->
     <string name="menu_start">Start</string>

@@ -263,8 +263,9 @@ message DiscoverPreferences {
 
 // Phin: where the person page's connection rows come from
 enum PersonConnectionsSource {
-  PERSON_CONNECTIONS_LIBRARY = 0;
-  PERSON_CONNECTIONS_SEERR = 1;
+  // default; films outside the library also need the Media Insights plugin's setting
+  PERSON_CONNECTIONS_SEERR = 0;
+  PERSON_CONNECTIONS_LIBRARY = 1;
 }
 
 enum DiscoverFutureTitles {
