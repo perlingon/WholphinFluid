@@ -69,11 +69,13 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CoStarGroup
 import com.github.damontecres.wholphin.data.model.ConnectionPerson
 import com.github.damontecres.wholphin.data.model.ConnectionTheme
+import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.services.CollectionNames
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.PersonBadge
@@ -185,8 +187,8 @@ fun <T> ConnectionTabRow(
     selectedKey: String?,
     onSelect: (String) -> Unit,
     // The chosen card's films once loaded
-    films: List<BaseItem>?,
-    onClickFilm: (Int, BaseItem) -> Unit,
+    films: List<ConnectionFilmCard>?,
+    onClickFilm: (Int, ConnectionFilmCard) -> Unit,
     modifier: Modifier = Modifier,
     // The carousel card to put [focusRequester] on, when coming back from a film opened here
     carouselFocusIndex: Int? = null,
@@ -264,7 +266,7 @@ fun <T> ConnectionTabRow(
             exit = fadeOut() + shrinkVertically(),
         ) {
             // Kept while closing, so the carousel doesn't empty out as it shrinks
-            val lastShown = remember { arrayOf<List<BaseItem?>>(emptyList()) }
+            val lastShown = remember { arrayOf<List<ConnectionFilmCard?>>(emptyList()) }
             if (selected != null) {
                 lastShown[0] = films ?: List(filmCount(selected).coerceAtLeast(1)) { null }
             }
@@ -282,8 +284,8 @@ fun <T> ConnectionTabRow(
 /** Posters in a row, without a headline (it belongs to the row above) */
 @Composable
 fun FilmCarousel(
-    films: List<BaseItem?>,
-    onClickFilm: (Int, BaseItem) -> Unit,
+    films: List<ConnectionFilmCard?>,
+    onClickFilm: (Int, ConnectionFilmCard) -> Unit,
     modifier: Modifier = Modifier,
     focusIndex: Int? = null,
     focusRequester: FocusRequester = remember { FocusRequester() },
@@ -314,23 +316,43 @@ fun FilmCarousel(
             if (wide) {
                 // Episodes as on a series page: picture, "3.  Name", length and rating
                 SeriesEpisodeCard(
-                    episode = film,
+                    episode = (film as? ConnectionFilmCard.Library)?.item,
                     onClick = { film?.let { onClickFilm(index, it) } },
                     onLongClick = {},
                     modifier = cardModifier,
                 )
+            } else if (film is ConnectionFilmCard.Discover) {
+                // From Seerr: marked when in the library, and openable to request when not
+                DiscoverItemCard(
+                    item = film.item,
+                    onClick = { onClickFilm(index, film) },
+                    onLongClick = {},
+                    modifier = cardModifier,
+                )
             } else {
+                val item = (film as? ConnectionFilmCard.Library)?.item
                 SeasonCard(
-                    item = film,
+                    item = item,
                     onClick = { film?.let { onClickFilm(index, it) } },
                     onLongClick = {},
                     imageHeight = Cards.height2x3,
-                    aspectRatio = film?.aspectRatio ?: AspectRatios.TALL,
+                    aspectRatio = item?.aspectRatio ?: AspectRatios.TALL,
                     modifier = cardModifier,
                 )
             }
         }
     }
+}
+
+/** A film in a connection row's carousel: from the library, or from Seerr */
+sealed interface ConnectionFilmCard {
+    data class Library(
+        val item: BaseItem,
+    ) : ConnectionFilmCard
+
+    data class Discover(
+        val item: DiscoverItem,
+    ) : ConnectionFilmCard
 }
 
 /** "Directed by": a pill with the director's photo, name and how many films together */
@@ -343,7 +365,7 @@ fun DirectorPill(
     modifier: Modifier = Modifier,
 ) {
     val photoSize = 48.dp
-    val imageUrl = rememberPersonImageUrl(director.uuid, photoSize)
+    val imageUrl = director.photoUrl ?: rememberPersonImageUrl(director.uuid, photoSize)
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -420,7 +442,7 @@ fun CoStarCard(
     // Tuning values, kept local so Live Edit picks them up
     val photoSize = 88.dp
     val cardWidth = 120.dp
-    val imageUrl = rememberPersonImageUrl(coStar.uuid, photoSize)
+    val imageUrl = coStar.photoUrl ?: rememberPersonImageUrl(coStar.uuid, photoSize)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.text),
@@ -648,7 +670,7 @@ fun CoStarGroupCard(
         ) {
             Box(modifier = Modifier.size(height = photoSize, width = photoSize + step * (faces.size - 1).coerceAtLeast(0))) {
                 faces.forEachIndexed { index, member ->
-                    val url = rememberPersonImageUrl(member.uuid, photoSize)
+                    val url = member.photoUrl ?: rememberPersonImageUrl(member.uuid, photoSize)
                     PersonPhoto(
                         imageUrl = url,
                         name = member.name,

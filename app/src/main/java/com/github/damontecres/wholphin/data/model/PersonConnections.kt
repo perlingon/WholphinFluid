@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.util.UUID
 
 /**
@@ -55,6 +56,8 @@ data class ConnectionPerson(
     @SerialName("libraryCount") val libraryCount: Int = 0,
     @SerialName("filmsTogether") val filmsTogether: Int = 0,
     @SerialName("items") val items: List<String> = emptyList(),
+    /** For a person from Seerr, who has no picture in the library */
+    @Transient val photoUrl: String? = null,
 ) {
     val uuid: UUID? get() = id.toUuid()
     val itemIds: List<UUID> get() = items.mapNotNull { it.toUuid() }
