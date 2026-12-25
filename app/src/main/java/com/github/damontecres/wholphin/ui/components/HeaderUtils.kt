@@ -31,10 +31,16 @@ object HeaderUtils {
 
     val logoHeight = 60.dp
 
+    // Height of the carousel pages' header (home and library pages): taller on 16:9, where the
+    // carousel sits lower and the logo and plot get the room (see FluidLayout.headerExtraHeight)
+    val carouselHeight: Dp
+        @Composable
+        get() = height + FluidLayout.headerExtraHeight()
+
     val modifier: Modifier
         @Composable
         get() =
             Modifier
                 .padding(padding)
-                .height(height)
+                .height(carouselHeight)
 }

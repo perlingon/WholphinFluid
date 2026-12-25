@@ -271,7 +271,7 @@ fun HomePage(
                         modifier =
                             Modifier
                                 .padding(HeaderUtils.padding)
-                                .height(HeaderUtils.height - (72.dp - HOME_LOGO_MAX_HEIGHT)),
+                                .height(HeaderUtils.carouselHeight - (72.dp - HOME_LOGO_MAX_HEIGHT)),
                     )
                 },
                 belowFirstRow = {

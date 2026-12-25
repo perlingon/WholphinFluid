@@ -104,13 +104,38 @@ object FluidLayout {
     /** True while the home page is shown: its backdrop image sits higher (lift set in Backdrop) */
     var homeBackdrop by mutableStateOf(false)
 
-    // Tuning value: the current row's backdrop image as a share of the usual width
-    private const val SMALL_BACKDROP_SHARE = 0.8f
+    // Tuning value: the current row's backdrop image as a share of the usual width. In Figma
+    // (Startsida boards, 2026-12-25) it is 674 dp of 734 on 16:9 and 688 of 734 on 21:9
+    private const val SMALL_BACKDROP_SHARE = 0.93f
+
+    // Where a screen sits between 16:9 and 21:9: 0 = 16:9 (or narrower), 1 = 21:9 (or wider).
+    // Rules that change with the screen's shape blend between their 16:9 and 21:9 values with this
+    @Composable
+    fun wideShare(): Float {
+        val configuration = LocalConfiguration.current
+        val aspect = configuration.screenWidthDp.toFloat() / configuration.screenHeightDp
+        val sixteenNine = 16f / 9f
+        val twentyOneNine = 21f / 9f
+        return ((aspect - sixteenNine) / (twentyOneNine - sixteenNine)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Extra height of the carousel pages' header (logo, details and plot) on narrower screens. The
+     * carousel sits lower on 16:9 and the header gets the room: from Figma, the first row's cards
+     * start 32 dp lower on 16:9 than on 21:9, and 28 dp lower once the row has moved up. Tuning
+     * value: the extra at 16:9, fading out towards 21:9
+     */
+    @Composable
+    fun headerExtraHeight(): Dp = 32.dp * (1f - wideShare())
 
     /**
      * Width of the sharp backdrop image: clamp(min, target, max), with the target tied to the
      * screen's height and min/max shares of the screen width. The home page's current row shows a
-     * smaller image
+     * smaller image.
+     *
+     * The movie page keeps its own rule (a wider image, see [wide]). The carousels follow Figma:
+     * the image is about the same size in dp on 16:9 and 21:9 (734 dp, about 1.36 x the height),
+     * so on 16:9 it takes a larger share of the width than before (was 576 dp, now up to 78 %)
      */
     @Composable
     fun backdropImageWidth(
@@ -121,11 +146,15 @@ object FluidLayout {
         val vw = configuration.screenWidthDp.dp
         val vh = configuration.screenHeightDp.dp
         val widthMin = vw * 0.3f
-        val widthTarget = vh * 1.6f
-        // The movie page allows a wider image than the rest of the app (home, libraries)
-        val widthMax = vw * if (wide) 0.72f else 0.6f
-        val width = widthTarget.coerceIn(widthMin, widthMax)
-        return if (small && !wide) width * SMALL_BACKDROP_SHARE else width
+        if (wide) {
+            // The movie page allows a wider image than the rest of the app
+            return (vh * 1.6f).coerceIn(widthMin, vw * 0.72f)
+        }
+        // Tuning values: target as a share of the screen's height, and the cap as a share of its width
+        val carouselHeightShare = 1.36f
+        val carouselWidthMax = 0.78f
+        val width = (vh * carouselHeightShare).coerceIn(widthMin, vw * carouselWidthMax)
+        return if (small) width * SMALL_BACKDROP_SHARE else width
     }
 
     /**
