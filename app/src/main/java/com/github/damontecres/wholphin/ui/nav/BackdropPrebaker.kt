@@ -2,7 +2,6 @@ package com.github.damontecres.wholphin.ui.nav
 
 import android.content.Context
 import android.util.LruCache
-import com.github.damontecres.wholphin.services.MemoryTrimmer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +13,7 @@ import coil3.request.allowHardware
 import coil3.request.transformations
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.MemoryTrimmer
 import com.github.damontecres.wholphin.services.VerticalCrop
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.LocalEpisodeCardsShowSeason
