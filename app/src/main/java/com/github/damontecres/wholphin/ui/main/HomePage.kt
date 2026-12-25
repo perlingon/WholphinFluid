@@ -444,11 +444,6 @@ fun HomePageContent(
         FluidLayout.smallBackdrop = currentRowFocused
         onDispose { FluidLayout.smallBackdrop = false }
     }
-    // The home page's backdrop image sits a little higher than elsewhere
-    DisposableEffect(Unit) {
-        FluidLayout.homeBackdrop = true
-        onDispose { FluidLayout.homeBackdrop = false }
-    }
     // A new movie or series says so in the screen's corner, where the clock is
     val cornerItem = focusedItem?.takeIf { it.cardNoteInCorner }
     DisposableEffect(cornerItem) {
