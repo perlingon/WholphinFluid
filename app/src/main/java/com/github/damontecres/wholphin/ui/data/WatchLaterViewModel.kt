@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.WatchLaterService
 import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
+import com.github.damontecres.wholphin.services.WatchlistSetting
 import com.github.damontecres.wholphin.ui.launchDefault
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +21,7 @@ class WatchLaterViewModel
         watchlistPlaylistStore: WatchlistPlaylistStore,
     ) : ViewModel() {
         /** False when the watchlist is off for the signed-in account */
-        val enabled: Flow<Boolean> = watchlistPlaylistStore.nameFlow.map { it != null }
+        val enabled: Flow<Boolean> = watchlistPlaylistStore.settingFlow.map { it != WatchlistSetting.Off }
 
         fun add(item: BaseItem) {
             viewModelScope.launchDefault { watchLaterService.add(item) }

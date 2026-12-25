@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.main.settings
 
+import com.github.damontecres.wholphin.services.WatchlistSetting
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -295,12 +296,17 @@ fun HomeSettingsPage(
                                         AppPreferences.getDefaultInstance(),
                                     )
 
-                                val watchlistPlaylist by
-                                    viewModel.watchlistPlaylistStore.nameFlow.collectAsState(null)
+                                val watchlistSetting by
+                                    viewModel.watchlistPlaylistStore.settingFlow.collectAsState(WatchlistSetting.Off)
 
                                 HomeSettingsGlobal(
                                     preferences = preferences,
-                                    watchlistPlaylist = watchlistPlaylist.orEmpty(),
+                                    watchlistPlaylist =
+                                        when (val setting = watchlistSetting) {
+                                            WatchlistSetting.Off -> ""
+                                            WatchlistSetting.Likes -> stringResource(R.string.watchlist_likes_short)
+                                            is WatchlistSetting.Playlist -> setting.name
+                                        },
                                     onClickWatchlist = { showWatchlistDialog = true },
                                     onPreferenceChange = { newPrefs ->
                                         scope.launchIO {
@@ -415,7 +421,7 @@ fun HomeSettingsPage(
         )
     }
     if (showWatchlistDialog) {
-        val watchlistName by viewModel.watchlistPlaylistStore.nameFlow.collectAsState(null)
+        val watchlistSetting by viewModel.watchlistPlaylistStore.settingFlow.collectAsState(WatchlistSetting.Off)
         DialogPopup(
             showDialog = true,
             title = stringResource(R.string.watchlist_playlist),
@@ -441,6 +447,15 @@ fun HomeSettingsPage(
                             scope.launchIO { viewModel.watchlistPlaylistStore.set("Watchlist") }
                         },
                     )
+                    add(
+                        DialogItem(
+                            text = R.string.watchlist_likes,
+                            iconStringRes = R.string.fa_heart,
+                            dismissOnClick = true,
+                        ) {
+                            scope.launchIO { viewModel.watchlistPlaylistStore.useLikes() }
+                        },
+                    )
                     // Always present, since the dialog's focus requesters are sized by the first item count
                     add(
                         DialogItem(
@@ -449,7 +464,7 @@ fun HomeSettingsPage(
                             dismissOnClick = true,
                         ) {
                             scope.launchIO { viewModel.watchlistPlaylistStore.set("") }
-                        }.copy(enabled = watchlistName != null),
+                        }.copy(enabled = watchlistSetting != WatchlistSetting.Off),
                     )
                 },
             onDismissRequest = { showWatchlistDialog = false },

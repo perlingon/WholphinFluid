@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.playlistApi
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.LocationType
@@ -23,10 +24,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Saves items to the user's watchlist ("Vill se" in Swedish), a private server playlist.
+ * Saves items to the user's watchlist ("Vill se" in Swedish): a private server playlist, or the server's Likes flag.
  *
- * The playlist is found by name (case-insensitive) and created on first use.
- * A series (or an episode or season of one) is saved as season 1 episode 1 only, not the whole series.
+ * Playlist: found by name (case-insensitive) and created on first use. A series (or an episode or season
+ * of one) is saved as season 1 episode 1 only, not the whole series.
+ *
+ * Likes: the item is liked on the server, so the list is shared with the web client and other apps.
+ * A series (or an episode or season of one) is liked as the series itself.
  */
 @Singleton
 class WatchLaterService
@@ -38,15 +42,17 @@ class WatchLaterService
         private val playlistCreator: PlaylistCreator,
         private val watchlistPlaylistStore: WatchlistPlaylistStore,
     ) {
-        /** The signed-in account's watchlist playlist name */
-        private suspend fun playlistName(): String? = watchlistPlaylistStore.name()
-
         private val mutex = Mutex()
 
         suspend fun add(item: BaseItem) =
             mutex.withLock {
                 try {
-                    val name = playlistName() ?: return@withLock // watchlist is off for this account
+                    val name =
+                        when (val setting = watchlistPlaylistStore.setting()) {
+                            WatchlistSetting.Off -> return@withLock // watchlist is off for this account
+                            WatchlistSetting.Likes -> return@withLock addLike(item)
+                            is WatchlistSetting.Playlist -> setting.name
+                        }
                     val target = targetFor(item)
                     if (target == null) {
                         showToast(context, "Can't save this item", Toast.LENGTH_SHORT)
@@ -68,6 +74,36 @@ class WatchLaterService
                     showToast(context, "Error: ${ex.localizedMessage}", Toast.LENGTH_SHORT)
                 }
             }
+
+        /** Likes [item] (a series for its episodes and seasons) on the server */
+        private suspend fun addLike(item: BaseItem) {
+            val (itemId, title, alreadyLiked) =
+                when (item.type) {
+                    BaseItemKind.SERIES, BaseItemKind.SEASON, BaseItemKind.EPISODE -> {
+                        val seriesId =
+                            (if (item.type == BaseItemKind.SERIES) item.id else item.data.seriesId)
+                                ?: return cantSave()
+                        val series = api.userLibraryApi.getItem(seriesId, serverRepository.currentUser?.id).content
+                        Triple(seriesId, series.name ?: "", series.userData?.likes == true)
+                    }
+
+                    BaseItemKind.MOVIE -> {
+                        Triple(item.id, item.title ?: "", item.data.userData?.likes == true)
+                    }
+
+                    else -> {
+                        return cantSave()
+                    }
+                }
+            if (alreadyLiked) {
+                showToast(context, "$title is already in your list", Toast.LENGTH_SHORT)
+            } else {
+                api.userLibraryApi.updateUserItemRating(itemId, serverRepository.currentUser?.id, likes = true)
+                showToast(context, "✓ $title saved to your list", Toast.LENGTH_SHORT)
+            }
+        }
+
+        private fun cantSave() = showToast(context, "Can't save this item", Toast.LENGTH_SHORT)
 
         /** Series, seasons and episodes are saved as the first episode (s1e1) of the series */
         private suspend fun targetFor(item: BaseItem): Pair<UUID, String>? =

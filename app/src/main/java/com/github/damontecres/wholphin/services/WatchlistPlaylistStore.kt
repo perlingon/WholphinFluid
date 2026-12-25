@@ -18,8 +18,22 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Where an account's watchlist lives */
+sealed interface WatchlistSetting {
+    /** No watchlist; the app hides it */
+    data object Off : WatchlistSetting
+
+    /** A private server playlist, found by name */
+    data class Playlist(
+        val name: String,
+    ) : WatchlistSetting
+
+    /** The server's per-user Likes flag, shared with the web client and other apps */
+    data object Likes : WatchlistSetting
+}
+
 /**
- * Which playlist is the watchlist, kept separately for each account (server + user).
+ * Where the watchlist is kept (a playlist by name, or the Likes flag), separately for each account (server + user).
  * An account that has not chosen one has the watchlist off, and the app hides it.
  *
  * The value used to be one device-wide setting in [AppPreferences]. The first time the store is read
@@ -59,19 +73,51 @@ class WatchlistPlaylistStore
                 prefs.getString(key(user), null)?.ifBlank { null }
             }
 
-        /** The current account's watchlist playlist name, or null when the watchlist is off for it (no name chosen) */
-        suspend fun name(): String? = read(serverRepository.currentUser)
+        private suspend fun readSetting(user: JellyfinUser?): WatchlistSetting {
+            val name = read(user)
+            return when {
+                user == null -> WatchlistSetting.Off
+                prefs.getBoolean(likesKey(user), false) -> WatchlistSetting.Likes
+                name != null -> WatchlistSetting.Playlist(name)
+                else -> WatchlistSetting.Off
+            }
+        }
+
+        private fun likesKey(user: JellyfinUser) = "${key(user)}/likes"
+
+        /** The current account's watchlist setting */
+        suspend fun setting(): WatchlistSetting = readSetting(serverRepository.currentUser)
+
+        /** Like [setting], updated when the account or the value changes */
+        val settingFlow: Flow<WatchlistSetting> =
+            combine(serverRepository.currentUserFlow, changes) { user, _ -> user }
+                .map { readSetting(it) }
+
+        /** The current account's watchlist playlist name, or null when it has none (off, or using Likes) */
+        suspend fun name(): String? = (setting() as? WatchlistSetting.Playlist)?.name
 
         /** Like [name], updated when the account or the value changes */
-        val nameFlow: Flow<String?> =
-            combine(serverRepository.currentUserFlow, changes) { user, _ -> user }
-                .map { read(it) }
+        val nameFlow: Flow<String?> = settingFlow.map { (it as? WatchlistSetting.Playlist)?.name }
 
+        /** Uses the playlist with this name; a blank name turns the watchlist off */
         suspend fun set(name: String) {
             val user = serverRepository.currentUser ?: return
             mutex.withLock {
                 migrateLegacy(user)
-                prefs.edit { putString(key(user), name.trim()) }
+                prefs.edit {
+                    putString(key(user), name.trim())
+                    putBoolean(likesKey(user), false)
+                }
+            }
+            changes.value++
+        }
+
+        /** Uses the server's Likes flag as the watchlist. The chosen playlist name is kept in case the user switches back. */
+        suspend fun useLikes() {
+            val user = serverRepository.currentUser ?: return
+            mutex.withLock {
+                migrateLegacy(user)
+                prefs.edit { putBoolean(likesKey(user), true) }
             }
             changes.value++
         }

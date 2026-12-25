@@ -166,7 +166,7 @@ class HomeDataService
                     val result =
                         currentRowService.build(
                             userId = userDto.id,
-                            watchlistName = watchlistPlaylistStore.name(),
+                            watchlistOn = watchlistPlaylistStore.setting() != WatchlistSetting.Off,
                         )
                     Success(
                         title =

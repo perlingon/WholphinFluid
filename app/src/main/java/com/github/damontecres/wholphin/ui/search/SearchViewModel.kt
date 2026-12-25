@@ -23,11 +23,10 @@ import com.github.damontecres.wholphin.services.MediaInsightsService
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
-import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
-import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
+import com.github.damontecres.wholphin.services.WatchlistService
 import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.ui.ProgramItemFields
 import com.github.damontecres.wholphin.ui.SlimItemFields
@@ -73,7 +72,6 @@ import org.jellyfin.sdk.api.client.extensions.artistApi
 import org.jellyfin.sdk.api.client.extensions.filterApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.personApi
-import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
@@ -81,7 +79,6 @@ import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.PersonKind
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
-import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import timber.log.Timber
 import java.io.File
 import java.time.LocalDate
@@ -111,8 +108,7 @@ class SearchViewModel
         private val frequentPeopleService: FrequentPeopleService,
         private val mediaInsightsService: MediaInsightsService,
         private val imageUrlService: ImageUrlService,
-        private val playlistCreator: PlaylistCreator,
-        private val watchlistPlaylistStore: WatchlistPlaylistStore,
+        private val watchlistService: WatchlistService,
     ) : ViewModel(),
         ContextMenuProvider {
         val seerrActive =
@@ -1727,23 +1723,18 @@ class SearchViewModel
                 }
             }
 
-        // The watchlist playlist's items, fetched once a minute at most (each row asks for them)
+        // The watchlist's items, fetched once a minute at most (each row asks for them)
         @Volatile
         private var watchlistCache: Pair<Long, List<BaseItem>>? = null
 
         private suspend fun watchlistItems(): List<BaseItem> {
             watchlistCache?.let { (at, items) -> if (System.currentTimeMillis() - at < WATCHLIST_CACHE_MS) return items }
             val userId = serverRepository.currentUser?.id ?: return emptyList()
-            val name = watchlistPlaylistStore.name() ?: return emptyList()
-            val playlist =
-                playlistCreator
-                    .getServerPlaylists(name, null)
-                    .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return emptyList()
             val items =
-                api.playlistApi
-                    .getPlaylistItems(GetPlaylistItemsRequest(playlistId = playlist.id, userId = userId, fields = SlimItemFields))
-                    .content.items
-                    .map { BaseItem(it) }
+                watchlistService
+                    .items(userId, SlimItemFields)
+                    ?.map { BaseItem(it) }
+                    ?: return emptyList()
             watchlistCache = System.currentTimeMillis() to items
             return items
         }

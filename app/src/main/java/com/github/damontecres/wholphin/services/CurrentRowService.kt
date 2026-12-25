@@ -10,7 +10,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
-import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.api.client.extensions.showApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -21,7 +20,6 @@ import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.api.request.GetNextUpRequest
-import org.jellyfin.sdk.model.api.request.GetPlaylistItemsRequest
 import org.jellyfin.sdk.model.api.request.GetResumeItemsRequest
 import timber.log.Timber
 import java.time.LocalDate
@@ -49,14 +47,14 @@ class CurrentRowService
     constructor(
         private val api: ApiClient,
         private val franchiseService: FranchiseService,
-        private val playlistCreator: PlaylistCreator,
+        private val watchlistService: WatchlistService,
         private val imageUrlService: ImageUrlService,
         private val tmdbService: TmdbService,
         @ApplicationContext private val context: Context,
     ) {
         suspend fun build(
             userId: UUID,
-            watchlistName: String?,
+            watchlistOn: Boolean,
             now: LocalDateTime = LocalDateTime.now(),
         ): CurrentRow.Result =
             coroutineScope {
@@ -65,7 +63,7 @@ class CurrentRowService
                 val seasons = async { safely { newSeasons(userId, now) } }
                 val movies = async { safely { newMovies(userId, now) } }
                 val filmSeries = async { safely { filmSeriesNext(userId, now) } }
-                val watchlist = async { safely { watchlistName?.let { watchlist(userId, it) }.orEmpty() } }
+                val watchlist = async { safely { if (watchlistOn) watchlist(userId) else emptyList() } }
                 val discover = async { safely { discover(userId, now) } }
                 val candidates =
                     resume.await() + nextUp.await() + seasons.await() + movies.await() +
@@ -358,18 +356,11 @@ class CurrentRowService
             }
         }
 
-        /** Unseen titles of the watchlist playlist, the oldest saved first */
-        private suspend fun watchlist(
-            userId: UUID,
-            name: String,
-        ): List<CurrentRow.Candidate> {
-            val playlist =
-                playlistCreator
-                    .getServerPlaylists(name, null)
-                    .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return emptyList()
-            return api.playlistApi
-                .getPlaylistItems(GetPlaylistItemsRequest(playlistId = playlist.id, userId = userId, fields = Fields))
-                .content.items
+        /** Unseen titles of the watchlist: the playlist's order, or newest added first for Likes */
+        private suspend fun watchlist(userId: UUID): List<CurrentRow.Candidate> =
+            watchlistService
+                .items(userId, Fields)
+                .orEmpty()
                 .filter { it.userData?.played != true }
                 .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.WATCHLIST, null) }
         }

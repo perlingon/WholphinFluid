@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.main.settings
 
+import com.github.damontecres.wholphin.data.model.HomeGetItemsFilter
+import com.github.damontecres.wholphin.services.WatchlistService
+import org.jellyfin.sdk.model.api.SortOrder
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.ItemFilter
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.Immutable
@@ -38,6 +43,7 @@ import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionException
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
+import com.github.damontecres.wholphin.services.WatchlistSetting
 import com.github.damontecres.wholphin.services.getRecentlyAddedTitle
 import com.github.damontecres.wholphin.services.viewOptionsForCollectionType
 import com.github.damontecres.wholphin.ui.formatTypeName
@@ -98,7 +104,7 @@ class HomeSettingsViewModel
         val navigationManager: NavigationManager,
     ) : ViewModel() {
         /** False when the watchlist is off for the signed-in account */
-        val watchlistEnabled = watchlistPlaylistStore.nameFlow.map { it != null }
+        val watchlistEnabled = watchlistPlaylistStore.settingFlow.map { it != WatchlistSetting.Off }
 
         private val _state = MutableStateFlow(HomePageSettingsState.EMPTY)
         val state: StateFlow<HomePageSettingsState> = _state
@@ -493,16 +499,56 @@ class HomeSettingsViewModel
             fetchRowData()
         }
 
-        /** Adds the signed-in account's watchlist playlist as a row; nothing happens if it has no playlist yet */
+        /** Adds the signed-in account's watchlist as a row; with a playlist, nothing happens if it doesn't exist yet */
         fun addWatchlistRow() =
             viewModelScope.launchIO {
-                val name = watchlistPlaylistStore.name() ?: return@launchIO
-                val playlist =
-                    playlistCreator
-                        .getServerPlaylists(name, null)
-                        .firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return@launchIO
-                addParentRow(playlist.id, playlist.name)
+                when (val setting = watchlistPlaylistStore.setting()) {
+                    WatchlistSetting.Off -> {
+                        return@launchIO
+                    }
+
+                    is WatchlistSetting.Playlist -> {
+                        val playlist =
+                            playlistCreator
+                                .getServerPlaylists(setting.name, null)
+                                .firstOrNull { it.name.equals(setting.name, ignoreCase = true) } ?: return@launchIO
+                        addParentRow(playlist.id, playlist.name)
+                    }
+
+                    WatchlistSetting.Likes -> {
+                        addLikesRow()
+                    }
+                }
             }
+
+        /** A row of liked movies and series, newest added first (see [com.github.damontecres.wholphin.services.WatchlistService]) */
+        private suspend fun addLikesRow() {
+            val id = idCounter++
+            val newRow =
+                HomeRowConfigDisplay(
+                    id = id,
+                    title = ResStringProvider(R.string.watchlist_row),
+                    config =
+                        HomeRowConfig.GetItems(
+                            title = context.getString(R.string.watchlist_row),
+                            filter =
+                                HomeGetItemsFilter(
+                                    filters = listOf(ItemFilter.LIKES),
+                                    includeItemTypes = WatchlistService.LIKED_TYPES,
+                                    recursive = true,
+                                    sortBy = listOf(ItemSortBy.DATE_CREATED),
+                                    sortOrder = listOf(SortOrder.DESCENDING),
+                                ),
+                        ),
+                )
+            updateState {
+                it.copy(
+                    loading = LoadingState.Loading,
+                    rows = it.rows.toMutableList().apply { add(newRow) },
+                )
+            }
+            fetchRowData()
+        }
 
         fun updateViewOptions(
             rowId: Int,

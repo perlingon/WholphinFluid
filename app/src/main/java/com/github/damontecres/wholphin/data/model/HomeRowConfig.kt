@@ -5,6 +5,7 @@
 
 package com.github.damontecres.wholphin.data.model
 
+import org.jellyfin.sdk.model.api.ItemFilter
 import com.github.damontecres.wholphin.preferences.PrefContentScale
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
@@ -339,6 +340,7 @@ data class HomeGetItemsFilter(
     val parentId: UUID? = null,
     val includeItemTypes: List<BaseItemKind>? = null,
     val isFavorite: Boolean? = null,
+    val filters: List<ItemFilter>? = null,
     val isPlayed: Boolean? = null,
     val officialRatings: Collection<String>? = null,
     val tags: List<String>? = null,
@@ -363,6 +365,7 @@ data class HomeGetItemsFilter(
             parentId = parentId,
             includeItemTypes = includeItemTypes,
             isFavorite = isFavorite,
+            filters = filters,
             isPlayed = isPlayed,
             officialRatings = officialRatings,
             tags = tags,
