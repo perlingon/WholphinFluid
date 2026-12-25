@@ -441,17 +441,16 @@ fun HomeSettingsPage(
                             scope.launchIO { viewModel.watchlistPlaylistStore.set("Watchlist") }
                         },
                     )
-                    if (watchlistName != null) {
-                        add(
-                            DialogItem(
-                                text = R.string.watchlist_off,
-                                iconStringRes = R.string.fa_circle_xmark,
-                                dismissOnClick = true,
-                            ) {
-                                scope.launchIO { viewModel.watchlistPlaylistStore.set("") }
-                            },
-                        )
-                    }
+                    // Always present, since the dialog's focus requesters are sized by the first item count
+                    add(
+                        DialogItem(
+                            text = R.string.watchlist_off,
+                            iconStringRes = R.string.fa_circle_xmark,
+                            dismissOnClick = true,
+                        ) {
+                            scope.launchIO { viewModel.watchlistPlaylistStore.set("") }
+                        }.copy(enabled = watchlistName != null),
+                    )
                 },
             onDismissRequest = { showWatchlistDialog = false },
         )
