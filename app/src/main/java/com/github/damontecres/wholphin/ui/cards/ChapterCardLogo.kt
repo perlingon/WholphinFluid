@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -48,6 +49,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ImageType
+import timber.log.Timber
 import java.util.UUID
 import kotlin.math.hypot
 import kotlin.time.Duration
@@ -158,6 +160,24 @@ fun BoxScope.ChapterCardLogo(
             withTimeoutOrNull(CORNER_WAIT_MS) { snapshotFlow { LogoContrast.cornerLevel(imageUrl) != null }.first { it } }
             value = true
         }
+    }
+    // Logged (tag CardLogo) so it can be seen why a card shows no logo
+    LaunchedEffect(item.id, logo, error, cornerKnown, logoAspect, boxSize) {
+        Timber
+            .tag("CardLogo")
+            .i(
+                "logo for \"%s\" (%s): hasLogoImage=%s languageCheck=%s chosen=%s error=%s cornerKnown=%s box=%s aspect=%s shown=%s",
+                item.title,
+                item.type,
+                normalLogo != null,
+                needsCheck,
+                logo != null,
+                error,
+                cornerKnown,
+                boxSize,
+                logoAspect,
+                logo != null && !error && cornerKnown,
+            )
     }
     if (logo == null || error || !cornerKnown) return
     // A dark fade up from the bottom of the card, behind the logo, for contrast. It is tilted: it
