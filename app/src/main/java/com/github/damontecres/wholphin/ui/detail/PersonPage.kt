@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -51,6 +52,8 @@ import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.isOutsideLibrary
 import com.github.damontecres.wholphin.data.model.toUuid
+import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.PersonConnectionsSource
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.CollectionTreeService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
@@ -122,6 +125,7 @@ class PersonViewModel
         private val mediaInsightsService: MediaInsightsService,
         private val collectionTreeService: CollectionTreeService,
         private val imageUrlService: ImageUrlService,
+        private val preferences: DataStore<AppPreferences>,
         @Assisted val itemId: UUID,
     ) : ViewModel() {
         @AssistedFactory
@@ -224,14 +228,20 @@ class PersonViewModel
         }
 
         /**
-         * Library connections from Media Insights (with Seerr and the plugin's setting on, also
-         * films outside the library), then the pictures of the collections. Without the plugin
+         * Library connections from Media Insights (with Seerr chosen in the settings, also films
+         * outside the library), then the pictures of the collections. Without the plugin
          * nothing is set and the rows stay hidden
          */
         private suspend fun fetchConnections() {
+            val seerr =
+                seerrService.active.first() &&
+                    preferences.data
+                        .first()
+                        .interfacePreferences.discoverPreferences.personConnections ==
+                    PersonConnectionsSource.PERSON_CONNECTIONS_SEERR
             val connections =
                 try {
-                    mediaInsightsService.personConnections(itemId, seerr = seerrService.active.first())
+                    mediaInsightsService.personConnections(itemId, seerr = seerr)
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {

@@ -309,12 +309,18 @@ fun PreferencesContent(
                                     .padding(top = Spacing.sm, bottom = Spacing.xs),
                         )
                     }
-                    val groupPreferences =
+                    val allPreferences =
                         group.preferences +
                             group.conditionalPreferences
                                 .filter { it.condition.invoke(preferences) }
                                 .map { it.preferences }
                                 .flatten()
+                    // Nothing to choose between without a Seerr server
+                    val groupPreferences =
+                        allPreferences.filter {
+                            it != AppPreference.PersonConnectionsPref ||
+                                seerrConnection.connection != SeerrConnectionStatus.NotConfigured
+                        }
                     groupPreferences.forEachIndexed { prefIndex, pref ->
                         pref as AppPreference<AppPreferences, Any>
                         val isFirst = groupIndex == 0 && prefIndex == 0 && !showUpdate

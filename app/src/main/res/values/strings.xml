@@ -1270,6 +1270,13 @@
         <item>@string/discover_future_hide_no_date</item>
         <item>@string/discover_future_hide_all</item>
     </string-array>
+    <string name="person_connections_source">Person page connections</string>
+    <string name="person_connections_library">Jellyfin</string>
+    <string name="person_connections_seerr">Seerr</string>
+    <string-array name="person_connections_source_options">
+        <item>@string/person_connections_library</item>
+        <item>@string/person_connections_seerr</item>
+    </string-array>
     <!-- WholphinFluid top menu and search side panel -->
     <string name="menu_start">Start</string>
     <string name="search_panel_placeholder">Search movies, shows, people</string>
