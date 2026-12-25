@@ -1,10 +1,5 @@
 package com.github.damontecres.wholphin.ui.main.settings
 
-import com.github.damontecres.wholphin.data.model.HomeGetItemsFilter
-import com.github.damontecres.wholphin.services.WatchlistService
-import org.jellyfin.sdk.model.api.SortOrder
-import org.jellyfin.sdk.model.api.ItemSortBy
-import org.jellyfin.sdk.model.api.ItemFilter
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.Immutable
@@ -15,6 +10,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HasHomeRowTitle
+import com.github.damontecres.wholphin.data.model.HomeGetItemsFilter
 import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.ContinueWatching
@@ -43,6 +39,7 @@ import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionException
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
+import com.github.damontecres.wholphin.services.WatchlistService
 import com.github.damontecres.wholphin.services.WatchlistSetting
 import com.github.damontecres.wholphin.services.getRecentlyAddedTitle
 import com.github.damontecres.wholphin.services.viewOptionsForCollectionType
@@ -78,6 +75,9 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
+import org.jellyfin.sdk.model.api.ItemFilter
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
 import timber.log.Timber
 import java.util.UUID

@@ -49,8 +49,11 @@ class WatchLaterService
                 try {
                     val name =
                         when (val setting = watchlistPlaylistStore.setting()) {
-                            WatchlistSetting.Off -> return@withLock // watchlist is off for this account
+                            WatchlistSetting.Off -> return@withLock
+
+                            // watchlist is off for this account
                             WatchlistSetting.Likes -> return@withLock addLike(item)
+
                             is WatchlistSetting.Playlist -> setting.name
                         }
                     val target = targetFor(item)

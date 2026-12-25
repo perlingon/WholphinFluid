@@ -363,7 +363,6 @@ class CurrentRowService
                 .orEmpty()
                 .filter { it.userData?.played != true }
                 .map { CurrentRow.Candidate(BaseItem(it), CurrentRow.Kind.WATCHLIST, null) }
-        }
 
         /** Good unseen movies: high ratings, a hidden gem, or released around this time of year */
         private suspend fun discover(
