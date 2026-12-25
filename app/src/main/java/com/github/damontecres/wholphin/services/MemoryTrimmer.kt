@@ -15,16 +15,12 @@ import timber.log.Timber
  *
  * On a TV box with little RAM, pictures kept in memory for pages that aren't on screen compete
  * with the video decoder and the player's buffer. While the player is open, background picture
- * work (backdrop baking) is paused and the in-memory picture caches are shrunk; they fill up again
- * from the disk cache once the pages are shown again.
+ * work (backdrop baking) is paused and the in-memory picture caches are cleared; they fill up
+ * again from the disk cache once the pages are shown again.
  */
 object MemoryTrimmer {
-    // Share of the picture memory cache kept while the player is open
-    private const val PLAYBACK_IMAGE_CACHE_SHARE = 0.25
-
-    // Baked backdrop backgrounds kept in memory while the player is open: enough for the page the
-    // player was opened from, so going back to it is still instant
-    private const val PLAYBACK_BAKED_BYTES = 12 * 1024 * 1024
+    // Baked backdrop backgrounds kept in memory when the system runs low
+    private const val LOW_MEMORY_BAKED_BYTES = 12 * 1024 * 1024
 
     private var playersOpen = 0
     private val _playbackActive = MutableStateFlow(false)
@@ -33,15 +29,19 @@ object MemoryTrimmer {
     val playbackActive: StateFlow<Boolean> = _playbackActive.asStateFlow()
 
     /**
-     * Call when a player page opens. Pauses background picture work and shrinks the picture caches
+     * Call when a player page opens. Pauses background picture work and clears the picture caches
      */
     fun enterPlayback(context: Context) {
         val open = synchronized(this) { ++playersOpen }
         _playbackActive.value = true
         if (open == 1) {
-            Timber.i("Playback started: pausing background picture work and trimming picture memory")
-            trimImageCache(context, PLAYBACK_IMAGE_CACHE_SHARE)
-            bakedBackgrounds.trimMemory(PLAYBACK_BAKED_BYTES)
+            // Nothing but the player is on screen: every picture in memory can be dropped. The
+            // backdrop that was showing keeps its own pictures (they are still on screen behind
+            // the player, just not drawn), so going back shows it at once; card pictures load
+            // again from the disk cache
+            Timber.i("Playback started: pausing background picture work and clearing picture memory")
+            trimImageCache(context, 0.0)
+            bakedBackgrounds.trimMemory(0)
         }
     }
 
@@ -76,7 +76,7 @@ object MemoryTrimmer {
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
                 Timber.i("onTrimMemory(%d): halving picture memory", level)
                 trimImageCache(context, 0.5)
-                bakedBackgrounds.trimMemory(PLAYBACK_BAKED_BYTES)
+                bakedBackgrounds.trimMemory(LOW_MEMORY_BAKED_BYTES)
             }
 
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
