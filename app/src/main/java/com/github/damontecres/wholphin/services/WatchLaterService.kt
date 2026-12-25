@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.playlistApi
-import org.jellyfin.sdk.api.client.extensions.userLibraryApi
+import org.jellyfin.sdk.api.client.extensions.userDataApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.LocationType
@@ -86,7 +86,7 @@ class WatchLaterService
                         val seriesId =
                             (if (item.type == BaseItemKind.SERIES) item.id else item.data.seriesId)
                                 ?: return cantSave()
-                        val series = api.userLibraryApi.getItem(seriesId, serverRepository.currentUser?.id).content
+                        val series = api.libraryApi.getItem(seriesId, serverRepository.currentUser?.id).content
                         Triple(seriesId, series.name ?: "", series.userData?.likes == true)
                     }
 
@@ -101,12 +101,12 @@ class WatchLaterService
             if (alreadyLiked) {
                 showToast(context, "$title is already in your list", Toast.LENGTH_SHORT)
             } else {
-                api.userLibraryApi.updateUserItemRating(itemId, serverRepository.currentUser?.id, likes = true)
+                api.userDataApi.updateUserItemRating(itemId, serverRepository.currentUser?.id, likes = true)
                 showToast(context, "✓ $title saved to your list", Toast.LENGTH_SHORT)
             }
         }
 
-        private fun cantSave() = showToast(context, "Can't save this item", Toast.LENGTH_SHORT)
+        private suspend fun cantSave() = showToast(context, "Can't save this item", Toast.LENGTH_SHORT)
 
         /** Series, seasons and episodes are saved as the first episode (s1e1) of the series */
         private suspend fun targetFor(item: BaseItem): Pair<UUID, String>? =
