@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.nav
 
 import android.content.Context
 import android.util.LruCache
+import com.github.damontecres.wholphin.services.MemoryTrimmer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -175,12 +176,27 @@ object BackdropPrebaker {
         }
     }
 
+    /**
+     * Starts working through the waiting requests again after playback (see
+     * [MemoryTrimmer.playbackActive], which pauses the work while a video plays)
+     */
+    fun resume() {
+        startWorker()
+    }
+
     private fun startWorker() {
         synchronized(this) {
+            if (MemoryTrimmer.playbackActive.value) return
             if (worker?.isActive == true) return
             worker =
                 scope.launch {
                     while (true) {
+                        // Paused while a video plays, so it doesn't compete with the player;
+                        // resume() picks up the waiting requests afterwards
+                        if (MemoryTrimmer.playbackActive.value) {
+                            synchronized(this@BackdropPrebaker) { worker = null }
+                            return@launch
+                        }
                         val corner = synchronized(this@BackdropPrebaker) { waitingCorners.removeFirstOrNull() }
                         if (corner != null) {
                             try {
