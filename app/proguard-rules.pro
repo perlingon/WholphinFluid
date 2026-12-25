@@ -25,3 +25,13 @@
 
 # Keep external/native functions
 -keep class com.suyashbelekar.exoplayerhdrutils.libdovi.LibDovi { *; }
+
+# ML Kit finds its parts at start-up by creating each "registrar" class through its empty
+# constructor. Without this R8 removes that constructor in release builds, ML Kit fails to start,
+# and every text check ends in an error
+-keep class com.google.mlkit.** implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}
+-keep class com.google.mlkit.**.*Registrar {
+    <init>();
+}
