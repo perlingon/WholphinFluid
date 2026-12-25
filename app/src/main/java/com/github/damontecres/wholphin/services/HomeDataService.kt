@@ -80,7 +80,7 @@ class HomeDataService
         private val imageUrlService: ImageUrlService,
         private val suggestionService: SuggestionService,
         private val currentRowService: CurrentRowService,
-        private val watchlistPlaylistStore: WatchlistPlaylistStore,
+        private val watchlistStore: WatchlistStore,
     ) {
         /**
          * Fetch the data from the server for a given [HomeRowConfig]
@@ -166,7 +166,7 @@ class HomeDataService
                     val result =
                         currentRowService.build(
                             userId = userDto.id,
-                            watchlistOn = watchlistPlaylistStore.setting() != WatchlistSetting.Off,
+                            watchlistOn = watchlistStore.enabled(),
                         )
                     Success(
                         title =

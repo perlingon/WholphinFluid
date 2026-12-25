@@ -33,14 +33,12 @@ import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
-import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionException
 import com.github.damontecres.wholphin.services.UserPreferencesService
-import com.github.damontecres.wholphin.services.WatchlistPlaylistStore
 import com.github.damontecres.wholphin.services.WatchlistService
-import com.github.damontecres.wholphin.services.WatchlistSetting
+import com.github.damontecres.wholphin.services.WatchlistStore
 import com.github.damontecres.wholphin.services.getRecentlyAddedTitle
 import com.github.damontecres.wholphin.services.viewOptionsForCollectionType
 import com.github.damontecres.wholphin.ui.formatTypeName
@@ -99,12 +97,11 @@ class HomeSettingsViewModel
         private val seerrServerRepository: SeerrServerRepository,
         private val serverPluginApi: ServerPluginApi,
         val preferencesDataStore: DataStore<AppPreferences>,
-        val watchlistPlaylistStore: WatchlistPlaylistStore,
-        private val playlistCreator: PlaylistCreator,
+        val watchlistStore: WatchlistStore,
         val navigationManager: NavigationManager,
     ) : ViewModel() {
         /** False when the watchlist is off for the signed-in account */
-        val watchlistEnabled = watchlistPlaylistStore.settingFlow.map { it != WatchlistSetting.Off }
+        val watchlistEnabled = watchlistStore.enabledFlow
 
         private val _state = MutableStateFlow(HomePageSettingsState.EMPTY)
         val state: StateFlow<HomePageSettingsState> = _state
@@ -499,26 +496,10 @@ class HomeSettingsViewModel
             fetchRowData()
         }
 
-        /** Adds the signed-in account's watchlist as a row; with a playlist, nothing happens if it doesn't exist yet */
+        /** Adds the watchlist (liked movies and series) as a row */
         fun addWatchlistRow() =
             viewModelScope.launchIO {
-                when (val setting = watchlistPlaylistStore.setting()) {
-                    WatchlistSetting.Off -> {
-                        return@launchIO
-                    }
-
-                    is WatchlistSetting.Playlist -> {
-                        val playlist =
-                            playlistCreator
-                                .getServerPlaylists(setting.name, null)
-                                .firstOrNull { it.name.equals(setting.name, ignoreCase = true) } ?: return@launchIO
-                        addParentRow(playlist.id, playlist.name)
-                    }
-
-                    WatchlistSetting.Likes -> {
-                        addLikesRow()
-                    }
-                }
+                if (watchlistStore.enabled()) addLikesRow()
             }
 
         /** A row of liked movies and series, newest added first (see [com.github.damontecres.wholphin.services.WatchlistService]) */
