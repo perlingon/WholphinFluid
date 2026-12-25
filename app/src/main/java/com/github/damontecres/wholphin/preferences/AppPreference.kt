@@ -1259,6 +1259,22 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { it.number },
             )
 
+        /** Where the person page's connection rows come from; only shown with Seerr set up */
+        val PersonConnectionsPref =
+            AppChoicePreference<AppPreferences, PersonConnectionsSource>(
+                title = R.string.person_connections_source,
+                defaultValue = PersonConnectionsSource.PERSON_CONNECTIONS_SEERR,
+                getter = { it.interfacePreferences.discoverPreferences.personConnections },
+                setter = { prefs, value ->
+                    prefs.updateDiscoverPreferences { personConnections = value }
+                },
+                displayValues = R.array.person_connections_source_options,
+                indexToValue = {
+                    PersonConnectionsSource.forNumber(it) ?: PersonConnectionsSource.PERSON_CONNECTIONS_SEERR
+                },
+                valueToIndex = { it.number },
+            )
+
         val QuickConnect =
             AppClickablePreference<AppPreferences>(
                 title = R.string.quick_connect,
@@ -1316,7 +1332,7 @@ sealed interface AppPreference<Pref, T> {
 }
 
 val basicPreferences =
-    listOf(
+    listOfNotNull(
         PreferenceGroup(
             title = R.string.profile_specific_settings,
             preferences =
@@ -1376,17 +1392,23 @@ val basicPreferences =
                     }
                 },
         ),
+        if (BuildConfig.DISCOVER_ENABLED) {
+            PreferenceGroup(
+                title = R.string.seerr_section,
+                preferences =
+                    listOf(
+                        AppPreference.SeerrIntegration,
+                        AppPreference.DiscoverHideInLibrary,
+                        AppPreference.DiscoverFutureTitlesPref,
+                        AppPreference.PersonConnectionsPref,
+                    ),
+            )
+        } else {
+            null
+        },
         PreferenceGroup(
             title = R.string.more,
-            preferences =
-                buildList {
-                    if (BuildConfig.DISCOVER_ENABLED) {
-                        add(AppPreference.SeerrIntegration)
-                        add(AppPreference.DiscoverHideInLibrary)
-                        add(AppPreference.DiscoverFutureTitlesPref)
-                    }
-                    add(AppPreference.AdvancedSettings)
-                },
+            preferences = listOf(AppPreference.AdvancedSettings),
         ),
     )
 

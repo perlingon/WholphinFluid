@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.util.UUID
 
 /**
@@ -38,6 +39,15 @@ data class PersonConnections(
     @SerialName("directedGroups") val directedGroups: List<CoStarGroup>? = null,
     /** Collections the person keeps returning in as a director, like [themes] */
     @SerialName("directedThemes") val directedThemes: List<ConnectionTheme>? = null,
+    /**
+     * "tmdb" when built from whole filmographies, films outside the library included (asked for
+     * with Seerr, and turned on in the plugin; 1.27 and later)
+     */
+    @SerialName("source") val source: String? = null,
+    /** The films in the answer that the library doesn't have */
+    @SerialName("outsideFilms") val outsideFilms: List<OutsideFilm>? = null,
+    /** TMDb pictures of people and collections the library has no item for */
+    @SerialName("outsidePictures") val outsidePictures: List<OutsidePicture>? = null,
 ) {
     val isEmpty: Boolean
         get() =
@@ -45,6 +55,25 @@ data class PersonConnections(
                 coStarGroups.isNullOrEmpty() && directorGroups.isNullOrEmpty() && frequentlyDirected.isNullOrEmpty() &&
                 directedGroups.isNullOrEmpty()
 }
+
+/** A film the library doesn't have, under the id the answer's items use for it */
+@Serializable
+data class OutsideFilm(
+    @SerialName("id") val id: String,
+    @SerialName("tmdb") val tmdb: Int,
+    @SerialName("title") val title: String = "",
+    @SerialName("released") val released: String? = null,
+    /** TMDb image path */
+    @SerialName("poster") val poster: String? = null,
+)
+
+/** A portrait or backdrop (TMDb image path) for a person or collection without a library item */
+@Serializable
+data class OutsidePicture(
+    @SerialName("id") val id: String,
+    @SerialName("tmdb") val tmdb: Int,
+    @SerialName("path") val path: String? = null,
+)
 
 /** A director or co-star, with the films made together ([items]) */
 @Serializable
@@ -55,6 +84,8 @@ data class ConnectionPerson(
     @SerialName("libraryCount") val libraryCount: Int = 0,
     @SerialName("filmsTogether") val filmsTogether: Int = 0,
     @SerialName("items") val items: List<String> = emptyList(),
+    /** For a person from Seerr, who has no picture in the library */
+    @Transient val photoUrl: String? = null,
 ) {
     val uuid: UUID? get() = id.toUuid()
     val itemIds: List<UUID> get() = items.mapNotNull { it.toUuid() }
@@ -114,6 +145,11 @@ data class ConnectionTheme(
     val uuid: UUID? get() = id.toUuid()
     val itemIds: List<UUID> get() = items.mapNotNull { it.toUuid() }
 }
+
+/** An id the plugin made up from a TMDb id, for something the library doesn't have */
+val UUID.isOutsideLibrary: Boolean get() = mostSignificantBits == OUTSIDE_LIBRARY_ID
+
+private const val OUTSIDE_LIBRARY_ID = 0x5eed_7db0_0000_0000L
 
 /** Reads both "0123abcd-…" and the dashless form Jellyfin also uses */
 fun String?.toUuid(): UUID? {

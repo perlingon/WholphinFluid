@@ -312,31 +312,37 @@ class MediaInsightsService
         }
 
         // Person id -> library connections, for going back and forth between person pages
-        private val connectionsCache = LruCache<UUID, PersonConnections>(50)
+        private val connectionsCache = LruCache<String, PersonConnections>(50)
 
         /**
          * Library connections for a person page (directors, co-stars, recurring
          * collections), or null when the plugin isn't there, has them turned off, or the user hid them
          */
-        suspend fun personConnections(personId: UUID): PersonConnections? {
+        suspend fun personConnections(
+            personId: UUID,
+            // With a Seerr server: the plugin may then include films outside the library
+            seerr: Boolean = false,
+        ): PersonConnections? {
             settings().let { if (it.disabled || it.hideConnections) return null }
-            connectionsCache.get(personId)?.let { return it.takeUnless { c -> c.isEmpty } }
+            val key = "$personId/$seerr"
+            connectionsCache.get(key)?.let { return it.takeUnless { c -> c.isEmpty } }
             val base = api.baseUrl ?: return null
             val url =
-                base.trimEnd('/') + "/MediaInsights/Persons/" + personId.toString().replace("-", "") + "/Connections"
+                base.trimEnd('/') + "/MediaInsights/Persons/" + personId.toString().replace("-", "") + "/Connections" +
+                    if (seerr) "?seerr=true" else ""
             return withContext(WholphinDispatchers.IO) {
                 try {
                     okHttpClient.newCall(Request(url.toHttpUrl())).execute().use { res ->
                         when {
                             res.code == 200 -> {
                                 json.decodeFromString<PersonConnections>(res.body.string()).also {
-                                    connectionsCache.put(personId, it)
+                                    connectionsCache.put(key, it)
                                 }
                             }
 
                             // Unknown person, connections turned off, or no plugin (or an older one)
                             res.code == 404 -> {
-                                PersonConnections().also { connectionsCache.put(personId, it) }
+                                PersonConnections().also { connectionsCache.put(key, it) }
                             }
 
                             else -> {

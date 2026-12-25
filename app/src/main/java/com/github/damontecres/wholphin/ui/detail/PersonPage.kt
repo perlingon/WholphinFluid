@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -47,6 +48,12 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CoStarGroup
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.PersonConnections
+import com.github.damontecres.wholphin.data.model.SeerrAvailability
+import com.github.damontecres.wholphin.data.model.SeerrItemType
+import com.github.damontecres.wholphin.data.model.isOutsideLibrary
+import com.github.damontecres.wholphin.data.model.toUuid
+import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.PersonConnectionsSource
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.CollectionTreeService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
@@ -77,6 +84,7 @@ import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.toBaseItems
+import com.github.damontecres.wholphin.ui.toLocalDate
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.ResArgStringProvider
 import com.github.damontecres.wholphin.util.ApiRequestPager
@@ -87,9 +95,11 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
@@ -115,6 +125,7 @@ class PersonViewModel
         private val mediaInsightsService: MediaInsightsService,
         private val collectionTreeService: CollectionTreeService,
         private val imageUrlService: ImageUrlService,
+        private val preferences: DataStore<AppPreferences>,
         @Assisted val itemId: UUID,
     ) : ViewModel() {
         @AssistedFactory
@@ -217,13 +228,22 @@ class PersonViewModel
         }
 
         /**
-         * Library connections from Media Insights, then the
-         * pictures of the collections. Without the plugin nothing is set and the rows stay hidden
+         * Library connections from Media Insights (with Seerr chosen in the settings, also films
+         * outside the library), then the pictures of the collections. Without the plugin
+         * nothing is set and the rows stay hidden
          */
         private suspend fun fetchConnections() {
+            val seerr =
+                seerrService.active.first() &&
+                    preferences.data
+                        .first()
+                        .interfacePreferences.discoverPreferences.personConnections ==
+                    PersonConnectionsSource.PERSON_CONNECTIONS_SEERR
             val connections =
                 try {
-                    mediaInsightsService.personConnections(itemId)
+                    mediaInsightsService.personConnections(itemId, seerr = seerr)
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "Error fetching library connections for %s", itemId)
                     null
@@ -268,18 +288,100 @@ class PersonViewModel
                                 }
                         ).filter { it.filmsTogether >= 2 && it.members.isNotEmpty() && it.itemIds.isNotEmpty() },
                 )
-            _state.update { it.copy(connections = shown) }
+            // Films and pictures the library doesn't have, from TMDb
+            val pictures = connections.outsidePictures.orEmpty().associateBy { it.id.toUuid() }
+
+            suspend fun picture(
+                id: UUID?,
+                type: ImageType,
+            ) = pictures[id]?.path?.let { seerrService.createImageUrl(type, it, null) }
+
+            suspend fun List<CoStarGroup>.withPhotos() =
+                map { group ->
+                    group.copy(
+                        members = group.members.map { it.copy(photoUrl = picture(it.uuid, ImageType.PRIMARY)) },
+                    )
+                }
+            val complete =
+                shown.copy(
+                    directorGroups = shown.directorGroups.orEmpty().withPhotos(),
+                    coStarGroups = shown.coStarGroups.orEmpty().withPhotos(),
+                    directedGroups = shown.directedGroups.orEmpty().withPhotos(),
+                )
+            val outsideFilms =
+                connections.outsideFilms
+                    .orEmpty()
+                    .mapNotNull { film ->
+                        val id = film.id.toUuid() ?: return@mapNotNull null
+                        id to
+                            DiscoverItem(
+                                id = film.tmdb,
+                                type = SeerrItemType.MOVIE,
+                                title = film.title,
+                                subtitle = null,
+                                overview = null,
+                                availability = SeerrAvailability.UNKNOWN,
+                                releaseDate = toLocalDate(film.released),
+                                posterUrl = seerrService.createImageUrl(ImageType.PRIMARY, film.poster, null),
+                                backDropUrl = null,
+                                logoUrl = null,
+                                jellyfinItemId = null,
+                            )
+                    }.toMap()
+            _state.update { it.copy(connections = complete, outsideFilms = outsideFilms) }
             val images =
-                shown.themes.associate { theme ->
+                complete.themes.associate { theme ->
                     theme.id to
                         try {
-                            themeImageUrl(theme.uuid!!, theme.itemIds.first())
+                            if (theme.uuid?.isOutsideLibrary == true) {
+                                picture(theme.uuid, ImageType.BACKDROP)
+                            } else {
+                                themeImageUrl(theme.uuid!!, theme.itemIds.firstOrNull { !it.isOutsideLibrary } ?: theme.itemIds.first())
+                            }
+                        } catch (ex: CancellationException) {
+                            throw ex
                         } catch (ex: Exception) {
                             Timber.w(ex, "No picture for collection %s", theme.id)
                             null
                         }
                 }
             _state.update { it.copy(themeImages = images) }
+        }
+
+        /**
+         * Opens a card's page. A person the library lacks goes to their Discover page; a
+         * collection it lacks has no page
+         */
+        fun open(destination: Destination) {
+            val id = (destination as? Destination.MediaItem)?.itemId
+            if (id == null || !id.isOutsideLibrary) {
+                navigationManager.navigateTo(destination)
+                return
+            }
+            val connections = _state.value.connections ?: return
+            val person =
+                (
+                    connections.directorGroups.orEmpty() +
+                        connections.coStarGroups.orEmpty() +
+                        connections.directedGroups.orEmpty()
+                ).flatMap { it.members }
+                    .firstOrNull { it.uuid == id } ?: return
+            val tmdb = connections.outsidePictures?.firstOrNull { it.id.toUuid() == id }?.tmdb ?: return
+            navigationManager.navigateTo(
+                DiscoverItem(
+                    id = tmdb,
+                    type = SeerrItemType.PERSON,
+                    title = person.name,
+                    subtitle = null,
+                    overview = null,
+                    availability = SeerrAvailability.UNKNOWN,
+                    releaseDate = null,
+                    posterUrl = person.photoUrl,
+                    backDropUrl = null,
+                    logoUrl = null,
+                    jellyfinItemId = null,
+                ).destination,
+            )
         }
 
         /** The collection's picture as on the Collections page, else a backdrop of its first film */
@@ -310,7 +412,8 @@ class PersonViewModel
 
         /** Fetches the films among [ids] that aren't loaded yet, for the carousels */
         fun loadFilms(ids: List<UUID>) {
-            val missing = ids.filter { it !in _state.value.connectionItems && it !in requested }
+            // Films the library lacks are there already
+            val missing = ids.filter { !it.isOutsideLibrary && it !in _state.value.connectionItems && it !in requested }
             if (missing.isEmpty()) return
             requested.addAll(missing)
             viewModelScope.launchIO {
@@ -437,6 +540,8 @@ data class PersonState(
     val connections: PersonConnections? = null,
     // Films loaded for the connection rows, by id
     val connectionItems: Map<UUID, BaseItem> = emptyMap(),
+    // Films of the connections that the library lacks, by the plugin's stand-in id
+    val outsideFilms: Map<UUID, DiscoverItem> = emptyMap(),
     // Collection id -> picture for the collection cards
     val themeImages: Map<String, String?> = emptyMap(),
     val movies: DataLoadingState<List<BaseItem?>> = DataLoadingState.Pending,
@@ -506,11 +611,12 @@ fun PersonPage(
                 connections = state.connections,
                 connectionItems = state.connectionItems,
                 themeImages = state.themeImages,
+                outsideFilms = state.outsideFilms,
                 loadFilms = viewModel::loadFilms,
                 onClickItem = { _, item ->
                     viewModel.navigationManager.navigateTo(item.destination())
                 },
-                onOpen = { viewModel.navigationManager.navigateTo(it) },
+                onOpen = viewModel::open,
                 overviewOnClick = { showOverviewDialog = true },
                 favoriteOnClick = {
                     viewModel.setFavorite(!person.favorite)
@@ -594,6 +700,8 @@ fun PersonPageContent(
     onClickDiscover: (Int, DiscoverItem) -> Unit,
     onClickViewMoreDiscover: () -> Unit,
     modifier: Modifier = Modifier,
+    // Films of the connections that the library lacks
+    outsideFilms: Map<UUID, DiscoverItem> = emptyMap(),
 ) {
     val focusRequester = remember { FocusRequester() }
     // For the Discover rows that focus isn't going back to
@@ -665,6 +773,23 @@ fun PersonPageContent(
         }
     }
     var focusedOnHeader by remember { mutableStateOf(false) }
+
+    // A connection card's films, oldest first; null until all are loaded
+    fun filmCards(ids: List<UUID>): List<ConnectionFilmCard>? =
+        ids
+            .mapNotNull { id ->
+                connectionItems[id]?.let { ConnectionFilmCard.Library(it) }
+                    ?: outsideFilms[id]?.let { ConnectionFilmCard.Discover(it) }
+            }.takeIf { it.size == ids.size }
+            ?.oldestFirst()
+
+    fun onClickCard(
+        index: Int,
+        card: ConnectionFilmCard,
+    ) = when (card) {
+        is ConnectionFilmCard.Library -> onClickItem(index, card.item)
+        is ConnectionFilmCard.Discover -> onClickDiscover(index, card.item)
+    }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(Spacing.block),
         userScrollEnabled = !focusedOnHeader,
@@ -740,13 +865,10 @@ fun PersonPageContent(
                             filmCount = { it.itemIds.size },
                             selectedKey = directorKey,
                             onSelect = { openDirector = it },
-                            films =
-                                films?.let { ids ->
-                                    ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
-                                },
+                            films = films?.let(::filmCards),
                             onClickFilm = { index, item ->
                                 position = RowColumn(DIRECTED_ROW, index)
-                                onClickItem(index, item)
+                                onClickCard(index, item)
                             },
                             carouselFocusIndex = position.column.takeIf { position.row == DIRECTED_ROW },
                             focusRequester = focusRequester,
@@ -800,13 +922,10 @@ fun PersonPageContent(
                             filmCount = { it.itemIds.size },
                             selectedKey = themeKey,
                             onSelect = { openTheme = it },
-                            films =
-                                films?.let { ids ->
-                                    ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
-                                },
+                            films = films?.let(::filmCards),
                             onClickFilm = { index, item ->
                                 position = RowColumn(THEMES_ROW, index)
-                                onClickItem(index, item)
+                                onClickCard(index, item)
                             },
                             carouselFocusIndex = position.column.takeIf { position.row == THEMES_ROW },
                             // The wide collection cards shrink more than the others
@@ -862,13 +981,10 @@ fun PersonPageContent(
                                     openCoStar = key
                                 }
                             },
-                            films =
-                                films?.let { ids ->
-                                    ids.mapNotNull { connectionItems[it] }.takeIf { it.size == ids.size }?.oldestFirst()
-                                },
+                            films = films?.let(::filmCards),
                             onClickFilm = { index, item ->
                                 position = RowColumn(carouselRow, index)
-                                onClickItem(index, item)
+                                onClickCard(index, item)
                             },
                             carouselFocusIndex = position.column.takeIf { position.row == carouselRow },
                             focusRequester = focusRequester,
@@ -955,10 +1071,14 @@ fun PersonPageContent(
                         filmCount = { it.episodes.size },
                         selectedKey = openKey,
                         onSelect = setOpen,
-                        films = groups.firstOrNull { it.series.id.toString() == openKey }?.episodes,
+                        films =
+                            groups
+                                .firstOrNull { it.series.id.toString() == openKey }
+                                ?.episodes
+                                ?.map { ConnectionFilmCard.Library(it) },
                         onClickFilm = { index, item ->
                             position = RowColumn(carouselRow, index)
-                            onClickItem(index, item)
+                            onClickCard(index, item)
                         },
                         wideCarousel = true,
                         carouselFocusIndex = position.column.takeIf { position.row == carouselRow },
@@ -1009,11 +1129,29 @@ fun PersonPageContent(
 }
 
 /** Films by release, oldest first */
-private fun List<BaseItem>.oldestFirst(): List<BaseItem> =
+private fun List<ConnectionFilmCard>.oldestFirst(): List<ConnectionFilmCard> =
     sortedWith(
-        compareBy<BaseItem>(
-            { it.data.premiereDate ?: it.data.productionYear?.let { y -> java.time.LocalDateTime.of(y, 1, 1, 0, 0) } },
-            { it.name },
+        compareBy<ConnectionFilmCard>(
+            {
+                when (it) {
+                    is ConnectionFilmCard.Library -> {
+                        it.item.data.premiereDate
+                            ?.toLocalDate()
+                            ?: it.item.data.productionYear
+                                ?.let { y -> LocalDate.of(y, 1, 1) }
+                    }
+
+                    is ConnectionFilmCard.Discover -> {
+                        it.item.releaseDate
+                    }
+                }
+            },
+            {
+                when (it) {
+                    is ConnectionFilmCard.Library -> it.item.name
+                    is ConnectionFilmCard.Discover -> it.item.title
+                }
+            },
         ),
     )
 
