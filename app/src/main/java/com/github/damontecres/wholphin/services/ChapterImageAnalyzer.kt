@@ -275,7 +275,7 @@ class ChapterImageAnalyzer
             private const val MIN_TITLE_HEIGHT_SHARE = 0.04f
 
             // Bumped when the rules change, so earlier results are checked again
-            private const val KEY_VERSION = "v2:"
+            private const val KEY_VERSION = "v3:"
 
             // Overlaid text (captions, title cards) is set level and centred; text that is part of
             // the scene (signs, billboards, graffiti) is usually off centre, tilted or small. These
