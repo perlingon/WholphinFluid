@@ -64,6 +64,7 @@ import com.github.damontecres.wholphin.data.model.QuickDetailsData
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
+import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.BannerCard
 import com.github.damontecres.wholphin.ui.cards.BannerCardWithTitle
 import com.github.damontecres.wholphin.ui.cards.GenreCard
@@ -93,10 +94,14 @@ import com.github.damontecres.wholphin.ui.data.rememberAddToPlaylistDialog
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.nav.BackdropDebug
+import com.github.damontecres.wholphin.ui.nav.BackdropPrebaker
+import com.github.damontecres.wholphin.ui.nav.BackdropSize
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.nav.LocalBackdropSize
 import com.github.damontecres.wholphin.ui.nav.LocalNavDrawerOpen
 import com.github.damontecres.wholphin.ui.nav.OnBackdropHeader
 import com.github.damontecres.wholphin.ui.nav.ScreenCornerNote
+import com.github.damontecres.wholphin.ui.nav.nearbyCards
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.playback.scale
@@ -432,6 +437,33 @@ fun HomePageContent(
     LaunchedEffect(onUpdateBackdrop, focusedItem) {
         focusedItem?.let { onUpdateBackdrop.invoke(it) }
     }
+    // The rows right above and below are one click away, so their backdrops are prepared too, also
+    // for cards that are not on screen yet. A row that gets focus again returns to its last card
+    val imageUrlService = LocalImageUrlService.current
+    val lastColumns = remember { mutableMapOf<Int, Int>() }
+    LaunchedEffect(position) {
+        if (position.row >= 0) lastColumns[position.row] = position.column
+    }
+    val nearbyRow = if (position.row >= 0) position.row else firstRowWithItems
+    LaunchedEffect(homeRows, nearbyRow) {
+        // Not for rows that are only passed by
+        delay(NEARBY_BACKDROPS_DELAY_MS)
+        val rows = homeRows.map { it as? HomeRowLoadingState.Success }
+        val cards =
+            nearbyCards(
+                rowSizes = rows.map { it?.items?.size ?: 0 },
+                focusedRow = nearbyRow,
+                columnIn = { lastColumns[it] ?: 0 },
+            )
+        BackdropPrebaker.requestNearby(
+            cards.mapNotNull { (row, column) ->
+                rows[row]?.let { nearby ->
+                    nearby.items.getOrNull(column)?.let { it to BackdropSize.of(small = nearby.rowType is HomeRowConfig.Current) }
+                }
+            },
+            imageUrlService,
+        )
+    }
     // A card of the current row has a smaller backdrop image
     val focusedRow =
         if (position.row >= 0) {
@@ -511,6 +543,10 @@ fun HomePageContent(
                                     .padding(bottom = Spacing.item)
                             CompositionLocalProvider(
                                 LocalBringIntoViewSpec provides defaultBringIntoViewSpec,
+                                LocalBackdropSize provides
+                                    BackdropSize.of(
+                                        small = (row as? HomeRowLoadingState.Success)?.rowType is HomeRowConfig.Current,
+                                    ),
                             ) {
                                 Column(
                                     modifier =
@@ -987,6 +1023,9 @@ private const val HOME_CARD_SCALE = 0.88f
 // The home page's first row and logo, smaller so its page navigation fits (tuning values)
 private const val HOME_FIRST_ROW_SCALE = 0.7f
 private val HOME_LOGO_MAX_HEIGHT = 52.dp
+
+// How long a row has to keep focus before the backdrops around it are prepared
+private const val NEARBY_BACKDROPS_DELAY_MS = 200L
 
 private fun HomeRowViewOptions.homeCardHeight() = (heightDp * HOME_CARD_SCALE).dp
 

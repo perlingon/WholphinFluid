@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -20,6 +21,7 @@ import com.github.damontecres.wholphin.ui.cards.VerticalCropTransformation
 import com.github.damontecres.wholphin.ui.components.CornerLightTransformation
 import com.github.damontecres.wholphin.ui.components.LogoContrast
 import com.github.damontecres.wholphin.ui.components.normalLogoUrl
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,40 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+
+/**
+ * The sizes the sharp backdrop image is shown in (see FluidLayout.backdropImageWidth). A baked
+ * background is made for one of them, so it has to be prepared for the size it will be shown in
+ */
+enum class BackdropSize {
+    USUAL,
+
+    /** The home page's current row */
+    SMALL,
+
+    /** The movie page */
+    WIDE,
+    ;
+
+    companion object {
+        /** The size on the page being shown, for a row that has the small image or not */
+        fun of(small: Boolean): BackdropSize =
+            when {
+                FluidLayout.wideBackdrop -> WIDE
+                small -> SMALL
+                else -> USUAL
+            }
+
+        /** The size being shown right now */
+        fun current(): BackdropSize = of(FluidLayout.smallBackdrop)
+    }
+}
+
+/**
+ * The size the backdrop gets when a card in this part of the page has focus. Null = the size being
+ * shown when the card appears
+ */
+val LocalBackdropSize = compositionLocalOf<BackdropSize?> { null }
 
 /**
  * Prepares backdrop backgrounds ahead of time, so that by the time an item gets focus its baked
@@ -54,12 +90,17 @@ object BackdropPrebaker {
     private var lastRequestAt = 0L
     private var burstIndex = 0
 
-    // Image addresses
-    private val waiting = ArrayDeque<String>()
-    private val done = LruCache<String, Boolean>(400)
+    // A backdrop image, and the size it will be shown in
+    private data class Request(
+        val imageUrl: String,
+        val size: BackdropSize,
+    )
+
+    private val waiting = ArrayDeque<Request>()
+    private val done = LruCache<Request, Boolean>(400)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var worker: Job? = null
-    private var baker: (suspend (String) -> Unit)? = null
+    private var baker: (suspend (String, BackdropSize) -> Unit)? = null
 
     // Card pictures whose logo corner is still to be measured (see LogoContrast), most recent first
     private val waitingCorners = ArrayDeque<CornerJob>()
@@ -77,7 +118,7 @@ object BackdropPrebaker {
      * Sets what actually bakes a backdrop. The [Backdrop] on screen provides it, because the
      * recipe (theme, glows, blur layers, vignettes) lives there. Null when no backdrop is shown
      */
-    fun setBaker(newBaker: (suspend (String) -> Unit)?) {
+    fun setBaker(newBaker: (suspend (String, BackdropSize) -> Unit)?) {
         synchronized(this) {
             baker = newBaker
         }
@@ -87,18 +128,22 @@ object BackdropPrebaker {
     /**
      * Asks for the background of this backdrop image to be prepared
      */
-    fun request(imageUrl: String?) {
+    fun request(
+        imageUrl: String?,
+        size: BackdropSize = BackdropSize.current(),
+    ) {
         if (imageUrl.isNullOrBlank()) return
+        val request = Request(imageUrl, size)
         synchronized(this) {
-            if (done.get(imageUrl) != null) return
+            if (done.get(request) != null) return
             // Requests that arrive together (a row of cards being composed, or requestFirst) go to
             // the front in the order they came, left to right, so the leftmost card is prepared
             // first. A request after a pause goes in front of all of them
             val now = System.nanoTime()
             if (now - lastRequestAt > BURST_NS) burstIndex = 0
             lastRequestAt = now
-            waiting.removeAll { it == imageUrl }
-            waiting.add(burstIndex.coerceAtMost(waiting.size), imageUrl)
+            waiting.removeAll { it == request }
+            waiting.add(burstIndex.coerceAtMost(waiting.size), request)
             burstIndex++
             while (waiting.size > MAX_WAITING) waiting.removeLast()
         }
@@ -150,12 +195,40 @@ object BackdropPrebaker {
     fun requestFirst(
         items: List<BaseItem?>,
         imageUrlService: ImageUrlService,
+        size: BackdropSize,
         count: Int = 12,
     ) {
         // One burst, so the first item ends up first in the queue
         items.filterNotNull().take(count).forEach { item ->
-            request(backdropImageUrl(item, imageUrlService, episodeOwnPicture = true))
+            request(backdropImageUrl(item, imageUrlService, episodeOwnPicture = true), size)
         }
+    }
+
+    /**
+     * Asks for these backdrops to be prepared before everything else that waits, in this order.
+     * For the cards that are only a few clicks away (see [nearbyCards])
+     */
+    fun requestNearby(
+        items: List<Pair<BaseItem, BackdropSize>>,
+        imageUrlService: ImageUrlService,
+    ) {
+        val requests =
+            items
+                .mapNotNull { (item, size) ->
+                    backdropImageUrl(item, imageUrlService, episodeOwnPicture = true)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { Request(it, size) }
+                }.distinct()
+        synchronized(this) {
+            val missing = requests.filter { done.get(it) == null }
+            if (missing.isEmpty()) return
+            waiting.removeAll(missing.toSet())
+            waiting.addAll(0, missing)
+            while (waiting.size > MAX_WAITING) waiting.removeLast()
+            // What is asked for next is a burst of its own
+            lastRequestAt = 0L
+        }
+        startWorker()
     }
 
     /**
@@ -165,13 +238,15 @@ object BackdropPrebaker {
     suspend fun awaitPrepared(
         item: BaseItem?,
         imageUrlService: ImageUrlService,
+        size: BackdropSize,
         timeoutMs: Long,
     ) {
         if (item == null || synchronized(this) { baker } == null) return
         val imageUrl = backdropImageUrl(item, imageUrlService, episodeOwnPicture = true)
         if (imageUrl.isNullOrBlank()) return
+        val request = Request(imageUrl, size)
         withTimeoutOrNull(timeoutMs) {
-            finished.first { synchronized(this@BackdropPrebaker) { done.get(imageUrl) } != null }
+            finished.first { synchronized(this@BackdropPrebaker) { done.get(request) } != null }
         }
     }
 
@@ -204,7 +279,7 @@ object BackdropPrebaker {
                                 waiting.removeFirst() to currentBaker
                             } ?: continue
                         try {
-                            bake(request)
+                            bake(request.imageUrl, request.size)
                             done.put(request, true)
                             finished.value++
                         } catch (ex: CancellationException) {
@@ -217,6 +292,47 @@ object BackdropPrebaker {
                 }
         }
     }
+}
+
+/**
+ * The cards that are only a few clicks away from the focused one, as (row, column), the most likely
+ * ones first: the next few in the focused row, the first few that focus lands on in the rows right
+ * below and above, then more of the focused row, and last the rest of those two rows
+ *
+ * @param rowSizes how many cards each row has
+ * @param columnIn the column that gets focus when moving into a row
+ * @param perRow how many cards to take from each of the rows below and above
+ */
+internal fun nearbyCards(
+    rowSizes: List<Int>,
+    focusedRow: Int,
+    columnIn: (row: Int) -> Int,
+    perRow: Int = 10,
+): List<Pair<Int, Int>> {
+    if (rowSizes.getOrElse(focusedRow) { 0 } <= 0) return emptyList()
+
+    // The card that gets focus, the ones after it, and then the nearest ones before it
+    fun cards(
+        row: Int?,
+        count: Int,
+    ): List<Pair<Int, Int>> {
+        if (row == null) return emptyList()
+        val size = rowSizes[row]
+        val start = columnIn(row).coerceIn(0, size - 1)
+        return ((start until size) + (start - 1 downTo 0)).take(count).map { row to it }
+    }
+
+    // Empty rows are not shown, so focus passes them by
+    val below = cards((focusedRow + 1..rowSizes.lastIndex).firstOrNull { rowSizes[it] > 0 }, perRow)
+    val above = cards((focusedRow - 1 downTo 0).firstOrNull { rowSizes[it] > 0 }, perRow)
+    val focused = cards(focusedRow, perRow)
+    val soonest = 3
+    return focused.take(soonest) +
+        below.take(soonest) +
+        above.take(soonest) +
+        focused.drop(soonest) +
+        below.drop(soonest) +
+        above.drop(soonest)
 }
 
 /**
@@ -239,10 +355,14 @@ fun PrebakeCardLogoCorner(
 fun PrebakeBackdrop(item: BaseItem?) {
     val imageUrlService = LocalImageUrlService.current
     val episodeOwnPicture = LocalEpisodeCardsShowSeason.current
+    val size = LocalBackdropSize.current
     val context = LocalContext.current
-    LaunchedEffect(item?.id) {
+    LaunchedEffect(item?.id, size) {
         if (item != null) {
-            BackdropPrebaker.request(backdropImageUrl(item, imageUrlService, episodeOwnPicture))
+            BackdropPrebaker.request(
+                backdropImageUrl(item, imageUrlService, episodeOwnPicture),
+                size ?: BackdropSize.current(),
+            )
             // The item's logo is looked at too (light or dark, grey or coloured), so it is drawn
             // with the right colours from the start
             LogoContrast.preload(context, imageUrlService.readableLogoUrl(item, normalLogoUrl(item, imageUrlService)))
@@ -263,7 +383,7 @@ private fun backdropImageUrl(
  * update a file that contains an onDispose block
  */
 @Composable
-internal fun RegisterBackdropBaker(baker: suspend (String) -> Unit) {
+internal fun RegisterBackdropBaker(baker: suspend (String, BackdropSize) -> Unit) {
     SideEffect { BackdropPrebaker.setBaker(baker) }
     DisposableEffect(Unit) {
         onDispose { BackdropPrebaker.setBaker(null) }
