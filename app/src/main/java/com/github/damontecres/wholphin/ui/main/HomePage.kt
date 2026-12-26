@@ -437,18 +437,6 @@ fun HomePageContent(
     LaunchedEffect(onUpdateBackdrop, focusedItem) {
         focusedItem?.let { onUpdateBackdrop.invoke(it) }
     }
-    // A card of the current row has a smaller backdrop image
-    val focusedRow =
-        if (position.row >= 0) {
-            homeRows.getOrNull(position.row)
-        } else {
-            homeRows.firstOrNull { it is HomeRowLoadingState.Success && it.items.isNotEmpty() }
-        }
-    val currentRowFocused = (focusedRow as? HomeRowLoadingState.Success)?.rowType is HomeRowConfig.Current
-    DisposableEffect(currentRowFocused) {
-        FluidLayout.smallBackdrop = currentRowFocused
-        onDispose { FluidLayout.smallBackdrop = false }
-    }
     // The rows right above and below are one click away, so their backdrops are prepared too, also
     // for cards that are not on screen yet. A row that gets focus again returns to its last card
     val imageUrlService = LocalImageUrlService.current
@@ -475,6 +463,18 @@ fun HomePageContent(
             },
             imageUrlService,
         )
+    }
+    // A card of the current row has a smaller backdrop image
+    val focusedRow =
+        if (position.row >= 0) {
+            homeRows.getOrNull(position.row)
+        } else {
+            homeRows.firstOrNull { it is HomeRowLoadingState.Success && it.items.isNotEmpty() }
+        }
+    val currentRowFocused = (focusedRow as? HomeRowLoadingState.Success)?.rowType is HomeRowConfig.Current
+    DisposableEffect(currentRowFocused) {
+        FluidLayout.smallBackdrop = currentRowFocused
+        onDispose { FluidLayout.smallBackdrop = false }
     }
     // The home page's backdrop image sits a little higher than elsewhere
     DisposableEffect(Unit) {
