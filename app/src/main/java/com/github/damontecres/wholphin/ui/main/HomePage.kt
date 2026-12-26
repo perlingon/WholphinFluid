@@ -271,7 +271,7 @@ fun HomePage(
                         modifier =
                             Modifier
                                 .padding(HeaderUtils.padding)
-                                .height(HeaderUtils.height - (72.dp - HOME_LOGO_MAX_HEIGHT)),
+                                .height(HeaderUtils.carouselHeight - (72.dp - HOME_LOGO_MAX_HEIGHT)),
                     )
                 },
                 belowFirstRow = {
@@ -443,11 +443,6 @@ fun HomePageContent(
     DisposableEffect(currentRowFocused) {
         FluidLayout.smallBackdrop = currentRowFocused
         onDispose { FluidLayout.smallBackdrop = false }
-    }
-    // The home page's backdrop image sits a little higher than elsewhere
-    DisposableEffect(Unit) {
-        FluidLayout.homeBackdrop = true
-        onDispose { FluidLayout.homeBackdrop = false }
     }
     // A new movie or series says so in the screen's corner, where the clock is
     val cornerItem = focusedItem?.takeIf { it.cardNoteInCorner }

@@ -280,9 +280,6 @@ fun Backdrop(
             // sharp image grows or shrinks to it smoothly. Drawn scaled, so nothing is laid out or
             // loaded again on the way. Tuning value, kept local so Live Edit picks it up
             val imageResizeDuration = 250 // ms
-            // How far the home page's sharp image is moved up, as a share of the screen's height
-            // (0.05f = 5%). Tuning value, kept local so Live Edit picks it up
-            val homeImageLift = 0.05f
             val shownImageWidth =
                 animateDpAsState(
                     imageWidth,
@@ -1149,8 +1146,7 @@ fun Backdrop(
                             // Out of the way while focus is in the rows below a details page's
                             // buttons: faded out and moved up. Development switch, see BackdropDebug
                             alpha = if (BackdropDebug.hideImage) 0f else (1f - imageAway.value) * imageShown.value
-                            translationY = -imageAway.value * size.height * imageAwayLiftShare.value -
-                                (if (FluidLayout.homeBackdrop) homeImageLift * screenHeightPx else 0f)
+                            translationY = -imageAway.value * size.height * imageAwayLiftShare.value
                         }.drawWithContent {
                             val start = if (isRtl) size.width else 0f
                             drawContent()
