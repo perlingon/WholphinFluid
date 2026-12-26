@@ -536,12 +536,12 @@ private fun List<HomeRowLoadingState>.withItemChanged(
         }
     }
 
-/**
- * Whether a row is a "is watching" type
- */
 // The current row shows a smaller backdrop image than the other rows
 private fun backdropSizeOf(row: HomeRowLoadingState.Success) = BackdropSize.of(small = row.rowType is HomeRowConfig.Current)
 
+/**
+ * Whether a row is a "is watching" type
+ */
 private fun isWatchingRow(row: HomeRowConfig) =
     row is HomeRowConfig.ContinueWatching ||
         row is HomeRowConfig.NextUp ||

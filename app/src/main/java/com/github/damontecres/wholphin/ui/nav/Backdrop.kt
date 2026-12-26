@@ -550,6 +550,7 @@ fun Backdrop(
             val flatEdgeTint = 1f
             val flatEdgeTintSolid = 0.05f
             val flatEdgeTintReach = 0.35f
+
             // Where the image's edges sit across the screen, as shares of its width
             fun imageLeftShare(width: Dp) = if (isRtl) imageEdgeMargin / vw else 1f - (imageEdgeMargin + width) / vw
 
