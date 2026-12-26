@@ -85,8 +85,12 @@ fun ApplicationContent(
         // Fully hidden under the search results' tint: the backdrop and page aren't drawn (they
         // stay as they are, and are drawn again the moment they show)
         var pageCovered by remember { mutableStateOf(false) }
+        // The player covers the whole screen: the backdrop isn't drawn below it either, so its
+        // full-screen layers aren't drawn again each time a subtitle changes
+        val top = navigationManager.backStack.lastOrNull()
+        val playerOpen = top is Destination.Playback || top is Destination.PlaybackList
         val skipWhenCovered =
-            Modifier.drawWithContent { if (!pageCovered) drawContent() }
+            Modifier.drawWithContent { if (!pageCovered && !playerOpen) drawContent() }
         Backdrop(
             modifier = skipWhenCovered,
             backdrop = backdropBelowSettings ?: liveBackdrop,

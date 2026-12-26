@@ -201,6 +201,14 @@ internal class BakedBackgrounds {
     }
 
     /**
+     * Keeps at most [maxBytes] of backgrounds in memory, the most recently used ones. The saved
+     * files stay, so the others load again from disk when needed
+     */
+    fun trimMemory(maxBytes: Int) {
+        if (maxBytes <= 0) memory.evictAll() else memory.trimToSize(maxBytes)
+    }
+
+    /**
      * Removes every saved background, from memory and from disk
      */
     fun clear() {

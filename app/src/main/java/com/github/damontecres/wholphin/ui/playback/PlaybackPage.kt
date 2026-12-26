@@ -81,6 +81,7 @@ import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.SubtitlePreferences
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.skipBackOnResume
+import com.github.damontecres.wholphin.services.MemoryTrimmer
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -134,6 +135,12 @@ fun PlaybackPage(
         onStopOrDispose {
             viewModel.release()
         }
+    }
+    // While the player is open, background picture work is paused and picture memory trimmed
+    val appContext = LocalContext.current.applicationContext
+    DisposableEffect(Unit) {
+        MemoryTrimmer.enterPlayback(appContext)
+        onDispose { MemoryTrimmer.exitPlayback() }
     }
     val state by viewModel.state.collectAsState()
     when (val st = state.loading) {
