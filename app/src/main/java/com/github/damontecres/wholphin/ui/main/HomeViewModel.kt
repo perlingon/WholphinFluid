@@ -37,6 +37,7 @@ import com.github.damontecres.wholphin.ui.detail.music.playMusic
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.BackdropPrebaker
+import com.github.damontecres.wholphin.ui.nav.BackdropSize
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.util.EmptyStringProvider
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
@@ -267,7 +268,11 @@ class HomeViewModel
                                     // On a first load the spinner stays until every row is in, so
                                     // start preparing each row's first backdrops as soon as it arrives
                                     if (!refresh && rowData is HomeRowLoadingState.Success) {
-                                        BackdropPrebaker.requestFirst(rowData.items, imageUrlService)
+                                        BackdropPrebaker.requestFirst(
+                                            rowData.items,
+                                            imageUrlService,
+                                            backdropSizeOf(rowData),
+                                        )
                                     }
                                     // The short plots for the header, so they don't pop in on focus
                                     if (rowData is HomeRowLoadingState.Success) {
@@ -311,18 +316,19 @@ class HomeViewModel
                         val rows = deferred.awaitAll()
                         Timber.v("Got all rows")
                         // The row that gets focus first goes to the front of the queue
-                        val firstItems =
+                        val firstRow =
                             rows
                                 .filterIsInstance<HomeRowLoadingState.Success>()
                                 .firstOrNull { it.items.isNotEmpty() }
-                                ?.items
-                        if (firstItems != null) {
-                            BackdropPrebaker.requestFirst(firstItems, imageUrlService)
+                        if (firstRow != null) {
+                            val size = backdropSizeOf(firstRow)
+                            BackdropPrebaker.requestFirst(firstRow.items, imageUrlService, size)
                             // Keep the spinner a moment longer so the first backdrop is ready when
                             // the page appears, but never hold up a slow device for long
                             BackdropPrebaker.awaitPrepared(
-                                firstItems.firstOrNull { it != null },
+                                firstRow.items.firstOrNull { it != null },
                                 imageUrlService,
+                                size,
                                 FIRST_BACKDROP_WAIT_MS,
                             )
                         }
@@ -533,6 +539,9 @@ private fun List<HomeRowLoadingState>.withItemChanged(
 /**
  * Whether a row is a "is watching" type
  */
+// The current row shows a smaller backdrop image than the other rows
+private fun backdropSizeOf(row: HomeRowLoadingState.Success) = BackdropSize.of(small = row.rowType is HomeRowConfig.Current)
+
 private fun isWatchingRow(row: HomeRowConfig) =
     row is HomeRowConfig.ContinueWatching ||
         row is HomeRowConfig.NextUp ||

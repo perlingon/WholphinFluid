@@ -551,9 +551,9 @@ fun Backdrop(
             val flatEdgeTintSolid = 0.05f
             val flatEdgeTintReach = 0.35f
             // Where the image's edges sit across the screen, as shares of its width
-            val imageLeftShare =
-                if (isRtl) imageEdgeMargin / vw else 1f - (imageEdgeMargin + imageWidth) / vw
-            val imageRightShare = imageLeftShare + imageWidth / vw
+            fun imageLeftShare(width: Dp) = if (isRtl) imageEdgeMargin / vw else 1f - (imageEdgeMargin + width) / vw
+
+            fun imageRightShare(width: Dp) = imageLeftShare(width) + width / vw
             // Vignettes over the background and the sharp image: clear at the centre, darkening
             // outwards. Each one has:
             // - centerX, centerY: the centre as a share of the screen (0f, 0f is the top-left
@@ -740,6 +740,7 @@ fun Backdrop(
                     secondary: Color,
                     tertiary: Color,
                     glows: Boolean,
+                    width: Dp = imageWidth,
                 ): List<Any?> =
                     listOf(
                         imageUrl,
@@ -754,8 +755,8 @@ fun Backdrop(
                             flatEdgeTint,
                             flatEdgeTintSolid,
                             flatEdgeTintReach,
-                            imageLeftShare,
-                            imageRightShare,
+                            imageLeftShare(width),
+                            imageRightShare(width),
                         ),
                         vignettes,
                         bakeSmooth,
@@ -773,6 +774,7 @@ fun Backdrop(
                     secondary: Color,
                     tertiary: Color,
                     glows: Boolean,
+                    width: Dp = imageWidth,
                 ): ImageBitmap? =
                     bakeBackdropBackground(
                         context = context,
@@ -790,8 +792,8 @@ fun Backdrop(
                         flatEdgeTint = flatEdgeTint,
                         flatEdgeTintSolid = flatEdgeTintSolid,
                         flatEdgeTintReach = flatEdgeTintReach,
-                        imageLeft = imageLeftShare,
-                        imageRight = imageRightShare,
+                        imageLeft = imageLeftShare(width),
+                        imageRight = imageRightShare(width),
                         drawBackground = if (glows) glowPainter(primary, secondary, tertiary) else drawPlain,
                         drawOverlay = drawVignette,
                         groupSmoothRadius = (bakeWidth * groupSmooth).roundToInt(),
@@ -982,7 +984,17 @@ fun Backdrop(
                     val dynamicColors =
                         backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR ||
                             backdropStyle == BackdropStyle.UNRECOGNIZED
-                    val prebake: suspend (String) -> Unit = { imageUrl ->
+                    // Not always the size on screen now: the row below may show a larger image
+                    val usualWidth = FluidLayout.backdropImageWidth(wide = false, small = false)
+                    val smallWidth = FluidLayout.backdropImageWidth(wide = false, small = true)
+                    val wideWidth = FluidLayout.backdropImageWidth(wide = true, small = false)
+                    val prebake: suspend (String, BackdropSize) -> Unit = { imageUrl, imageSize ->
+                        val width =
+                            when (imageSize) {
+                                BackdropSize.USUAL -> usualWidth
+                                BackdropSize.SMALL -> smallWidth
+                                BackdropSize.WIDE -> wideWidth
+                            }
                         val colors = if (dynamicColors) prebakeColors(imageUrl) else ExtractedColors.DEFAULT
                         if (colors != null) {
                             val glows =
@@ -991,10 +1003,10 @@ fun Backdrop(
                             val primary = targetGlow(colors.primary)
                             val secondary = targetGlow(colors.secondary)
                             val tertiary = targetGlow(colors.tertiary)
-                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows)
+                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, width)
                             val baked =
                                 bakedBackgrounds.load(key)
-                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows)?.also {
+                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, width)?.also {
                                         bakedBackgrounds.put(key, it)
                                     }
                             // Text and logo colours for this backdrop are worked out now too
