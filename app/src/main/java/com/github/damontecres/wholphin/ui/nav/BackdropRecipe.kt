@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -35,11 +36,19 @@ import java.io.File
  * tiles blurred together, faded by the ellipse and blended with the layer's blend modes); every
  * other layer's tiles are drawn on top, each with the layer's blend modes times its own opacity
  * (exact when the tile itself is drawn normally, as in today's recipe).
+ *
+ * The recipe places its tiles from the sharp image: x and y from its top left corner, or for a tile
+ * that reflects a side, distance (from that side, outwards) and offset (along it, 0 = middle to
+ * middle), all measured in the image's own width and height. Older recipes have left and top on a
+ * 16:9 screen instead; both are read, and both end up as left and top on that screen, which the
+ * bake then lays out so that its picture is where the image is (see [recipeScreen]).
  */
 internal data class BackdropRecipe(
     val version: Int,
     val width: Int,
     val smooth: Float,
+    // Where the sharp image lies on the 16:9 screen the tiles below are measured on
+    val picture: RecipePicture,
     val tiles: List<Tile>,
     val groupLayers: List<Pair<BlendMode, Float>>,
     val groupFade: GroupFade?,
@@ -134,9 +143,17 @@ internal data class BackdropRecipe(
         internal fun parse(text: String): BackdropRecipe {
             val root = json.parseToJsonElement(text).jsonObject
             val file = json.decodeFromJsonElement<RecipeFile>(root)
-            val defaults = root["tile_defaults"]?.jsonObject ?: JsonObject(emptyMap())
+            val rawDefaults = root["tile_defaults"]?.jsonObject ?: JsonObject(emptyMap())
+            // "left": null is how the server tells apps that only know the old places to keep the
+            // recipe they have
+            val byThePicture = rawDefaults["left"].let { it == null || it is JsonNull }
+            val defaults = if (byThePicture) JsonObject(rawDefaults - "left") else rawDefaults
+            val picture = file.picture.let { RecipePicture(it.left, it.top, it.width) }
 
-            fun tileOf(raw: JsonObject): TileJson = json.decodeFromJsonElement(JsonObject(defaults + raw))
+            fun tileOf(raw: JsonObject): TileJson =
+                json.decodeFromJsonElement<TileJson>(JsonObject(defaults + raw)).let {
+                    if (byThePicture) it.onScreen(picture) else it
+                }
 
             val groupLayer = file.layers.firstOrNull { it.fade != null }
             val tiles =
@@ -166,6 +183,7 @@ internal data class BackdropRecipe(
                 version = file.recipe,
                 width = file.width,
                 smooth = file.smooth,
+                picture = picture,
                 tiles = tiles,
                 groupLayers = groupLayer?.let { blendList(it.blend) } ?: listOf(BlendMode.SrcOver to 1f),
                 groupFade =
@@ -185,6 +203,40 @@ internal data class BackdropRecipe(
                 edgeTint = tint?.opacity,
                 edgeTintSolid = tint?.solid,
                 edgeTintReach = tint?.reach,
+            )
+        }
+
+        // The image is 16:9 like the screen, so its width is the same share across as its height
+        // is down
+        private fun TileJson.onScreen(picture: RecipePicture): TileJson {
+            val across: Float
+            val down: Float
+            when (reflects?.lowercase()) {
+                "left" -> {
+                    across = -distance - width
+                    down = 0.5f + offset - height / 2f
+                }
+
+                "right" -> {
+                    across = 1f + distance
+                    down = 0.5f + offset - height / 2f
+                }
+
+                "bottom" -> {
+                    across = 0.5f + offset - width / 2f
+                    down = 1f + distance
+                }
+
+                else -> {
+                    across = x
+                    down = y
+                }
+            }
+            return copy(
+                left = picture.left + across * picture.width,
+                top = picture.top + down * picture.width,
+                width = width * picture.width,
+                height = height * picture.width,
             )
         }
 
@@ -290,10 +342,18 @@ private data class RecipeFile(
     val recipe: Int = 0,
     val width: Int = 390,
     val smooth: Float = 0f,
+    val picture: PictureJson = PictureJson(),
     @kotlinx.serialization.SerialName("flat_edge")
     val flatEdge: FlatEdgeJson = FlatEdgeJson(),
     val layers: List<LayerJson> = emptyList(),
     val client: ClientJson? = null,
+)
+
+@Serializable
+private data class PictureJson(
+    val left: Float = 0.44f,
+    val top: Float = 0f,
+    val width: Float = 0.6f,
 )
 
 @Serializable
@@ -340,6 +400,10 @@ private data class EdgeTintJson(
 private data class TileJson(
     val off: Boolean = false,
     val reflects: String? = null,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val distance: Float = 0f,
+    val offset: Float = 0f,
     val left: Float = 0f,
     val top: Float = 0f,
     val width: Float = 1f,

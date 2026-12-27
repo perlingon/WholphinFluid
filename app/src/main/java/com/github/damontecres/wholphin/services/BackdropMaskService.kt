@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.nav.BackdropDebug
 import com.github.damontecres.wholphin.ui.nav.BackdropRecipe
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +48,8 @@ data class BackdropMask(
     val mirror: Boolean,
     /** How far the picture was moved to the left, as a share of its width, after the mirroring */
     val shift: Float,
+    /** The side facing the screen edge is faded too, for wide screens with a gap there */
+    val outerSideFaded: Boolean = false,
     /** The blurred background layers, bottom to top; empty when the server made none */
     val layers: List<BackdropLayer> = emptyList(),
     /** Where the finished picture lies on the layers, as shares of a layer's width and height */
@@ -155,6 +158,8 @@ private data class MaskAnswer(
     val version: String? = null,
     val mirror: Boolean = false,
     val shift: Float = 0f,
+    // The sides that are faded; left out by servers that only know the usual left and bottom
+    val fade: List<String>? = null,
     val status: String? = null,
     val background: BackgroundAnswer? = null,
 )
@@ -287,7 +292,24 @@ class BackdropMaskService
         suspend fun forImageUrl(imageUrl: String?): BackdropMask? {
             if (BackdropDebug.deviceBake) return null
             val (itemId, tag) = parse(imageUrl) ?: return null
-            val key = "$itemId/$tag"
+            // Wide screens have a gap beside the picture, so that side is to be faded as well.
+            // Until the server has made that version (or if it cannot) the usual one is used, and
+            // Backdrop fades the side itself
+            if (FluidLayout.hasRightMargin(context.resources.configuration)) {
+                return withTimeoutOrNull(TIMEOUT_MS) {
+                    lookUp(itemId, tag, FADE_WIDE) ?: lookUp(itemId, tag, null)
+                }
+            }
+            return withTimeoutOrNull(TIMEOUT_MS) { lookUp(itemId, tag, null) }
+        }
+
+        /** The version of the backdrop with the sides in [fade] faded; null is the usual one */
+        private suspend fun lookUp(
+            itemId: String,
+            tag: String,
+            fade: String?,
+        ): BackdropMask? {
+            val key = "$itemId/$tag" + fade?.let { "/$it" }.orEmpty()
             val now = System.currentTimeMillis()
             when (val hit = cache[key]) {
                 is Entry.Found -> {
@@ -304,18 +326,19 @@ class BackdropMaskService
             return withContext(WholphinDispatchers.IO) {
                 val pending =
                     inFlight.computeIfAbsent(key) {
-                        scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, key) }
+                        scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, fade, key) }
                     }
                 pending.start()
-                // Never holds up a backdrop for long: without an answer the edges are faded by
+                // The callers stop waiting after a while: without an answer the edges are faded by
                 // the app this time, and the answer (still on its way) is used the next time
-                withTimeoutOrNull(TIMEOUT_MS) { pending.await() }
+                pending.await()
             }
         }
 
         private fun fetch(
             itemId: String,
             tag: String,
+            fade: String?,
             key: String,
         ): BackdropMask? {
             val base = api.baseUrl?.toHttpUrlOrNull() ?: return null
@@ -326,6 +349,7 @@ class BackdropMaskService
                     .addPathSegment("Mask")
                     .addPathSegment(itemId)
                     .setQueryParameter("tag", tag)
+                    .apply { fade?.let { setQueryParameter("fade", it) } }
                     .build()
             return try {
                 okHttpClient
@@ -348,6 +372,7 @@ class BackdropMaskService
                                     version = version,
                                     mirror = found.mirror,
                                     shift = found.shift.coerceIn(0f, 0.5f),
+                                    outerSideFaded = "right" in found.fade.orEmpty(),
                                     layers =
                                         found.background
                                             ?.layers
@@ -389,7 +414,7 @@ class BackdropMaskService
                                     "queued", "failed" -> RETRY_SOON_MS
 
                                     // Will not change for this tag
-                                    "unsupported", "stale", "off" -> RETRY_LATER_MS
+                                    "unsupported", "stale", "off", "bad-request" -> RETRY_LATER_MS
 
                                     else -> RETRY_SOON_MS
                                 }
@@ -408,6 +433,9 @@ class BackdropMaskService
 
         companion object {
             private const val TIMEOUT_MS = 1_500L
+
+            // The sides the server is to fade when there is a gap beside the picture
+            private const val FADE_WIDE = "left,right,bottom"
             private const val RETRY_SOON_MS = 2 * 60_000L
             private const val RETRY_LATER_MS = 30 * 60_000L
             private const val NO_PLUGIN_MS = 30 * 60_000L

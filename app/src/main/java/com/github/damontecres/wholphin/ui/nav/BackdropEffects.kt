@@ -255,11 +255,12 @@ internal data class Tile(
     // The edge of the image this tile reflects, if any. It is left out when that edge is one
     // flat colour. Null = always drawn
     val reflects: ImageEdge? = null,
-    // Where the tile's left and top edges sit, as shares of the screen: 0f, 0f is the top-left
-    // corner, 1f, 1f the bottom-right. Either may be negative or above 1 to reach off screen
+    // Where the tile's left and top edges sit, as shares of the recipe's 16:9 screen (see
+    // recipeScreen): 0f, 0f is the top-left corner, 1f, 1f the bottom-right. Either may be
+    // negative or above 1 to reach off screen
     val left: Float = 0f,
     val top: Float = 0f,
-    // Width as a share of the screen's width, and height as a share of the screen's height. The
+    // Width as a share of that screen's width, and height as a share of its height. The
     // picture is squeezed or pulled to fit, so the two together set its shape
     val width: Float = 1f,
     val height: Float = 1f,
@@ -293,6 +294,35 @@ internal data class Tile(
     // layers' opacity: 1f = unchanged, 0.5f = half, 0f = left out
     val flatEdgeOpacity: Float = 1f,
 )
+
+/**
+ * Where the sharp image lies on the 16:9 screen the tiles are measured on, as shares of it. The
+ * image is 16:9 itself
+ */
+internal data class RecipePicture(
+    val left: Float = 0.44f,
+    val top: Float = 0f,
+    val width: Float = 0.6f,
+)
+
+/**
+ * The 16:9 screen the tiles are measured on, laid out so that its [picture] is where the sharp
+ * image is: [imageLeft] to [imageRight], as shares of [width], at the top. The background thus
+ * follows the image, wherever a page puts it and whatever its size, like the server's layers do
+ */
+internal fun recipeScreen(
+    picture: RecipePicture,
+    width: Float,
+    imageLeft: Float,
+    imageRight: Float,
+): Rect {
+    val across = width * (imageRight - imageLeft) / picture.width
+    val down = across * 9f / 16f
+    return Rect(
+        Offset(width * imageLeft - picture.left * across, -picture.top * down),
+        Size(across, down),
+    )
+}
 
 /**
  * Pulls a tile's picture out towards one of its edges, as the tile appears on screen (after any
@@ -411,6 +441,7 @@ internal suspend fun bakeBackdropBackground(
     layoutDirection: LayoutDirection,
     imageAspect: Float,
     tiles: List<Tile>,
+    picture: RecipePicture,
     flatEdgeStrip: Float,
     flatEdgeTolerance: Float,
     flatEdgeDarkLevel: Float,
@@ -426,8 +457,9 @@ internal suspend fun bakeBackdropBackground(
     groupLayers: List<Pair<BlendMode, Float>>,
     groupOpacity: Float,
     smoothRadius: Int,
-    // Fades parts of the blurred group out before it is blended, drawn with BlendMode.DstIn
-    groupMask: DrawScope.() -> Unit = {},
+    // Fades parts of the blurred group out before it is blended, drawn with BlendMode.DstIn. It is
+    // given the screen the tiles are measured on
+    groupMask: DrawScope.(Rect) -> Unit = {},
     outlineCopies: Boolean,
     // Development aid: leaves out all smoothing, see debugNoSmoothing in Backdrop
     noSmoothing: Boolean = false,
@@ -491,6 +523,7 @@ internal suspend fun bakeBackdropBackground(
 
             val output = ImageBitmap(width, height)
             val outputSize = Size(width.toFloat(), height.toFloat())
+            val screen = recipeScreen(picture, outputSize.width, imageLeft, imageRight)
             CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
                 drawBackground()
                 // Where the image's left or right edge is one flat colour, the colour base takes
@@ -543,21 +576,19 @@ internal suspend fun bakeBackdropBackground(
                 val target = if (isGroup) ImageBitmap(width, height) else output
                 CanvasDrawScope().draw(density, layoutDirection, Canvas(target), outputSize) {
                     passTiles.forEach { copy ->
-                        // As a share of the screen's height
-                        val tileHeight = copy.height
                         val blurred = tinyVersions[copy.resolution]
                         if (blurred != null) {
                             val offset =
                                 IntOffset(
-                                    (size.width * copy.left).roundToInt(),
-                                    (size.height * copy.top).roundToInt(),
+                                    (screen.left + screen.width * copy.left).roundToInt(),
+                                    (screen.top + screen.height * copy.top).roundToInt(),
                                 )
                             val area =
                                 IntSize(
-                                    (size.width * copy.width).roundToInt().coerceAtLeast(1),
-                                    (size.height * tileHeight).roundToInt().coerceAtLeast(1),
+                                    (screen.width * copy.width).roundToInt().coerceAtLeast(1),
+                                    (screen.height * copy.height).roundToInt().coerceAtLeast(1),
                                 )
-                            val smoothRadius = if (noSmoothing) 0 else (size.width * copy.smooth).roundToInt()
+                            val smoothRadius = if (noSmoothing) 0 else (screen.width * copy.smooth).roundToInt()
                             // The fades are made before the flip, so a flipped tile swaps its sides
                             val feather =
                                 copy.feather
@@ -693,7 +724,7 @@ internal suspend fun bakeBackdropBackground(
                 }
                 boxBlur(target.asAndroidBitmap(), passRadius)
                 if (isGroup && passTiles.isNotEmpty()) {
-                    CanvasDrawScope().draw(density, layoutDirection, Canvas(target), outputSize) { groupMask() }
+                    CanvasDrawScope().draw(density, layoutDirection, Canvas(target), outputSize) { groupMask(screen) }
                 }
                 val sheetOpacity = groupOpacity.coerceIn(0f, 1f)
                 if (isGroup && passTiles.isNotEmpty() && sheetOpacity > 0f) {
@@ -725,11 +756,14 @@ internal suspend fun bakeBackdropBackground(
                     // nothing hides it. In order: magenta, cyan, yellow, green
                     val frameColors = listOf(Color.Magenta, Color.Cyan, Color.Yellow, Color.Green)
                     tiles.forEachIndexed { index, copy ->
-                        val tileHeight = copy.height
                         drawRect(
                             color = frameColors[index % frameColors.size],
-                            topLeft = Offset(size.width * copy.left, size.height * copy.top),
-                            size = Size(size.width * copy.width, size.height * tileHeight),
+                            topLeft =
+                                Offset(
+                                    screen.left + screen.width * copy.left,
+                                    screen.top + screen.height * copy.top,
+                                ),
+                            size = Size(screen.width * copy.width, screen.height * copy.height),
                             style = Stroke(width = 2f),
                         )
                     }
