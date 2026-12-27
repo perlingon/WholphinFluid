@@ -36,7 +36,9 @@ import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.services.BackdropLayer
 import com.github.damontecres.wholphin.services.BackdropMask
+import com.github.damontecres.wholphin.services.LayerRect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -467,7 +469,15 @@ internal suspend fun bakeBackdropBackground(
                 } else {
                     emptyMap()
                 }
-            val shownTiles = tiles.filter { it.reflects == null || it.reflects !in flatEdges }
+            // The server's blurred layers, when it made them: drawn in place of the tiles, so
+            // nothing needs blurring here. If one of them cannot be loaded the tiles are made here
+            val serverLayers = mask?.let { loadServerLayers(context, it) }
+            val shownTiles =
+                if (serverLayers != null) {
+                    emptyList()
+                } else {
+                    tiles.filter { it.reflects == null || it.reflects !in flatEdges }
+                }
             if (imageUrl != null) flatEdgesByImage.put(imageUrl, flatEdges.keys)
 
             // The tiny versions of the backdrop that get stretched into blurs, one per resolution
@@ -514,6 +524,11 @@ internal suspend fun bakeBackdropBackground(
                                 ),
                         )
                     }
+                }
+            }
+            if (serverLayers != null && mask?.picture != null) {
+                CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
+                    drawServerLayers(serverLayers, mask.picture, imageLeft, imageRight)
                 }
             }
             // Three passes. First the tiles marked behind go straight onto the glows. Then the
@@ -741,6 +756,82 @@ internal suspend fun bakeBackdropBackground(
  * An edge of the backdrop image, for tiles that reflect it
  */
 internal enum class ImageEdge { LEFT, BOTTOM, RIGHT }
+
+/**
+ * The server's background layers for [mask], decoded once each, or null when there are none or
+ * any of them could not be loaded
+ */
+private suspend fun loadServerLayers(
+    context: Context,
+    mask: BackdropMask,
+): List<Pair<ImageBitmap, BackdropLayer>>? {
+    if (mask.layers.isEmpty() || mask.picture == null) return null
+    return mask.layers.map { layer ->
+        val request =
+            ImageRequest
+                .Builder(context)
+                .data(mask.layerUrl(layer.name))
+                .allowHardware(false)
+                .bitmapConfig(Bitmap.Config.ARGB_8888)
+                .build()
+        val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
+        result.image
+            .asDrawable(context.resources)
+            .toBitmap(config = Bitmap.Config.ARGB_8888)
+            .asImageBitmap() to layer
+    }
+}
+
+/**
+ * Draws the server's layers so that their [picture] rectangle lands where the sharp image is:
+ * across the screen from [imageLeft] to [imageRight] (shares of the width), from the top
+ */
+private fun DrawScope.drawServerLayers(
+    layers: List<Pair<ImageBitmap, BackdropLayer>>,
+    picture: LayerRect,
+    imageLeft: Float,
+    imageRight: Float,
+) {
+    val pictureLeft = size.width * imageLeft
+    val pictureWidth = size.width * (imageRight - imageLeft)
+    layers.forEach { (bitmap, layer) ->
+        val scale = pictureWidth / (picture.width * bitmap.width)
+        val left = pictureLeft - picture.left * bitmap.width * scale
+        val top = -picture.top * bitmap.height * scale
+        val dstSize = IntSize((bitmap.width * scale).roundToInt().coerceAtLeast(1), (bitmap.height * scale).roundToInt().coerceAtLeast(1))
+        layer.blend.forEach { (mode, opacity) ->
+            drawImage(
+                image = bitmap,
+                dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                dstSize = dstSize,
+                alpha = opacity,
+                blendMode = cssBlendMode(mode),
+                filterQuality = FilterQuality.Low,
+            )
+        }
+    }
+}
+
+/** A CSS mix-blend-mode name as a Compose blend mode; unknown names draw normally */
+private fun cssBlendMode(name: String): BlendMode =
+    when (name.lowercase()) {
+        "multiply" -> BlendMode.Multiply
+        "screen" -> BlendMode.Screen
+        "overlay" -> BlendMode.Overlay
+        "darken" -> BlendMode.Darken
+        "lighten" -> BlendMode.Lighten
+        "color-dodge" -> BlendMode.ColorDodge
+        "color-burn" -> BlendMode.ColorBurn
+        "hard-light" -> BlendMode.Hardlight
+        "soft-light" -> BlendMode.Softlight
+        "difference" -> BlendMode.Difference
+        "exclusion" -> BlendMode.Exclusion
+        "hue" -> BlendMode.Hue
+        "saturation" -> BlendMode.Saturation
+        "color" -> BlendMode.Color
+        "luminosity" -> BlendMode.Luminosity
+        else -> BlendMode.SrcOver
+    }
 
 // The server's finished versions of recently baked images, by the image's own URL, so the sharp
 // image can show the finished one once its background is ready

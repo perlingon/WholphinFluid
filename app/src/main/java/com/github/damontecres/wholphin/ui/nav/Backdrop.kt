@@ -749,7 +749,7 @@ fun Backdrop(
                     listOf(
                         imageUrl,
                         // The tiles are made from the image as the finished version shows it
-                        mask?.let { listOf(it.version, it.mirror, it.shift) },
+                        mask?.let { listOf(it.version, it.mirror, it.shift, it.layers.map { layer -> layer.name }) },
                         listOf(primary, secondary, tertiary, baseBackgroundColor),
                         listOf(glows, isRtl, bakeWidth, bakeHeight),
                         tiles,

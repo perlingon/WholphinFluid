@@ -17,6 +17,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -39,8 +43,20 @@ data class BackdropMask(
     val mirror: Boolean,
     /** How far the picture was moved to the left, as a share of its width, after the mirroring */
     val shift: Float,
+    /** The blurred background layers, bottom to top; empty when the server made none */
+    val layers: List<BackdropLayer> = emptyList(),
+    /** Where the finished picture lies on the layers, as shares of a layer's width and height */
+    val picture: LayerRect? = null,
     private val baseUrl: HttpUrl,
 ) {
+    /** A background layer, by its name in [layers] */
+    fun layerUrl(name: String): String =
+        baseUrl
+            .newBuilder()
+            .addPathSegment(name)
+            .build()
+            .toString()
+
     /** The finished picture at the nearest width the server has that is at least [width] pixels */
     fun imageUrl(width: Int): String =
         baseUrl
@@ -50,6 +66,43 @@ data class BackdropMask(
             .build()
             .toString()
 }
+
+/**
+ * One of the server's blurred background layers: drawn once per entry in [blend], in order, with
+ * that blend mode (CSS names, such as overlay or soft-light) and opacity
+ */
+data class BackdropLayer(
+    val name: String,
+    val blend: List<Pair<String, Float>>,
+)
+
+/** A rectangle as shares of a layer's width and height */
+data class LayerRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+)
+
+@Serializable
+private data class LayerAnswer(
+    val name: String,
+    val blend: List<JsonArray> = emptyList(),
+)
+
+@Serializable
+private data class RectAnswer(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+)
+
+@Serializable
+private data class BackgroundAnswer(
+    val layers: List<LayerAnswer> = emptyList(),
+    val picture: RectAnswer? = null,
+)
 
 @Serializable
 private data class MaskList(
@@ -97,6 +150,7 @@ private data class MaskAnswer(
     val mirror: Boolean = false,
     val shift: Float = 0f,
     val status: String? = null,
+    val background: BackgroundAnswer? = null,
 )
 
 /**
@@ -251,6 +305,26 @@ class BackdropMaskService
                                     version = version,
                                     mirror = found.mirror,
                                     shift = found.shift.coerceIn(0f, 0.5f),
+                                    layers =
+                                        found.background
+                                            ?.layers
+                                            .orEmpty()
+                                            .filter { LAYER_NAME.matches(it.name) }
+                                            .map { layer ->
+                                                BackdropLayer(
+                                                    name = layer.name,
+                                                    blend =
+                                                        layer.blend.mapNotNull { entry ->
+                                                            val mode = entry.getOrNull(0)?.jsonPrimitive?.contentOrNull
+                                                            val opacity = entry.getOrNull(1)?.jsonPrimitive?.floatOrNull ?: 1f
+                                                            mode?.let { it to opacity.coerceIn(0f, 1f) }
+                                                        },
+                                                )
+                                            },
+                                    picture =
+                                        found.background?.picture?.takeIf { it.width > 0f && it.height > 0f }?.let {
+                                            LayerRect(it.left, it.top, it.width, it.height)
+                                        },
                                     baseUrl =
                                         maskUrl
                                             .newBuilder()
@@ -313,6 +387,7 @@ class BackdropMaskService
                 return itemId.replace("-", "") to tag
             }
 
+            private val LAYER_NAME = Regex("^[a-z]{1,20}$")
             private val PLAIN = Regex("^[A-Za-z0-9_-]{1,100}$")
             private val ID = Regex("^[0-9a-fA-F-]{32,36}$")
         }
