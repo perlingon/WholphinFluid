@@ -825,6 +825,10 @@
     <string name="seerr_login">Login to Seerr server</string>
     <string name="seerr_jellyfin_user">Jellyfin user</string>
     <string name="seerr_local_user">Local user</string>
+    <string name="seerr_quick_connect">Quick Connect</string>
+    <string name="seerr_other_login_options">Other options</string>
+    <string name="seerr_quick_connect_instructions">Enter this code in your Jellyfin app</string>
+    <string name="seerr_quick_connect_waiting">Waiting for authorization…</string>
     <string name="search_and_download_subtitles"><![CDATA[Search & download subtitles]]></string>
     <string name="no_subtitles_found">No remote subtitles were found</string>
     <string name="series_continueing">Present</string>

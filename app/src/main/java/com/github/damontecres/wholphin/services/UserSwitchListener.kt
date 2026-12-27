@@ -116,7 +116,14 @@ class UserSwitchListener
                                         try {
                                             seerrApi.update(server.url, seerrUser.credential?.decrypted)
                                             val userConfig =
-                                                if (seerrUser.authMethod != SeerrAuthMethod.API_KEY) {
+                                                if (seerrUser.authMethod == SeerrAuthMethod.QUICK_CONNECT) {
+                                                    // No password is saved: approve a new code with
+                                                    // this app's Jellyfin login
+                                                    seerrServerRepository.quickConnectLogin(
+                                                        seerrApi.api,
+                                                        autoApproveOnly = true,
+                                                    )
+                                                } else if (seerrUser.authMethod != SeerrAuthMethod.API_KEY) {
                                                     seerrLogin(
                                                         seerrApi.api,
                                                         seerrUser.authMethod,

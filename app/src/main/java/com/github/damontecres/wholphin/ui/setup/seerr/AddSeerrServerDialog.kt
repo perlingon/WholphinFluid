@@ -94,9 +94,15 @@ fun SeerrDialog(
                         initialUrl = state.initialUrl,
                         currentUsername = currentUser?.name,
                         status = state.serverConnectionStatus,
+                        quickConnectCode = state.quickConnectCode,
                         onSubmit = seerrVm::submitServer,
+                        onSubmitQuickConnect = seerrVm::submitQuickConnect,
+                        onCancelQuickConnect = seerrVm::cancelQuickConnect,
                         onResetStatus = seerrVm::resetStatus,
-                        onDismissRequest = onDismissRequest,
+                        onDismissRequest = {
+                            seerrVm.cancelQuickConnect()
+                            onDismissRequest.invoke()
+                        },
                     )
                 }
             }
@@ -157,11 +163,15 @@ fun AddSeerServerDialog(
     currentUsername: String?,
     initialUrl: String?,
     status: LoadingState,
+    quickConnectCode: String?,
     onSubmit: (url: String, username: String, passwordOrApiKey: String, method: SeerrAuthMethod) -> Unit,
+    onSubmitQuickConnect: (url: String) -> Unit,
+    onCancelQuickConnect: () -> Unit,
     onResetStatus: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     var authMethod by remember { mutableStateOf<SeerrAuthMethod?>(null) }
+    var showOtherOptions by remember { mutableStateOf(false) }
     LaunchedEffect(status) {
         if (status is LoadingState.Success) {
             onDismissRequest.invoke()
@@ -202,16 +212,84 @@ fun AddSeerServerDialog(
             }
         }
 
-        null -> {
-            ChooseSeerrLoginType(
-                onDismissRequest = onDismissRequest,
-                onChoose = {
-                    onResetStatus.invoke()
-                    authMethod = it
+        SeerrAuthMethod.QUICK_CONNECT -> {
+            BasicDialog(
+                onDismissRequest = {
+                    onCancelQuickConnect.invoke()
+                    authMethod = null
                 },
-            )
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                AddSeerrServerQuickConnect(
+                    initialUrl = initialUrl ?: "",
+                    code = quickConnectCode,
+                    status = status,
+                    onSubmit = onSubmitQuickConnect,
+                    onCancel = {
+                        onCancelQuickConnect.invoke()
+                        authMethod = null
+                    },
+                    modifier = Modifier.widthIn(min = 320.dp),
+                )
+            }
+        }
+
+        null -> {
+            if (showOtherOptions) {
+                ChooseSeerrLoginType(
+                    onDismissRequest = { showOtherOptions = false },
+                    onChoose = {
+                        onResetStatus.invoke()
+                        authMethod = it
+                    },
+                )
+            } else {
+                ChooseSeerrQuickConnectOrOther(
+                    onDismissRequest = onDismissRequest,
+                    onQuickConnect = {
+                        onResetStatus.invoke()
+                        authMethod = SeerrAuthMethod.QUICK_CONNECT
+                        // Start at once with the address that is already known
+                        if (!initialUrl.isNullOrBlank()) onSubmitQuickConnect.invoke(initialUrl)
+                    },
+                    onOtherOptions = { showOtherOptions = true },
+                )
+            }
         }
     }
+}
+
+/**
+ * First login choice: Quick Connect, or the other login types
+ */
+@Composable
+fun ChooseSeerrQuickConnectOrOther(
+    onDismissRequest: () -> Unit,
+    onQuickConnect: () -> Unit,
+    onOtherOptions: () -> Unit,
+) {
+    val params =
+        DialogParams(
+            fromLongClick = false,
+            title = stringResource(R.string.seerr_login),
+            items =
+                listOf(
+                    DialogItem(
+                        text = stringResource(R.string.seerr_quick_connect),
+                        onClick = onQuickConnect,
+                    ),
+                    DialogItem(
+                        text = stringResource(R.string.seerr_other_login_options),
+                        onClick = onOtherOptions,
+                    ),
+                ),
+        )
+
+    DialogPopup(
+        params = params,
+        onDismissRequest = onDismissRequest,
+        dismissOnClick = false,
+    )
 }
 
 @Composable

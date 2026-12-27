@@ -375,6 +375,10 @@
     <string name="seerr_login">Logga in på Seerr</string>
     <string name="seerr_local_user">Lokal användare</string>
     <string name="seerr_jellyfin_user">Jellyfin användare</string>
+    <string name="seerr_quick_connect">Quick Connect</string>
+    <string name="seerr_other_login_options">Andra alternativ</string>
+    <string name="seerr_quick_connect_instructions">Ange koden i en Jellyfin-app</string>
+    <string name="seerr_quick_connect_waiting">Väntar på godkännande…</string>
     <string name="seek_bar_steps">Steg för sökreglage</string>
     <string name="search_for">Sök %s</string>
     <string name="send_media_info_log_to_server">Skicka medieinformationslogg till server</string>

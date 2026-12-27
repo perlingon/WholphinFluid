@@ -17,6 +17,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -143,6 +144,9 @@ class SwitchSeerrViewModel
                                     passwordOrApiKey,
                                 )
                             }
+
+                            // Handled by submitQuickConnect
+                            SeerrAuthMethod.QUICK_CONNECT -> {}
                         }
                     } catch (ex: CancellationException) {
                         throw ex
@@ -171,6 +175,99 @@ class SwitchSeerrViewModel
                     showToast(context, "Could not connect")
                     _state.update { it.copy(serverConnectionStatus = LoadingState.Error(message)) }
                 }
+            }
+        }
+
+        private var quickConnectJob: Job? = null
+
+        /**
+         * Log in with Jellyfin Quick Connect. The code shows up in [SwitchSeerrState.quickConnectCode].
+         */
+        fun submitQuickConnect(url: String) {
+            quickConnectJob?.cancel()
+            quickConnectJob =
+                viewModelScope.launchIO {
+                    _state.update {
+                        it.copy(serverConnectionStatus = LoadingState.Loading, quickConnectCode = null)
+                    }
+                    val urls =
+                        try {
+                            createUrls(url)
+                        } catch (ex: IllegalArgumentException) {
+                            showToast(context, "Invalid URL")
+                            _state.update {
+                                it.copy(serverConnectionStatus = LoadingState.Error("Invalid URL", ex))
+                            }
+                            return@launchIO
+                        }
+                    // Find the address that answers as a Seerr server with Quick Connect
+                    var errorMessage: String? = null
+                    val workingUrl =
+                        urls.firstOrNull { candidate ->
+                            try {
+                                seerrServerRepository.testQuickConnect(candidate.toString())
+                                true
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: ClientException) {
+                                Timber.w(ex, "Quick Connect not available at %s", candidate)
+                                if (ex.statusCode == 403) {
+                                    errorMessage = "Quick Connect is not available on this Seerr server"
+                                }
+                                false
+                            } catch (ex: Exception) {
+                                Timber.w(ex, "Could not reach %s", candidate)
+                                false
+                            }
+                        }
+                    if (workingUrl == null) {
+                        val message = errorMessage ?: "Could not connect"
+                        showToast(context, message)
+                        _state.update { it.copy(serverConnectionStatus = LoadingState.Error(message)) }
+                        return@launchIO
+                    }
+                    try {
+                        seerrServerRepository.addAndChangeServerQuickConnect(workingUrl.toString()) { code ->
+                            _state.update { it.copy(quickConnectCode = code) }
+                        }
+                        _state.update {
+                            it.copy(serverConnectionStatus = LoadingState.Success, quickConnectCode = null)
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "Quick Connect login to %s failed", workingUrl)
+                        seerrServerRepository.clear()
+                        val message =
+                            if (ex is ClientException && (ex.statusCode == 401 || ex.statusCode == 403)) {
+                                "Access denied"
+                            } else {
+                                "Could not log in: ${ex.localizedMessage ?: ex.javaClass.simpleName}"
+                            }
+                        showToast(context, message)
+                        _state.update {
+                            it.copy(
+                                serverConnectionStatus = LoadingState.Error(message, ex),
+                                quickConnectCode = null,
+                            )
+                        }
+                    }
+                }
+        }
+
+        fun cancelQuickConnect() {
+            quickConnectJob?.cancel()
+            quickConnectJob = null
+            _state.update {
+                it.copy(
+                    quickConnectCode = null,
+                    serverConnectionStatus =
+                        if (it.serverConnectionStatus == LoadingState.Loading) {
+                            LoadingState.Pending
+                        } else {
+                            it.serverConnectionStatus
+                        },
+                )
             }
         }
 
@@ -206,6 +303,8 @@ data class SwitchSeerrState(
     val loading: LoadingState = LoadingState.Pending,
     val serverConnectionStatus: LoadingState = LoadingState.Pending,
     val initialUrl: String? = null,
+    /** The Quick Connect code to show while waiting for it to be approved */
+    val quickConnectCode: String? = null,
 )
 
 /**
