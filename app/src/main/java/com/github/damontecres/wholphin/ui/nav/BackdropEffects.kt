@@ -761,6 +761,7 @@ private fun asShown(
     val canvas = android.graphics.Canvas(result)
     val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     val shiftPx = (w * mask.shift).roundToInt().coerceIn(0, w - 1)
+
     // Draws the (mirrored) picture with its left edge at x
     fun drawAt(
         x: Float,

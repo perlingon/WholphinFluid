@@ -160,15 +160,23 @@ class BackdropMaskService
                     .addPathSegment("Masks")
                     .build()
             try {
-                okHttpClient.newCall(Request.Builder().url(url).get().build()).execute().use { res ->
-                    if (res.isSuccessful) {
-                        val list = json.decodeFromString<MaskList>(res.body.string())
-                        Snapshot.withMutableSnapshot { BackdropMirrors.set(list.mirrored.toSet()) }
-                    } else if (res.code == 404) {
-                        // No plugin (or masks off): asked again after a while
-                        noPluginUntil = System.currentTimeMillis() + NO_PLUGIN_MS
+                okHttpClient
+                    .newCall(
+                        Request
+                            .Builder()
+                            .url(url)
+                            .get()
+                            .build(),
+                    ).execute()
+                    .use { res ->
+                        if (res.isSuccessful) {
+                            val list = json.decodeFromString<MaskList>(res.body.string())
+                            Snapshot.withMutableSnapshot { BackdropMirrors.set(list.mirrored.toSet()) }
+                        } else if (res.code == 404) {
+                            // No plugin (or masks off): asked again after a while
+                            noPluginUntil = System.currentTimeMillis() + NO_PLUGIN_MS
+                        }
                     }
-                }
             } catch (e: Exception) {
                 Timber.w("Backdrop mirror list failed: %s", e.message)
                 // Asked again soon rather than after the full refresh time
@@ -185,8 +193,14 @@ class BackdropMaskService
             val key = "$itemId/$tag"
             val now = System.currentTimeMillis()
             when (val hit = cache[key]) {
-                is Entry.Found -> return hit.mask
-                is Entry.Missing -> if (now < hit.until) return null
+                is Entry.Found -> {
+                    return hit.mask
+                }
+
+                is Entry.Missing -> {
+                    if (now < hit.until) return null
+                }
+
                 null -> {}
             }
             if (now < noPluginUntil) return null
@@ -217,45 +231,55 @@ class BackdropMaskService
                     .setQueryParameter("tag", tag)
                     .build()
             return try {
-                okHttpClient.newCall(Request.Builder().url(maskUrl).get().build()).execute().use { res ->
-                    val body = res.body.string()
-                    val answer = runCatching { json.decodeFromString<MaskAnswer>(body) }.getOrNull()
-                    val now = System.currentTimeMillis()
-                    val found = answer?.takeIf { res.isSuccessful && it.version != null }
-                    val version = found?.version
-                    if (found != null && version != null) {
-                        val mask =
-                            BackdropMask(
-                                version = version,
-                                mirror = found.mirror,
-                                shift = found.shift.coerceIn(0f, 0.5f),
-                                baseUrl =
-                                    maskUrl
-                                        .newBuilder()
-                                        .setQueryParameter("v", version)
-                                        .build(),
-                            )
-                        cache[key] = Entry.Found(mask)
-                        Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
-                        mask
-                    } else {
-                        val status = answer?.status
-                        if (status == null && res.code == 404) {
-                            // Jellyfin's own 404: the plugin is not installed
-                            noPluginUntil = now + NO_PLUGIN_MS
-                        }
-                        val wait =
-                            when (status) {
-                                // Being made now, or tried again by the server after a while
-                                "queued", "failed" -> RETRY_SOON_MS
-                                // Will not change for this tag
-                                "unsupported", "stale", "off" -> RETRY_LATER_MS
-                                else -> RETRY_SOON_MS
+                okHttpClient
+                    .newCall(
+                        Request
+                            .Builder()
+                            .url(maskUrl)
+                            .get()
+                            .build(),
+                    ).execute()
+                    .use { res ->
+                        val body = res.body.string()
+                        val answer = runCatching { json.decodeFromString<MaskAnswer>(body) }.getOrNull()
+                        val now = System.currentTimeMillis()
+                        val found = answer?.takeIf { res.isSuccessful && it.version != null }
+                        val version = found?.version
+                        if (found != null && version != null) {
+                            val mask =
+                                BackdropMask(
+                                    version = version,
+                                    mirror = found.mirror,
+                                    shift = found.shift.coerceIn(0f, 0.5f),
+                                    baseUrl =
+                                        maskUrl
+                                            .newBuilder()
+                                            .setQueryParameter("v", version)
+                                            .build(),
+                                )
+                            cache[key] = Entry.Found(mask)
+                            Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
+                            mask
+                        } else {
+                            val status = answer?.status
+                            if (status == null && res.code == 404) {
+                                // Jellyfin's own 404: the plugin is not installed
+                                noPluginUntil = now + NO_PLUGIN_MS
                             }
-                        cache[key] = Entry.Missing(now + wait)
-                        null
+                            val wait =
+                                when (status) {
+                                    // Being made now, or tried again by the server after a while
+                                    "queued", "failed" -> RETRY_SOON_MS
+
+                                    // Will not change for this tag
+                                    "unsupported", "stale", "off" -> RETRY_LATER_MS
+
+                                    else -> RETRY_SOON_MS
+                                }
+                            cache[key] = Entry.Missing(now + wait)
+                            null
+                        }
                     }
-                }
             } catch (e: Exception) {
                 Timber.w("Backdrop mask lookup failed: %s", e.message)
                 cache[key] = Entry.Missing(System.currentTimeMillis() + RETRY_SOON_MS)
