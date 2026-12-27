@@ -1,12 +1,15 @@
 package com.github.damontecres.wholphin.services
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.nav.BackdropDebug
+import com.github.damontecres.wholphin.ui.nav.BackdropRecipe
 import com.github.damontecres.wholphin.util.WholphinDispatchers
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -123,8 +126,9 @@ object BackdropMirrors {
 
     /** Whether the backdrop at [imageUrl] (a Jellyfin backdrop URL) is to be shown mirrored */
     fun isMirrored(imageUrl: String?): Boolean {
-        if (BackdropDebug.deviceBake) return false
+        // Also fetches the recipe, which the device bake uses with deviceBake too
         refresh()
+        if (BackdropDebug.deviceBake) return false
         val tag = BackdropMaskService.parse(imageUrl)?.second ?: return false
         return tag in tags
     }
@@ -165,6 +169,7 @@ private data class MaskAnswer(
 class BackdropMaskService
     @Inject
     constructor(
+        @param:ApplicationContext private val context: Context,
         @param:AuthOkHttpClient private val okHttpClient: OkHttpClient,
         private val api: ApiClient,
     ) {
@@ -189,6 +194,38 @@ class BackdropMaskService
         // Lookups outlive the caller that started them, so a slow answer is still kept
         private val scope = CoroutineScope(SupervisorJob() + WholphinDispatchers.IO)
 
+        // The recipe the server bakes backgrounds with, for the backgrounds baked here (see
+        // BackdropRecipe). Asked for with the list of mirrored backdrops
+        @Volatile
+        private var recipeTag: String? = null
+
+        private fun fetchRecipe() {
+            val base = api.baseUrl?.toHttpUrlOrNull() ?: return
+            val url =
+                base
+                    .newBuilder()
+                    .addPathSegment("BackdropPicker")
+                    .addPathSegment("Recipe")
+                    .build()
+            try {
+                val request =
+                    Request
+                        .Builder()
+                        .url(url)
+                        .get()
+                        .apply { recipeTag?.let { header("If-None-Match", it) } }
+                        .build()
+                okHttpClient.newCall(request).execute().use { res ->
+                    if (res.code == 200) {
+                        BackdropRecipe.received(context, res.body.string())
+                        recipeTag = res.header("ETag")
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w("Backdrop recipe failed: %s", e.message)
+            }
+        }
+
         // Until when the server is taken to have no such plugin (its 404 carried no status)
         @Volatile
         private var noPluginUntil = 0L
@@ -202,7 +239,10 @@ class BackdropMaskService
                 val now = System.currentTimeMillis()
                 if (now - listAskedAt > LIST_REFRESH_MS && now >= noPluginUntil && api.baseUrl != null) {
                     listAskedAt = now
-                    scope.launch { fetchList() }
+                    scope.launch {
+                        fetchList()
+                        fetchRecipe()
+                    }
                 }
             }
         }

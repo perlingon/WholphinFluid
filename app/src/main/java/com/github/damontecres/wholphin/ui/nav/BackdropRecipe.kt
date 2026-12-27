@@ -2,7 +2,10 @@ package com.github.damontecres.wholphin.ui.nav
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.serialization.Serializable
@@ -18,12 +21,15 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
+import java.io.File
 
 /**
- * The recipe for the baked background, read from assets/backdrop/background.json. That file is a
- * copy of backdrop_mask/background.json in media-image-matcher, which the server bakes its layers
- * with, so a background baked on the device looks like the server's. Copy it again after a change
- * there. The values in Backdrop.kt are only used when the file cannot be read.
+ * The recipe for the baked background: the one the server bakes its layers with
+ * (backdrop_mask/background.json in media-image-matcher), fetched through the Backdrops Enhanced
+ * plugin (GET /BackdropPicker/Recipe, see BackdropMaskService) and kept on disk, so a background
+ * baked on the device looks like the server's. Without the plugin the copy in
+ * assets/backdrop/background.json is used. The values in Backdrop.kt are only used when neither
+ * can be read.
  *
  * How the recipe's layers map onto the device bake: the layer with a `fade` is the group (its
  * tiles blurred together, faded by the ellipse and blended with the layer's blend modes); every
@@ -57,26 +63,69 @@ internal data class BackdropRecipe(
     companion object {
         private const val ASSET = "backdrop/background.json"
 
-        @Volatile
-        private var loaded: BackdropRecipe? = null
+        private const val SAVED = "backdrop-recipe.json"
+
+        // The server's recipe, once fetched (or read back from disk). Compose state, so the
+        // backdrop picks up a new recipe as soon as it arrives
+        private var fromServer by mutableStateOf<BackdropRecipe?>(null)
 
         @Volatile
-        private var failed = false
+        private var savedRead = false
+
+        @Volatile
+        private var bundled: BackdropRecipe? = null
+
+        @Volatile
+        private var bundledFailed = false
 
         fun get(context: Context): BackdropRecipe? {
-            loaded?.let { return it }
-            if (failed) return null
+            if (!savedRead) {
+                savedRead = true
+                try {
+                    val file = File(context.filesDir, SAVED)
+                    if (file.exists()) fromServer = parse(file.readText())
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not read the saved backdrop recipe")
+                }
+            }
+            fromServer?.let { return it }
+            bundled?.let { return it }
+            if (bundledFailed) return null
             return try {
                 val text =
                     context.assets
                         .open(ASSET)
                         .bufferedReader()
                         .use { it.readText() }
-                parse(text).also { loaded = it }
+                parse(text).also { bundled = it }
             } catch (e: Exception) {
                 Timber.w(e, "Could not read the backdrop recipe, using the values in Backdrop.kt")
-                failed = true
+                bundledFailed = true
                 null
+            }
+        }
+
+        /** The recipe as the server sent it: used from now on and kept for the next start */
+        fun received(
+            context: Context,
+            text: String,
+        ) {
+            val recipe =
+                try {
+                    parse(text)
+                } catch (e: Exception) {
+                    Timber.w(e, "The server's backdrop recipe could not be read; keeping the current one")
+                    return
+                }
+            if (recipe.tiles.isEmpty()) return
+            savedRead = true
+            if (recipe != fromServer) {
+                Snapshot.withMutableSnapshot { fromServer = recipe }
+                try {
+                    File(context.filesDir, SAVED).writeText(text)
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not save the backdrop recipe")
+                }
             }
         }
 
@@ -207,11 +256,12 @@ internal data class BackdropRecipe(
     }
 }
 
-/** The recipe, read once per app run; null when it cannot be read */
+/** The recipe in use; null when none can be read */
 @Composable
 internal fun rememberBackdropRecipe(): BackdropRecipe? {
     val context = LocalContext.current
-    return remember { BackdropRecipe.get(context.applicationContext) }
+    // Read on every composition: the server's recipe is state, so a new one is picked up
+    return BackdropRecipe.get(context.applicationContext)
 }
 
 /** A CSS mix-blend-mode name as a Compose blend mode; unknown names draw normally */
