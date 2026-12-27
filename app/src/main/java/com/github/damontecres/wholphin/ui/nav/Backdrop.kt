@@ -1247,30 +1247,21 @@ fun Backdrop(
                                 vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop, force = BlendMode.DstIn)
                                 drawContext.canvas.restore()
                             }
-                            // The server's mask leaves the outer side whole, as it expects the
-                            // picture to reach the screen's edge. On wide screens there is a gap
-                            // there (see FluidLayout.rightMargin), so that side is faded here
-                            if (sharpMask != null && imageEdgeMargin > 0.dp) {
-                                val outerFadeStart = 0.94f
-                                drawRect(
-                                    brush =
-                                        Brush.horizontalGradient(
-                                            outerFadeStart to Color.Black,
-                                            1f to Color.Transparent,
-                                            startX = start,
-                                            endX = size.width - start,
-                                        ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
+
                             // The image's mask, written like CSS gradient stops: each line is
                             // "position to opacity", where position is the share of the way
                             // across (0f = 0%, 1f = 100%) and opacity is how visible the image is
                             // there (0f = invisible, 1f = solid). Add as many stops as you like,
                             // in order of position.
+                            fun List<Pair<Float, Float>>.asMask() =
+                                map { (position, opacity) -> position to Color.Black.copy(alpha = opacity) }
+                                    .toTypedArray()
 
-                            // The finished version from the server has its mask already
-                            if (sharpMask == null) {
+                            // The finished version from the server has its mask already, but that
+                            // leaves the outer side whole, as it expects the picture to reach the
+                            // screen's edge. On wide screens there is a gap there (see
+                            // FluidLayout.rightMargin), so that side is then faded here too
+                            if (sharpMask == null || imageEdgeMargin > 0.dp) {
                                 // Whether the image's edge facing the screen edge is one flat colour.
                                 // The fades on that side are then much narrower, since the colour base
                                 // already carries that colour onwards
@@ -1303,9 +1294,6 @@ fun Backdrop(
                                         1f to 0f,
                                     )
 
-                                fun List<Pair<Float, Float>>.asMask() =
-                                    map { (position, opacity) -> position to Color.Black.copy(alpha = opacity) }
-                                        .toTypedArray()
                                 drawRect(
                                     brush =
                                         Brush.horizontalGradient(
@@ -1365,7 +1353,8 @@ fun Backdrop(
                                         blendMode = BlendMode.DstIn,
                                     )
                                 }
-
+                            }
+                            if (sharpMask == null) {
                                 // Rounded fade on the inner side, facing the rows and text: the same
                                 // idea as the curve above, mirrored. An ellipse whose centre sits
                                 // inside the image and whose far side reaches the image's inner edge.
