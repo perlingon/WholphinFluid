@@ -180,6 +180,17 @@ class SeerrServerRepository
             }
         }
 
+        /**
+         * The address of the Seerr server added most recently on this device, if any
+         */
+        suspend fun lastServerUrl(): String? =
+            seerrServerDao
+                .getServers()
+                .maxByOrNull { it.server.id }
+                ?.server
+                ?.url
+                ?.takeIf { it.isNotBlank() }
+
         suspend fun testConnection(
             authMethod: SeerrAuthMethod,
             url: String,

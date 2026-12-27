@@ -41,21 +41,33 @@ class SwitchSeerrViewModel
         val state: StateFlow<SwitchSeerrState> = _state
 
         init {
-            if (serverRepository.serverPluginInstalled.value) {
-                viewModelScope.launchIO {
-                    try {
-                        serverPluginApi.fetchSeerrSettings()?.serverUrl?.let { serverUrl ->
-                            _state.update { it.copy(initialUrl = serverUrl) }
+            viewModelScope.launchIO {
+                try {
+                    val pluginUrl =
+                        if (serverRepository.serverPluginInstalled.value) {
+                            try {
+                                serverPluginApi.fetchSeerrSettings()?.serverUrl
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.e(ex, "Error fetching seerr settings")
+                                null
+                            }
+                        } else {
+                            null
                         }
-                    } catch (ex: Exception) {
-                        Timber.e(ex, "Error fetching seerr settings")
-                    } finally {
-                        _state.update { it.copy(loading = LoadingState.Success) }
-                    }
+                    val url =
+                        pluginUrl?.takeIf { it.isNotBlank() }
+                            ?: seerrServerRepository.lastServerUrl()
+                            ?: guessSeerrUrl(serverRepository.currentServer?.url)
+                    _state.update { it.copy(initialUrl = url) }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.e(ex, "Error finding an initial seerr url")
+                } finally {
+                    _state.update { it.copy(loading = LoadingState.Success) }
                 }
-            } else {
-                // Nothing to check so set success
-                _state.update { it.copy(loading = LoadingState.Success) }
             }
         }
 
@@ -195,6 +207,26 @@ data class SwitchSeerrState(
     val serverConnectionStatus: LoadingState = LoadingState.Pending,
     val initialUrl: String? = null,
 )
+
+/**
+ * Guess the Seerr address from the Jellyfin server address: same host, Seerr's default port 5055.
+ * Only used to prefill the login form; the user can change it.
+ */
+fun guessSeerrUrl(jellyfinUrl: String?): String? =
+    try {
+        jellyfinUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.toHttpUrl()
+            ?.newBuilder()
+            ?.scheme("http")
+            ?.port(5055)
+            ?.encodedPath("/")
+            ?.query(null)
+            ?.build()
+            ?.toString()
+    } catch (ex: IllegalArgumentException) {
+        null
+    }
 
 fun createUrls(url: String): List<HttpUrl> {
     val urls = mutableListOf<HttpUrl>()
