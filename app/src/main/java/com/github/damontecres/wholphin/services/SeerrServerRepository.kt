@@ -1,7 +1,9 @@
 package com.github.damontecres.wholphin.services
 
 import com.github.damontecres.wholphin.api.seerr.SeerrApiClient
+import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.api.seerr.model.AuthJellyfinPostRequest
+import com.github.damontecres.wholphin.api.seerr.model.AuthJellyfinQuickconnectAuthenticatePostRequest
 import com.github.damontecres.wholphin.api.seerr.model.AuthLocalPostRequest
 import com.github.damontecres.wholphin.api.seerr.model.PublicSettings
 import com.github.damontecres.wholphin.api.seerr.model.User
@@ -20,6 +22,7 @@ import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.setup.seerr.createSeerrApiUrl
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +33,7 @@ import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -176,6 +180,135 @@ class SeerrServerRepository
                         )
                     seerrServerDao.addUser(user)
                     set(server, user, userConfig)
+                }
+            }
+        }
+
+        /**
+         * Log in to Seerr with Jellyfin Quick Connect and save the login for the current Jellyfin user.
+         *
+         * [onCode] gets each code Seerr hands out, so it can be shown on screen while waiting.
+         */
+        suspend fun addAndChangeServerQuickConnect(
+            url: String,
+            onCode: (String) -> Unit,
+        ) {
+            var server = seerrServerDao.getServer(url)
+            if (server == null) {
+                seerrServerDao.addServer(SeerrServer(url = url))
+                server = seerrServerDao.getServer(url)
+            }
+            server?.server?.let { server ->
+                serverRepository.currentUser?.let { jellyfinUser ->
+                    // The session cookie is kept by the client, so log in on the client that will be used
+                    seerrApi.update(server.url, null)
+                    val userConfig = quickConnectLogin(seerrApi.api, autoApproveOnly = false, onCode = onCode)
+                    val user =
+                        SeerrUser(
+                            jellyfinUserRowId = jellyfinUser.rowId,
+                            serverId = server.id,
+                            authMethod = SeerrAuthMethod.QUICK_CONNECT,
+                            username = userConfig.username ?: userConfig.email ?: jellyfinUser.name,
+                            password = null,
+                            credential = null,
+                        )
+                    seerrServerDao.addUser(user)
+                    set(server, user, userConfig)
+                }
+            }
+        }
+
+        /**
+         * Check that [url] is a Seerr server that offers Quick Connect, without logging in
+         */
+        suspend fun testQuickConnect(url: String) {
+            val api =
+                SeerrApiClient(
+                    createSeerrApiUrl(url),
+                    null,
+                    okHttpClient
+                        .newBuilder()
+                        .connectTimeout(2.seconds)
+                        .readTimeout(6.seconds)
+                        .build(),
+                )
+            api.authApi.authJellyfinQuickconnectInitiatePost()
+        }
+
+        /**
+         * Sign in to Seerr with Jellyfin Quick Connect.
+         *
+         * Each code is first approved with this app's own Jellyfin login, which works when Seerr uses
+         * the same Jellyfin server. Otherwise the code has to be approved in another Jellyfin app,
+         * and this waits for that (a new code is fetched when one expires).
+         *
+         * @param autoApproveOnly fail instead of waiting when the app can't approve the code itself
+         */
+        suspend fun quickConnectLogin(
+            client: SeerrApiClient,
+            autoApproveOnly: Boolean,
+            onCode: (String) -> Unit = {},
+        ): User {
+            while (true) {
+                val initiated = client.authApi.authJellyfinQuickconnectInitiatePost()
+                val code = initiated.code
+                val secret = initiated.secret
+                if (code.isNullOrBlank() || secret.isNullOrBlank()) {
+                    throw IllegalStateException("Seerr did not return a Quick Connect code")
+                }
+                onCode.invoke(code)
+                val autoApproved =
+                    try {
+                        serverRepository.authorizeQuickConnect(code)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.i(ex, "Could not approve the Seerr Quick Connect code with this app's Jellyfin login")
+                        false
+                    }
+                if (!autoApproved && autoApproveOnly) {
+                    throw IllegalStateException("Could not approve the Seerr Quick Connect code automatically")
+                }
+                var expired = false
+                var errors = 0
+                var checks = 0
+                while (!expired) {
+                    val authenticated =
+                        try {
+                            val status = client.authApi.authJellyfinQuickconnectCheckGet(secret)
+                            errors = 0
+                            status.authenticated == true
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: ClientException) {
+                            if (ex.statusCode == 404) {
+                                // The code expired, fetch a new one
+                                expired = true
+                                false
+                            } else {
+                                throw ex
+                            }
+                        } catch (ex: Exception) {
+                            // Same as Seerr's own login page: give up after 5 errors in a row
+                            if (++errors >= 5) throw ex
+                            false
+                        }
+                    if (authenticated) {
+                        client.authApi.authJellyfinQuickconnectAuthenticatePost(
+                            AuthJellyfinQuickconnectAuthenticatePostRequest(secret = secret),
+                        )
+                        return client.usersApi.authMeGet()
+                    }
+                    if (autoApproveOnly && ++checks >= 10) {
+                        throw IllegalStateException("Seerr did not accept the approved Quick Connect code")
+                    }
+                    if (!expired) {
+                        // Already approved codes should pass almost at once
+                        delay(if (autoApproveOnly) 500.milliseconds else 2.seconds)
+                    }
+                }
+                if (autoApproveOnly) {
+                    throw IllegalStateException("Seerr Quick Connect code expired")
                 }
             }
         }
@@ -372,7 +505,11 @@ suspend fun seerrLogin(
             client.usersApi.authMeGet()
         }
 
-        SeerrAuthMethod.API_KEY -> {
+        SeerrAuthMethod.API_KEY,
+        SeerrAuthMethod.QUICK_CONNECT,
+        -> {
+            // Quick Connect logs in with SeerrServerRepository.quickConnectLogin; this only works
+            // while the session cookie from that login is still there
             client.usersApi.authMeGet()
         }
     }

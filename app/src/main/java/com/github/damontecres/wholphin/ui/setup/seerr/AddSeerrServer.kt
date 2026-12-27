@@ -330,6 +330,116 @@ fun AddSeerrServerUsername(
     }
 }
 
+/**
+ * Quick Connect login: shows the code while waiting for it to be approved.
+ * The address field only shows when no address is known yet or connecting failed.
+ */
+@Composable
+fun AddSeerrServerQuickConnect(
+    initialUrl: String,
+    code: String?,
+    status: LoadingState,
+    onSubmit: (url: String) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var error by remember(status) { mutableStateOf((status as? LoadingState.Error)?.localizedMessage) }
+    var url by remember { mutableStateOf(initialUrl) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            modifier
+                .focusGroup()
+                .padding(Spacing.md)
+                .wrapContentSize(),
+    ) {
+        Text(
+            text = stringResource(R.string.seerr_quick_connect),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        when {
+            code != null -> {
+                val cancelFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) { cancelFocusRequester.tryRequestFocus() }
+                Text(
+                    text = stringResource(R.string.seerr_quick_connect_instructions),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = code,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.seerr_quick_connect_waiting),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(
+                    stringRes = R.string.cancel,
+                    onClick = onCancel,
+                    modifier = Modifier.focusRequester(cancelFocusRequester),
+                )
+            }
+
+            status == LoadingState.Loading -> {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.border,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+
+            else -> {
+                val focusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.url),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier =
+                            Modifier
+                                .width(90.dp)
+                                .padding(end = Spacing.sm),
+                    )
+                    EditTextBox(
+                        value = url,
+                        onValueChange = {
+                            error = null
+                            url = it
+                        },
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.None,
+                                autoCorrectEnabled = false,
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Go,
+                            ),
+                        keyboardActions = KeyboardActions(onGo = { onSubmit.invoke(url) }),
+                        isInputValid = { true },
+                        modifier = Modifier.focusRequester(focusRequester),
+                    )
+                }
+                error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+                TextButton(
+                    stringRes = R.string.submit,
+                    onClick = { onSubmit.invoke(url) },
+                    enabled = error.isNullOrBlank() && url.isNotNullOrBlank(),
+                )
+            }
+        }
+    }
+}
+
 @PreviewTvSpec
 @Composable
 private fun AddSeerrServerUsernamePreview() {

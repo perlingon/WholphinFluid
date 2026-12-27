@@ -69,6 +69,12 @@ enum class SeerrAuthMethod {
     LOCAL,
     JELLYFIN,
     API_KEY,
+
+    /**
+     * Jellyfin Quick Connect through Seerr. No password is stored: the app approves a new code
+     * with its own Jellyfin login each time it needs to sign in again.
+     */
+    QUICK_CONNECT,
 }
 
 /**
