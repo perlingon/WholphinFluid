@@ -1,0 +1,209 @@
+package com.github.damontecres.wholphin.services
+
+import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
+import com.github.damontecres.wholphin.util.WholphinDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.jellyfin.sdk.api.client.ApiClient
+import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * A finished backdrop from the Backdrops Enhanced plugin (media-backdrop-picker): the picture
+ * already mirrored, moved and masked by the server, as WebP with alpha. When there is one it is
+ * drawn instead of the app's own edge fades; when there is none the app fades the edges itself.
+ */
+data class BackdropMask(
+    /** Changes whenever the server makes the picture again, so it is part of every cache key */
+    val version: String,
+    /** The picture was mirrored left to right before it was moved */
+    val mirror: Boolean,
+    /** How far the picture was moved to the left, as a share of its width, after the mirroring */
+    val shift: Float,
+    private val baseUrl: HttpUrl,
+) {
+    /** The finished picture at the nearest width the server has that is at least [width] pixels */
+    fun imageUrl(width: Int): String =
+        baseUrl
+            .newBuilder()
+            .addPathSegment("image")
+            .setQueryParameter("width", width.coerceAtLeast(1).toString())
+            .build()
+            .toString()
+}
+
+@Serializable
+private data class MaskAnswer(
+    val version: String? = null,
+    val mirror: Boolean = false,
+    val shift: Float = 0f,
+    val status: String? = null,
+)
+
+/**
+ * Looks up the finished backdrop for a Jellyfin backdrop URL, at
+ * `GET /BackdropPicker/Mask/{itemId}?tag=` on the Jellyfin server. The plugin never waits for a
+ * picture to be made: a missing one answers 404 (and is queued there), so asking costs one
+ * quick request, and the answer is kept so each backdrop is asked about once in a while at most.
+ */
+@Singleton
+class BackdropMaskService
+    @Inject
+    constructor(
+        @param:AuthOkHttpClient private val okHttpClient: OkHttpClient,
+        private val api: ApiClient,
+    ) {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        private sealed interface Entry {
+            data class Found(
+                val mask: BackdropMask,
+            ) : Entry
+
+            data class Missing(
+                val until: Long,
+            ) : Entry
+        }
+
+        // "itemId/tag" -> the answer
+        private val cache = ConcurrentHashMap<String, Entry>()
+
+        // Requests on their way, so one backdrop is asked about once at a time
+        private val inFlight = ConcurrentHashMap<String, Deferred<BackdropMask?>>()
+
+        // Lookups outlive the caller that started them, so a slow answer is still kept
+        private val scope = CoroutineScope(SupervisorJob() + WholphinDispatchers.IO)
+
+        // Until when the server is taken to have no such plugin (its 404 carried no status)
+        @Volatile
+        private var noPluginUntil = 0L
+
+        /**
+         * The finished backdrop for [imageUrl], a Jellyfin backdrop URL, or null when there is none
+         * (not made yet, not a backdrop, no plugin, or the server did not answer in time)
+         */
+        suspend fun forImageUrl(imageUrl: String?): BackdropMask? {
+            val (itemId, tag) = parse(imageUrl) ?: return null
+            val key = "$itemId/$tag"
+            val now = System.currentTimeMillis()
+            when (val hit = cache[key]) {
+                is Entry.Found -> return hit.mask
+                is Entry.Missing -> if (now < hit.until) return null
+                null -> {}
+            }
+            if (now < noPluginUntil) return null
+            return withContext(WholphinDispatchers.IO) {
+                val pending =
+                    inFlight.computeIfAbsent(key) {
+                        scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, key) }
+                    }
+                pending.start()
+                // Never holds up a backdrop for long: without an answer the edges are faded by
+                // the app this time, and the answer (still on its way) is used the next time
+                withTimeoutOrNull(TIMEOUT_MS) { pending.await() }
+            }
+        }
+
+        private fun fetch(
+            itemId: String,
+            tag: String,
+            key: String,
+        ): BackdropMask? {
+            val base = api.baseUrl?.toHttpUrlOrNull() ?: return null
+            val maskUrl =
+                base
+                    .newBuilder()
+                    .addPathSegment("BackdropPicker")
+                    .addPathSegment("Mask")
+                    .addPathSegment(itemId)
+                    .setQueryParameter("tag", tag)
+                    .build()
+            return try {
+                okHttpClient.newCall(Request.Builder().url(maskUrl).get().build()).execute().use { res ->
+                    val body = res.body.string()
+                    val answer = runCatching { json.decodeFromString<MaskAnswer>(body) }.getOrNull()
+                    val now = System.currentTimeMillis()
+                    val found = answer?.takeIf { res.isSuccessful && it.version != null }
+                    val version = found?.version
+                    if (found != null && version != null) {
+                        val mask =
+                            BackdropMask(
+                                version = version,
+                                mirror = found.mirror,
+                                shift = found.shift.coerceIn(0f, 0.5f),
+                                baseUrl =
+                                    maskUrl
+                                        .newBuilder()
+                                        .setQueryParameter("v", version)
+                                        .build(),
+                            )
+                        cache[key] = Entry.Found(mask)
+                        mask
+                    } else {
+                        val status = answer?.status
+                        if (status == null && res.code == 404) {
+                            // Jellyfin's own 404: the plugin is not installed
+                            noPluginUntil = now + NO_PLUGIN_MS
+                        }
+                        val wait =
+                            when (status) {
+                                // Being made now, or tried again by the server after a while
+                                "queued", "failed" -> RETRY_SOON_MS
+                                // Will not change for this tag
+                                "unsupported", "stale", "off" -> RETRY_LATER_MS
+                                else -> RETRY_SOON_MS
+                            }
+                        cache[key] = Entry.Missing(now + wait)
+                        null
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w("Backdrop mask lookup failed: %s", e.message)
+                cache[key] = Entry.Missing(System.currentTimeMillis() + RETRY_SOON_MS)
+                null
+            } finally {
+                inFlight.remove(key)
+            }
+        }
+
+        companion object {
+            private const val TIMEOUT_MS = 1_500L
+            private const val RETRY_SOON_MS = 2 * 60_000L
+            private const val RETRY_LATER_MS = 30 * 60_000L
+            private const val NO_PLUGIN_MS = 30 * 60_000L
+
+            /**
+             * Item id and image tag of a Jellyfin backdrop URL (`/Items/{id}/Images/Backdrop[/{n}]?tag=`),
+             * or null for anything else (posters, episode pictures, chapter images, other servers)
+             */
+            internal fun parse(imageUrl: String?): Pair<String, String>? {
+                val url = imageUrl?.toHttpUrlOrNull() ?: return null
+                val segments = url.pathSegments
+                val items = segments.indexOfLast { it.equals("Items", ignoreCase = true) }
+                if (items < 0) return null
+                val itemId = segments.getOrNull(items + 1) ?: return null
+                if (!segments.getOrNull(items + 2).equals("Images", ignoreCase = true)) return null
+                if (!segments.getOrNull(items + 3).equals("Backdrop", ignoreCase = true)) return null
+                val tag = url.queryParameter("tag")?.takeIf { it.isNotBlank() } ?: return null
+                if (!PLAIN.matches(tag) || !ID.matches(itemId)) return null
+                return itemId.replace("-", "") to tag
+            }
+
+            private val PLAIN = Regex("^[A-Za-z0-9_-]{1,100}$")
+            private val ID = Regex("^[0-9a-fA-F-]{32,36}$")
+        }
+    }
