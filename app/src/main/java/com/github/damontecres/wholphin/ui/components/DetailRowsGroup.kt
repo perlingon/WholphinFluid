@@ -153,7 +153,7 @@ fun DetailRowsGroup(
                 .onGloballyPositioned { positionOnScreen = it.positionInRoot() },
     ) {
         // The backdrop's background, darker: the theme background and the three colour glows,
-        // placed as on the screen (see glowPainter in Backdrop)
+        // placed as on the screen (see drawGlowBackground)
         // Everything the drawing needs is worked out here, outside the drawing itself, so a
         // change to the tuning values above shows up straight away with Live Edit
         val factor = 1f - darken

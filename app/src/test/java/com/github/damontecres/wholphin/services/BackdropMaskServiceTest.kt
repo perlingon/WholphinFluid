@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.services
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,5 +30,13 @@ class BackdropMaskServiceTest {
         assertNull(BackdropMaskService.parse("http://server/Items/$id/Images/Backdrop"))
         assertNull(BackdropMaskService.parse("https://image.tmdb.org/t/p/original/x.jpg"))
         assertNull(BackdropMaskService.parse(null))
+    }
+
+    @Test
+    fun readsTheColourOfASolidSide() {
+        assertEquals(Color(0xFF102030), BackdropMaskService.parseColor("#102030"))
+        assertNull(BackdropMaskService.parseColor("102030"))
+        assertNull(BackdropMaskService.parseColor("#10203g"))
+        assertNull(BackdropMaskService.parseColor(null))
     }
 }

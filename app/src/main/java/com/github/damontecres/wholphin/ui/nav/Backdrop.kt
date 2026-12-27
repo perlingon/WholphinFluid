@@ -177,34 +177,9 @@ fun Backdrop(
         animationSpec = tween(1250),
         label = "dynamic_backdrop_tertiary",
     )
-    // Strength of the colour glows behind the image: 1 = upstream's look, higher = more colour.
-    // Kept local so Live Edit picks up changes
-    // The theme scales this: full strength on Vivid, down to a fraction on Darkest
-    val glowIntensity = 5.1f * LocalFluidTheme.current.glow
+    val themeGlow = LocalFluidTheme.current.glow
 
-    // Brightest a glow colour may be, 0 to 1 (1 = no cap). Brighter colours are darkened down
-    // to this, keeping their hue and saturation, so a white or yellow poster cannot wash the
-    // background out
-    val glowMaxBrightness = 0.9f
-    // Darkest a glow colour may be, 0 to 1 (0 = no cap). Darker colours are lifted up to this,
-    // keeping their hue and saturation, so a near-black poster still gives a hint of colour
-    val glowMinBrightness = 0.05f
-
-    fun Color.capped(): Color {
-        if (!isSpecified) return this
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(toArgb(), hsv)
-        // Pure black (from a black and white image) stays black
-        if (hsv[1] == 0f && hsv[2] == 0f) return this
-        val low = glowMinBrightness.coerceIn(0f, 1f)
-        val high = glowMaxBrightness.coerceIn(low, 1f)
-        val capped = hsv[2].coerceIn(low, high)
-        if (capped == hsv[2]) return this
-        hsv[2] = capped
-        return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
-    }
-
-    fun Color.intensified() = if (isSpecified) capped().copy(alpha = (alpha * glowIntensity).coerceIn(0f, 1f)) else this
+    fun Color.intensified() = glowColor(this, themeGlow)
     val glowPrimary = animPrimary.intensified()
     val glowSecondary = animSecondary.intensified()
     val glowTertiary = animTertiary.intensified()
@@ -215,45 +190,12 @@ fun Backdrop(
         BackdropGlows.tertiary = if (showGlows) glowTertiary else Color.Transparent
     }
 
-    // Paints the theme background and the colour glows in the given colours. Kept as a function
-    // so the same drawing serves the live layers and the baked background image
+    // The same drawing serves the live layers and the baked background image
     fun glowPainter(
         glowPrimary: Color,
         glowSecondary: Color,
         glowTertiary: Color,
-    ): DrawScope.() -> Unit =
-        {
-            drawRect(color = baseBackgroundColor)
-            val start = if (isRtl) size.width else 0f
-            val end = if (isRtl) 0f else size.width
-            // Top Left (Vibrant/Muted)
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(glowSecondary, Color.Transparent),
-                        center = Offset(start, 0f),
-                        radius = size.width * 0.8f,
-                    ),
-            )
-            // Bottom Right (DarkVibrant/DarkMuted)
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(glowPrimary, Color.Transparent),
-                        center = Offset(end, size.height),
-                        radius = size.width * 0.8f,
-                    ),
-            )
-            // Top Right (Under Image - Vibrant/Bright)
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(glowTertiary, Color.Transparent),
-                        center = Offset(end, 0f),
-                        radius = size.width * 0.8f,
-                    ),
-            )
-        }
+    ): DrawScope.() -> Unit = { drawGlowBackground(baseBackgroundColor, glowPrimary, glowSecondary, glowTertiary, isRtl) }
     // Live version, following the animated colours
     val drawGlows = glowPainter(glowPrimary, glowSecondary, glowTertiary)
     // Plain background for when there are no glows to show
@@ -1531,6 +1473,84 @@ fun Backdrop(
                 .drawBehind {
                     if (drawerDim > 0f) drawRect(color = Color.Black, alpha = drawerDim.coerceIn(0f, 1f))
                 },
+    )
+}
+
+/**
+ * A backdrop's [color] as a glow behind the picture, for a theme with this much glow
+ */
+internal fun glowColor(
+    color: Color,
+    themeGlow: Float,
+): Color {
+    // Strength of the colour glows behind the image: 1 = upstream's look, higher = more colour.
+    // Kept local so Live Edit picks up changes
+    // The theme scales this: full strength on Vivid, down to a fraction on Darkest
+    val glowIntensity = 5.1f * themeGlow
+
+    // Brightest a glow colour may be, 0 to 1 (1 = no cap). Brighter colours are darkened down
+    // to this, keeping their hue and saturation, so a white or yellow poster cannot wash the
+    // background out
+    val glowMaxBrightness = 0.9f
+    // Darkest a glow colour may be, 0 to 1 (0 = no cap). Darker colours are lifted up to this,
+    // keeping their hue and saturation, so a near-black poster still gives a hint of colour
+    val glowMinBrightness = 0.05f
+
+    fun Color.capped(): Color {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(toArgb(), hsv)
+        // Pure black (from a black and white image) stays black
+        if (hsv[1] == 0f && hsv[2] == 0f) return this
+        val low = glowMinBrightness.coerceIn(0f, 1f)
+        val high = glowMaxBrightness.coerceIn(low, 1f)
+        val capped = hsv[2].coerceIn(low, high)
+        if (capped == hsv[2]) return this
+        hsv[2] = capped
+        return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
+    }
+    if (!color.isSpecified) return color
+    return color.capped().copy(alpha = (color.alpha * glowIntensity).coerceIn(0f, 1f))
+}
+
+/**
+ * Paints the theme background and the colour glows (see [glowColor]) on top of it
+ */
+internal fun DrawScope.drawGlowBackground(
+    baseColor: Color,
+    glowPrimary: Color,
+    glowSecondary: Color,
+    glowTertiary: Color,
+    isRtl: Boolean,
+) {
+    drawRect(color = baseColor)
+    val start = if (isRtl) size.width else 0f
+    val end = if (isRtl) 0f else size.width
+    // Top Left (Vibrant/Muted)
+    drawRect(
+        brush =
+            Brush.radialGradient(
+                colors = listOf(glowSecondary, Color.Transparent),
+                center = Offset(start, 0f),
+                radius = size.width * 0.8f,
+            ),
+    )
+    // Bottom Right (DarkVibrant/DarkMuted)
+    drawRect(
+        brush =
+            Brush.radialGradient(
+                colors = listOf(glowPrimary, Color.Transparent),
+                center = Offset(end, size.height),
+                radius = size.width * 0.8f,
+            ),
+    )
+    // Top Right (Under Image - Vibrant/Bright)
+    drawRect(
+        brush =
+            Brush.radialGradient(
+                colors = listOf(glowTertiary, Color.Transparent),
+                center = Offset(end, 0f),
+                radius = size.width * 0.8f,
+            ),
     )
 }
 

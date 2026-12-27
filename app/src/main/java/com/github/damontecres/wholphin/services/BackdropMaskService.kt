@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.Color
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.nav.BackdropDebug
 import com.github.damontecres.wholphin.ui.nav.BackdropRecipe
@@ -54,6 +55,14 @@ data class BackdropMask(
     val layers: List<BackdropLayer> = emptyList(),
     /** Where the finished picture lies on the layers, as shares of a layer's width and height */
     val picture: LayerRect? = null,
+    /**
+     * Only for a picture in the middle of the screen: how far to move it from there, as a share of
+     * its own width, positive to the right. Meant for a 21:9 screen
+     */
+    val offset: Float = 0f,
+    /** Only for a picture in the middle: the sides that are one flat colour, to be carried on to the screen's edge */
+    val solidLeft: Color? = null,
+    val solidRight: Color? = null,
     private val baseUrl: HttpUrl,
 ) {
     /** A background layer, by its name in [layers] */
@@ -153,6 +162,21 @@ object BackdropMirrors {
     }
 }
 
+/** The ways the server can finish a backdrop, by what is asked for; null is left to the server */
+private enum class MaskVariant(
+    val fade: String?,
+    val placement: String?,
+) {
+    /** To the right, faded to the left and at the bottom */
+    USUAL(null, null),
+
+    /** To the right with a gap beside it, so that side is faded too */
+    GAP("left,right,bottom", null),
+
+    /** In the middle of a wide screen, as tall as the screen */
+    MIDDLE("left,right", "center"),
+}
+
 @Serializable
 private data class MaskAnswer(
     val version: String? = null,
@@ -160,6 +184,10 @@ private data class MaskAnswer(
     val shift: Float = 0f,
     // The sides that are faded; left out by servers that only know the usual left and bottom
     val fade: List<String>? = null,
+    // Left out by servers that only know a picture to the right
+    val placement: String? = null,
+    val offset: Float = 0f,
+    val solid: Map<String, String> = emptyMap(),
     val status: String? = null,
     val background: BackgroundAnswer? = null,
 )
@@ -297,19 +325,28 @@ class BackdropMaskService
             // Backdrop fades the side itself
             if (FluidLayout.hasRightMargin(context.resources.configuration)) {
                 return withTimeoutOrNull(TIMEOUT_MS) {
-                    lookUp(itemId, tag, FADE_WIDE) ?: lookUp(itemId, tag, null)
+                    lookUp(itemId, tag, MaskVariant.GAP) ?: lookUp(itemId, tag, MaskVariant.USUAL)
                 }
             }
-            return withTimeoutOrNull(TIMEOUT_MS) { lookUp(itemId, tag, null) }
+            return withTimeoutOrNull(TIMEOUT_MS) { lookUp(itemId, tag, MaskVariant.USUAL) }
         }
 
-        /** The version of the backdrop with the sides in [fade] faded; null is the usual one */
+        /**
+         * The backdrop at [imageUrl] finished for the middle of a wide screen, or null when there is
+         * none (see [forImageUrl]) or the screen is not wider than the picture
+         */
+        suspend fun forMiddleOfScreen(imageUrl: String?): BackdropMask? {
+            if (BackdropDebug.deviceBake || !FluidLayout.hasRightMargin(context.resources.configuration)) return null
+            val (itemId, tag) = parse(imageUrl) ?: return null
+            return withTimeoutOrNull(TIMEOUT_MS) { lookUp(itemId, tag, MaskVariant.MIDDLE) }
+        }
+
         private suspend fun lookUp(
             itemId: String,
             tag: String,
-            fade: String?,
+            variant: MaskVariant,
         ): BackdropMask? {
-            val key = "$itemId/$tag" + fade?.let { "/$it" }.orEmpty()
+            val key = "$itemId/$tag/$variant"
             val now = System.currentTimeMillis()
             when (val hit = cache[key]) {
                 is Entry.Found -> {
@@ -326,7 +363,7 @@ class BackdropMaskService
             return withContext(WholphinDispatchers.IO) {
                 val pending =
                     inFlight.computeIfAbsent(key) {
-                        scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, fade, key) }
+                        scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, variant, key) }
                     }
                 pending.start()
                 // The callers stop waiting after a while: without an answer the edges are faded by
@@ -338,7 +375,7 @@ class BackdropMaskService
         private fun fetch(
             itemId: String,
             tag: String,
-            fade: String?,
+            variant: MaskVariant,
             key: String,
         ): BackdropMask? {
             val base = api.baseUrl?.toHttpUrlOrNull() ?: return null
@@ -349,8 +386,10 @@ class BackdropMaskService
                     .addPathSegment("Mask")
                     .addPathSegment(itemId)
                     .setQueryParameter("tag", tag)
-                    .apply { fade?.let { setQueryParameter("fade", it) } }
-                    .build()
+                    .apply {
+                        variant.fade?.let { setQueryParameter("fade", it) }
+                        variant.placement?.let { setQueryParameter("placement", it) }
+                    }.build()
             return try {
                 okHttpClient
                     .newCall(
@@ -364,7 +403,9 @@ class BackdropMaskService
                         val body = res.body.string()
                         val answer = runCatching { json.decodeFromString<MaskAnswer>(body) }.getOrNull()
                         val now = System.currentTimeMillis()
-                        val found = answer?.takeIf { res.isSuccessful && it.version != null }
+                        // An older server passes over the placement and answers with the usual picture
+                        val placed = variant.placement == null || answer?.placement == variant.placement
+                        val found = answer?.takeIf { res.isSuccessful && it.version != null && placed }
                         val version = found?.version
                         if (found != null && version != null) {
                             val mask =
@@ -393,6 +434,9 @@ class BackdropMaskService
                                         found.background?.picture?.takeIf { it.width > 0f && it.height > 0f }?.let {
                                             LayerRect(it.left, it.top, it.width, it.height)
                                         },
+                                    offset = found.offset.coerceIn(-0.5f, 0.5f),
+                                    solidLeft = parseColor(found.solid["left"]),
+                                    solidRight = parseColor(found.solid["right"]),
                                     baseUrl =
                                         maskUrl
                                             .newBuilder()
@@ -400,7 +444,10 @@ class BackdropMaskService
                                             .build(),
                                 )
                             cache[key] = Entry.Found(mask)
-                            Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
+                            // A picture in the middle is never mirrored, which says nothing about the cards
+                            if (variant != MaskVariant.MIDDLE) {
+                                Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
+                            }
                             mask
                         } else {
                             val status = answer?.status
@@ -409,12 +456,15 @@ class BackdropMaskService
                                 noPluginUntil = now + NO_PLUGIN_MS
                             }
                             val wait =
-                                when (status) {
+                                when {
+                                    // Too old a server: the same answer until it is updated
+                                    res.isSuccessful && !placed -> RETRY_LATER_MS
+
                                     // Being made now, or tried again by the server after a while
-                                    "queued", "failed" -> RETRY_SOON_MS
+                                    status == "queued" || status == "failed" -> RETRY_SOON_MS
 
                                     // Will not change for this tag
-                                    "unsupported", "stale", "off", "bad-request" -> RETRY_LATER_MS
+                                    status in setOf("unsupported", "stale", "off", "bad-request") -> RETRY_LATER_MS
 
                                     else -> RETRY_SOON_MS
                                 }
@@ -434,8 +484,6 @@ class BackdropMaskService
         companion object {
             private const val TIMEOUT_MS = 1_500L
 
-            // The sides the server is to fade when there is a gap beside the picture
-            private const val FADE_WIDE = "left,right,bottom"
             private const val RETRY_SOON_MS = 2 * 60_000L
             private const val RETRY_LATER_MS = 30 * 60_000L
             private const val NO_PLUGIN_MS = 30 * 60_000L
@@ -458,6 +506,11 @@ class BackdropMaskService
                 return itemId.replace("-", "") to tag
             }
 
+            /** A colour written as #rrggbb, or null for anything else */
+            internal fun parseColor(hex: String?): Color? =
+                hex?.takeIf { HEX_COLOR.matches(it) }?.let { Color(0xFF000000 or it.drop(1).toLong(16)) }
+
+            private val HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
             private val LAYER_NAME = Regex("^[a-z]{1,20}$")
             private val PLAIN = Regex("^[A-Za-z0-9_-]{1,100}$")
             private val ID = Regex("^[0-9a-fA-F-]{32,36}$")

@@ -8,6 +8,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.hilt.DefaultCoroutineScope
+import com.github.damontecres.wholphin.ui.components.MiddleBackdrop
 import com.github.damontecres.wholphin.ui.components.ScreensaverItem
 import com.github.damontecres.wholphin.ui.formatDate
 import com.github.damontecres.wholphin.util.ApiRequestPager
@@ -53,6 +54,8 @@ class ScreensaverService
         private val api: ApiClient,
         private val userPreferencesService: UserPreferencesService,
         private val imageUrlService: ImageUrlService,
+        private val backdropService: BackdropService,
+        private val backdropMaskService: BackdropMaskService,
     ) {
         private val _state = MutableStateFlow(ScreensaverState(false, false, false, false))
         val state: StateFlow<ScreensaverState> = _state
@@ -289,14 +292,17 @@ class ScreensaverService
                                         imageUrlService.getItemImageUrl(item, ImageType.LOGO),
                                     )
                                 if (backdropUrl != null) {
-                                    context.imageLoader
-                                        .enqueue(
-                                            ImageRequest
-                                                .Builder(context)
-                                                .data(backdropUrl)
-                                                .build(),
-                                        ).job
-                                        .await()
+                                    val middle = loadMiddleBackdrop(backdropUrl)
+                                    if (middle == null) {
+                                        context.imageLoader
+                                            .enqueue(
+                                                ImageRequest
+                                                    .Builder(context)
+                                                    .data(backdropUrl)
+                                                    .build(),
+                                            ).job
+                                            .await()
+                                    }
                                     _currentItem.value = item
                                     emit(
                                         ScreensaverItem.CurrentItem(
@@ -304,6 +310,7 @@ class ScreensaverService
                                             backdropUrl,
                                             logoUrl,
                                             title ?: "",
+                                            middle,
                                         ),
                                     )
                                     delay(duration)
@@ -320,6 +327,15 @@ class ScreensaverService
                     }
                 }
             }.flowOn(WholphinDispatchers.Default).cancellable()
+
+        /**
+         * What a wide screen shows instead of the plain backdrop: the server's version of it for the
+         * middle of the screen, with everything it needs loaded. Null when there is none
+         */
+        private suspend fun loadMiddleBackdrop(backdropUrl: String): MiddleBackdrop? {
+            val mask = backdropMaskService.forMiddleOfScreen(backdropUrl) ?: return null
+            return MiddleBackdrop.load(context, mask, backdropService.extractColorsFromBackdrop(backdropUrl))
+        }
 
         private suspend fun createPager(): ApiRequestPager<GetItemsRequest> {
             val prefs =

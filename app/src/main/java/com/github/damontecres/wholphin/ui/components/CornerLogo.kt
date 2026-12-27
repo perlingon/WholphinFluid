@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.components
 
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -197,6 +198,12 @@ object CornerLogo {
 
     /** The transformation that measures the logo's corner of the picture at [backdropUrl] */
     fun measureBackdrop(backdropUrl: String) = CornerLightTransformation(backdropUrl, cornerKey(backdropUrl), LOGO_AREA)
+
+    /** Measures the logo's corner of [screen], a small version of all that is shown, stored for [backdropUrl] */
+    fun measureScreen(
+        backdropUrl: String,
+        screen: Bitmap,
+    ) = LogoContrast.putCorner(cornerKey(backdropUrl), screen, LOGO_AREA)
 }
 
 /**

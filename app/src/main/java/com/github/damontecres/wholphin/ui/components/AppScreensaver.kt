@@ -88,6 +88,8 @@ sealed interface ScreensaverItem {
         val backdropUrl: String,
         val logoUrl: String?,
         val title: String,
+        // Shown instead of the plain backdrop on wide screens, when the server has made it
+        val middle: MiddleBackdrop? = null,
     ) : ScreensaverItem
 }
 
@@ -153,18 +155,35 @@ fun AppScreensaverContent(
             null,
             is ScreensaverItem.CurrentItem,
             -> {
+                val scene = rememberMiddleScene(currentItem?.middle)
+                // The plain backdrop stays as it was while a finished one is shown over it
+                val plain = remember { arrayOfNulls<String>(1) }
+                if (currentItem?.middle == null || scene.failed) plain[0] = currentItem?.backdropUrl
+                val plainUrl = plain[0]
                 AsyncImage(
                     model =
                         ImageRequest
                             .Builder(LocalContext.current)
-                            .data(currentItem?.backdropUrl)
+                            .data(plainUrl)
                             // Measures the picture where the logo sits, for the logo's contrast
                             .apply {
-                                currentItem?.backdropUrl?.let { transformations(CornerLogo.measureBackdrop(it)) }
+                                plainUrl?.let { transformations(CornerLogo.measureBackdrop(it)) }
                             }.transitionFactory(CrossFadeFactory(2000.milliseconds))
                             .useExistingImageAsPlaceholder(true)
                             .build(),
                     contentDescription = null,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                )
+
+                MiddleBackdropScene(
+                    scene = scene.shown,
+                    crossfade = 2000.milliseconds,
                     modifier =
                         Modifier
                             .fillMaxSize()
@@ -179,7 +198,7 @@ fun AppScreensaverContent(
                     // Same placement, size and fade as the logo in the paused player
                     CornerLogo(
                         logoUrl = currentItem?.logoUrl,
-                        backdropUrl = currentItem?.backdropUrl,
+                        backdropUrl = scene.shown?.url ?: currentItem?.backdropUrl,
                         onError = { logoError = true },
                         modifier = Modifier.align(Alignment.BottomStart),
                     )
