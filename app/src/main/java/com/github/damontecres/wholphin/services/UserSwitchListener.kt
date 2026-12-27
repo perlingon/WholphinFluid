@@ -89,6 +89,9 @@ class UserSwitchListener
                     if (BuildConfig.DISCOVER_ENABLED) {
                         // Check for seerr server
                         launchIO {
+                            // Drop the previous account's Seerr login first, so a user without
+                            // their own Seerr login doesn't keep using the previous user's.
+                            seerrServerRepository.clear()
                             if (serverPluginInstalled) {
                                 serverPluginApi.fetchSeerrSettings()?.let {
                                     Timber.d("Trying seerr auto login")
