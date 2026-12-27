@@ -153,6 +153,7 @@ class AppUpgradeHandler
             const val VERSION_CODE_PREVIOUS_KEY = "version.previous.code"
             const val VERSION_NAME_CURRENT_KEY = "version.current.name"
             const val VERSION_CODE_CURRENT_KEY = "version.current.code"
+            const val UPSTREAM_UPDATE_URL = "https://api.github.com/repos/damontecres/Wholphin/releases/latest"
         }
 
         /**
@@ -538,6 +539,15 @@ class AppUpgradeHandler
                     -> it.updatePlaybackPreferences { playerBackend = PlayerBackend.EXO_PLAYER }
 
                     else -> it
+                }
+            }
+
+            // Phin: anyone still on upstream Wholphin's update address gets this fork's dev builds instead
+            appPreferences.updateData {
+                if (it.updateUrl == UPSTREAM_UPDATE_URL) {
+                    it.toBuilder().setUpdateUrl(AppPreference.UpdateUrl.defaultValue).build()
+                } else {
+                    it
                 }
             }
 
