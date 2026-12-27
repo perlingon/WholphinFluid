@@ -16,6 +16,7 @@ import com.github.damontecres.wholphin.util.LoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -111,24 +112,41 @@ class SwitchSeerrViewModel
                 val result = results.filter { (url, state) -> state is LoadingState.Success }
                 if (result.isNotEmpty()) {
                     val url = result.keys.first()
-                    when (authMethod) {
-                        SeerrAuthMethod.LOCAL,
-                        SeerrAuthMethod.JELLYFIN,
-                        -> {
-                            seerrServerRepository.addAndChangeServer(
-                                url.toString(),
-                                authMethod,
-                                username,
-                                passwordOrApiKey,
-                            )
-                        }
+                    try {
+                        when (authMethod) {
+                            SeerrAuthMethod.LOCAL,
+                            SeerrAuthMethod.JELLYFIN,
+                            -> {
+                                seerrServerRepository.addAndChangeServer(
+                                    url.toString(),
+                                    authMethod,
+                                    username,
+                                    passwordOrApiKey,
+                                )
+                            }
 
-                        SeerrAuthMethod.API_KEY -> {
-                            seerrServerRepository.addAndChangeServer(
-                                url.toString(),
-                                passwordOrApiKey,
-                            )
+                            SeerrAuthMethod.API_KEY -> {
+                                seerrServerRepository.addAndChangeServer(
+                                    url.toString(),
+                                    passwordOrApiKey,
+                                )
+                            }
                         }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        // Without this the spinner never ends when saving/logging in fails
+                        Timber.w(ex, "Error saving seerr server %s", url)
+                        seerrServerRepository.clear()
+                        val message =
+                            if (ex is ClientException && (ex.statusCode == 401 || ex.statusCode == 403)) {
+                                "Invalid credentials"
+                            } else {
+                                "Could not log in: ${ex.localizedMessage ?: ex.javaClass.simpleName}"
+                            }
+                        showToast(context, message)
+                        _state.update { it.copy(serverConnectionStatus = LoadingState.Error(message, ex)) }
+                        return@launchIO
                     }
                     _state.update { it.copy(serverConnectionStatus = LoadingState.Success) }
                 } else {
