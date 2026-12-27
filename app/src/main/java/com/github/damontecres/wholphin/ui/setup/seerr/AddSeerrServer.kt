@@ -176,7 +176,8 @@ fun AddSeerrServerUsername(
                 .wrapContentSize(),
     ) {
         var url by remember { mutableStateOf(initialUrl) }
-        var username by remember { mutableStateOf(username) }
+        // Keyed on the account's username so it follows a switch of Jellyfin account
+        var username by remember(username) { mutableStateOf(username) }
         var password by remember { mutableStateOf("") }
 
         val focusRequester = remember { FocusRequester() }
