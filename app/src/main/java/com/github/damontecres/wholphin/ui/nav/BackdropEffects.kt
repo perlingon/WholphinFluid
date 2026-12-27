@@ -307,7 +307,7 @@ internal data class RecipePicture(
 
 /**
  * The 16:9 screen the tiles are measured on, laid out so that its [picture] is where the sharp
- * image is: [imageLeft] to [imageRight], as shares of [width], at the top. The background thus
+ * image is: [imageLeft] to [imageRight], as shares of [width], [imageTop] down (in px). The background thus
  * follows the image, wherever a page puts it and whatever its size, like the server's layers do
  */
 internal fun recipeScreen(
@@ -315,11 +315,12 @@ internal fun recipeScreen(
     width: Float,
     imageLeft: Float,
     imageRight: Float,
+    imageTop: Float = 0f,
 ): Rect {
     val across = width * (imageRight - imageLeft) / picture.width
     val down = across * 9f / 16f
     return Rect(
-        Offset(width * imageLeft - picture.left * across, -picture.top * down),
+        Offset(width * imageLeft - picture.left * across, imageTop - picture.top * down),
         Size(across, down),
     )
 }
@@ -451,6 +452,8 @@ internal suspend fun bakeBackdropBackground(
     flatEdgeTintReach: Float,
     imageLeft: Float,
     imageRight: Float,
+    // The image's top, as a share of the height (0 = at the top, as on every page today)
+    imageTop: Float = 0f,
     drawBackground: DrawScope.() -> Unit,
     drawOverlay: DrawScope.() -> Unit,
     groupSmoothRadius: Int,
@@ -523,7 +526,7 @@ internal suspend fun bakeBackdropBackground(
 
             val output = ImageBitmap(width, height)
             val outputSize = Size(width.toFloat(), height.toFloat())
-            val screen = recipeScreen(picture, outputSize.width, imageLeft, imageRight)
+            val screen = recipeScreen(picture, outputSize.width, imageLeft, imageRight, outputSize.height * imageTop)
             CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
                 drawBackground()
                 // Where the image's left or right edge is one flat colour, the colour base takes
@@ -561,7 +564,7 @@ internal suspend fun bakeBackdropBackground(
             }
             if (serverLayers != null && mask?.picture != null) {
                 CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
-                    drawServerLayers(serverLayers, mask.picture, imageLeft, imageRight)
+                    drawServerLayers(serverLayers, mask.picture, imageLeft, imageRight, imageTop)
                 }
             }
             // Three passes. First the tiles marked behind go straight onto the glows. Then the
@@ -818,20 +821,22 @@ internal suspend fun loadServerLayers(
 
 /**
  * Draws the server's layers so that their [picture] rectangle lands where the sharp image is:
- * across the screen from [imageLeft] to [imageRight] (shares of the width), from the top
+ * across the screen from [imageLeft] to [imageRight] (shares of the width), from [imageTop] down
+ * (a share of the height)
  */
 internal fun DrawScope.drawServerLayers(
     layers: List<Pair<ImageBitmap, BackdropLayer>>,
     picture: LayerRect,
     imageLeft: Float,
     imageRight: Float,
+    imageTop: Float = 0f,
 ) {
     val pictureLeft = size.width * imageLeft
     val pictureWidth = size.width * (imageRight - imageLeft)
     layers.forEach { (bitmap, layer) ->
         val scale = pictureWidth / (picture.width * bitmap.width)
         val left = pictureLeft - picture.left * bitmap.width * scale
-        val top = -picture.top * bitmap.height * scale
+        val top = size.height * imageTop - picture.top * bitmap.height * scale
         val dstSize = IntSize((bitmap.width * scale).roundToInt().coerceAtLeast(1), (bitmap.height * scale).roundToInt().coerceAtLeast(1))
         layer.blend.forEach { (mode, opacity) ->
             drawImage(

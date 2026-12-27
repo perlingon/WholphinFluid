@@ -36,8 +36,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /**
- * The sizes the sharp backdrop image is shown in (see FluidLayout.backdropImageWidth). A baked
- * background is made for one of them, so it has to be prepared for the size it will be shown in
+ * The places the sharp backdrop image is shown in, one per kind of page (see BackdropLayouts and
+ * FluidLayout.backdropPlace). A baked background is made for one of them, so it has to be prepared
+ * for the place it will be shown in
  */
 enum class BackdropSize {
     USUAL,
@@ -47,6 +48,9 @@ enum class BackdropSize {
 
     /** The movie page */
     WIDE,
+
+    /** The series page (the library's place unless the recipe has one for it) */
+    SERIES,
     ;
 
     companion object {
@@ -54,6 +58,7 @@ enum class BackdropSize {
         fun of(small: Boolean): BackdropSize =
             when {
                 FluidLayout.wideBackdrop -> WIDE
+                FluidLayout.seriesBackdrop -> SERIES
                 small -> SMALL
                 else -> USUAL
             }

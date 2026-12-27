@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.nav.BackdropDebug
 import com.github.damontecres.wholphin.ui.nav.BackdropRecipe
+import com.github.damontecres.wholphin.ui.nav.BackdropSize
+import com.github.damontecres.wholphin.ui.nav.MaskRequest
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -163,20 +165,6 @@ object BackdropMirrors {
 }
 
 /** The ways the server can finish a backdrop, by what is asked for; null is left to the server */
-private enum class MaskVariant(
-    val fade: String?,
-    val placement: String?,
-) {
-    /** To the right, faded to the left and at the bottom */
-    USUAL(null, null),
-
-    /** To the right with a gap beside it, so that side is faded too */
-    GAP("left,right,bottom", null),
-
-    /** In the middle of a wide screen, as tall as the screen */
-    MIDDLE("left,right", "center"),
-}
-
 @Serializable
 private data class MaskAnswer(
     val version: String? = null,
@@ -320,31 +308,40 @@ class BackdropMaskService
         suspend fun forImageUrl(imageUrl: String?): BackdropMask? {
             if (BackdropDebug.deviceBake) return null
             val (itemId, tag) = parse(imageUrl) ?: return null
-            // Wide screens have a gap beside the picture, so that side is to be faded as well.
-            // Until the server has made that version (or if it cannot) the usual one is used, and
-            // Backdrop fades the side itself
-            if (FluidLayout.hasRightMargin(context.resources.configuration)) {
-                return withTimeoutOrNull(TIMEOUT_MS) {
-                    lookUp(itemId, tag, MaskVariant.GAP) ?: lookUp(itemId, tag, MaskVariant.USUAL)
-                }
-            }
-            return withTimeoutOrNull(TIMEOUT_MS) { lookUp(itemId, tag, MaskVariant.USUAL) }
+            // Which finished picture the page's layout asks for (see BackdropLayout.maskRequests):
+            // with room beside the picture that side is faded as well. Until the server has made
+            // that version (or if it cannot) the usual one is used, and Backdrop fades the side itself
+            val requests = FluidLayout.maskRequests(context, BackdropSize.current())
+            return firstOf(itemId, tag, requests)
         }
 
         /**
-         * The backdrop at [imageUrl] finished for the middle of a wide screen, or null when there is
-         * none (see [forImageUrl]) or the screen is not wider than the picture
+         * The backdrop at [imageUrl] finished for the screensaver, from its layout in the recipe
+         * (placement center), or null when there is none (see [forImageUrl]) or the original picture
+         * is to be shown (the screen is no wider than the picture)
          */
         suspend fun forMiddleOfScreen(imageUrl: String?): BackdropMask? {
-            if (BackdropDebug.deviceBake || !FluidLayout.hasRightMargin(context.resources.configuration)) return null
+            if (BackdropDebug.deviceBake) return null
             val (itemId, tag) = parse(imageUrl) ?: return null
-            return withTimeoutOrNull(TIMEOUT_MS) { lookUp(itemId, tag, MaskVariant.MIDDLE) }
+            val requests = FluidLayout.screensaverMaskRequests(context).filter { it.isCenter }
+            return firstOf(itemId, tag, requests)
+        }
+
+        private suspend fun firstOf(
+            itemId: String,
+            tag: String,
+            requests: List<MaskRequest>,
+        ): BackdropMask? {
+            if (requests.isEmpty()) return null
+            return withTimeoutOrNull(TIMEOUT_MS) {
+                requests.firstNotNullOfOrNull { lookUp(itemId, tag, it) }
+            }
         }
 
         private suspend fun lookUp(
             itemId: String,
             tag: String,
-            variant: MaskVariant,
+            variant: MaskRequest,
         ): BackdropMask? {
             val key = "$itemId/$tag/$variant"
             val now = System.currentTimeMillis()
@@ -375,7 +372,7 @@ class BackdropMaskService
         private fun fetch(
             itemId: String,
             tag: String,
-            variant: MaskVariant,
+            variant: MaskRequest,
             key: String,
         ): BackdropMask? {
             val base = api.baseUrl?.toHttpUrlOrNull() ?: return null
@@ -387,8 +384,7 @@ class BackdropMaskService
                     .addPathSegment(itemId)
                     .setQueryParameter("tag", tag)
                     .apply {
-                        variant.fade?.let { setQueryParameter("fade", it) }
-                        variant.placement?.let { setQueryParameter("placement", it) }
+                        variant.query.forEach { (name, value) -> setQueryParameter(name, value) }
                     }.build()
             return try {
                 okHttpClient
@@ -404,7 +400,7 @@ class BackdropMaskService
                         val answer = runCatching { json.decodeFromString<MaskAnswer>(body) }.getOrNull()
                         val now = System.currentTimeMillis()
                         // An older server passes over the placement and answers with the usual picture
-                        val placed = variant.placement == null || answer?.placement == variant.placement
+                        val placed = !variant.isCenter || answer?.placement == variant.placement
                         val found = answer?.takeIf { res.isSuccessful && it.version != null && placed }
                         val version = found?.version
                         if (found != null && version != null) {
@@ -445,7 +441,7 @@ class BackdropMaskService
                                 )
                             cache[key] = Entry.Found(mask)
                             // A picture in the middle is never mirrored, which says nothing about the cards
-                            if (variant != MaskVariant.MIDDLE) {
+                            if (!variant.isCenter) {
                                 Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
                             }
                             mask
