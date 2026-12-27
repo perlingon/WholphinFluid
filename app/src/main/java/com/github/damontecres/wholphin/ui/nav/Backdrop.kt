@@ -34,13 +34,17 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
@@ -608,6 +612,8 @@ fun Backdrop(
                 screen: Size,
                 origin: Offset,
                 mode: BlendMode,
+                // Used instead of every vignette's own blend mode, see the sharp image below
+                force: BlendMode? = null,
             ) {
                 val diagonal = sqrt(screen.width * screen.width + screen.height * screen.height)
                 vignettes.forEach { vignette ->
@@ -636,7 +642,7 @@ fun Backdrop(
                                 ),
                             topLeft = Offset(left, 0f),
                             size = Size(right - left, size.height),
-                            blendMode = if (vignette.blendMode == BlendMode.SrcOver) mode else vignette.blendMode,
+                            blendMode = force ?: if (vignette.blendMode == BlendMode.SrcOver) mode else vignette.blendMode,
                         )
                     }
                 }
@@ -1161,17 +1167,22 @@ fun Backdrop(
             // width does not load it again
             val maskedWidth = (ceil(screenWidthPx * 0.8f / 100f) * 100).toInt()
             val sharpSource = sharpMask?.imageUrl(maskedWidth) ?: sharpOriginal
+            // A finished picture carries its own mask and any other gets the fades below, so one
+            // kind never crossfades from the other: the old one would show with hard edges
+            val loadedIsMasked = remember { BooleanArray(1) }
+            val sameKind = remember(sharpSource) { loadedIsMasked[0] == (sharpMask != null) }
             AsyncImage(
                 model =
                     ImageRequest
                         .Builder(LocalContext.current)
                         .data(sharpSource)
                         .memoryCacheKeyExtra("retry", imageRetry.intValue.toString())
-                        .useExistingImageAsPlaceholder(bakeBackground || useExistingImageAsPlaceholder)
+                        .useExistingImageAsPlaceholder(sameKind && (bakeBackground || useExistingImageAsPlaceholder))
                         .transitionFactory(CrossFadeFactory(imageFade))
                         .build(),
                 onSuccess = {
                     val loaded = it.result.request.data as? String
+                    loadedIsMasked[0] = sharpMask != null
                     // Reported by the image's own URL, also when the finished version was shown
                     loadedImageUrl.value = if (loaded != null && loaded == sharpSource) sharpOriginal else loaded
                 },
@@ -1203,21 +1214,55 @@ fun Backdrop(
                         }.drawWithContent {
                             val start = if (isRtl) size.width else 0f
                             drawContent()
-                            // The same vignette as on the background, continued over the image.
-                            // SrcAtop darkens only the image itself, not the empty box around it
-                            vignette(
-                                screen = Size(screenWidthPx, screenHeightPx),
-                                origin =
-                                    Offset(
-                                        if (isRtl) {
-                                            imageEdgeMargin.toPx()
-                                        } else {
-                                            screenWidthPx - size.width - imageEdgeMargin.toPx()
-                                        },
-                                        0f,
-                                    ),
-                                mode = BlendMode.SrcAtop,
-                            )
+                            // The same vignette as on the background, continued over the image
+                            val vignetteScreen = Size(screenWidthPx, screenHeightPx)
+                            val vignetteOrigin =
+                                Offset(
+                                    if (isRtl) {
+                                        imageEdgeMargin.toPx()
+                                    } else {
+                                        screenWidthPx - size.width - imageEdgeMargin.toPx()
+                                    },
+                                    0f,
+                                )
+                            if (sharpMask == null) {
+                                // Darkens the empty parts of the box too; the fades below cut them away
+                                vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop)
+                            } else if (vignettes.isNotEmpty()) {
+                                // The picture is already see-through where it fades, and Overlay
+                                // would paint those parts dark, showing the box as a rectangle.
+                                // So the same result is put together without touching the alpha:
+                                // Overlay with black turns a colour c into max(0, 2c - 1). The
+                                // picture keeps its share outside the vignette, and a copy with
+                                // those colours adds the share inside it. Made for one vignette
+                                // that uses Overlay, as sideShade does
+                                vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop, force = BlendMode.DstOut)
+                                val shaded =
+                                    Paint().apply {
+                                        blendMode = BlendMode.Plus
+                                        colorFilter = ColorFilter.colorMatrix(OverlayBlack)
+                                    }
+                                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), shaded)
+                                drawContent()
+                                vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop, force = BlendMode.DstIn)
+                                drawContext.canvas.restore()
+                            }
+                            // The server's mask leaves the outer side whole, as it expects the
+                            // picture to reach the screen's edge. On wide screens there is a gap
+                            // there (see FluidLayout.rightMargin), so that side is faded here
+                            if (sharpMask != null && imageEdgeMargin > 0.dp) {
+                                val outerFadeStart = 0.94f
+                                drawRect(
+                                    brush =
+                                        Brush.horizontalGradient(
+                                            outerFadeStart to Color.Black,
+                                            1f to Color.Transparent,
+                                            startX = start,
+                                            endX = size.width - start,
+                                        ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
                             // The image's mask, written like CSS gradient stops: each line is
                             // "position to opacity", where position is the share of the way
                             // across (0f = 0%, 1f = 100%) and opacity is how visible the image is
@@ -1493,6 +1538,13 @@ fun Backdrop(
                 },
     )
 }
+
+// What BlendMode.Overlay with black does to a colour: c becomes 2c - 1, never below 0
+private val OverlayBlack =
+    ColorMatrix().apply {
+        setToScale(2f, 2f, 2f, 1f)
+        for (row in 0..2) this[row, 4] = -255f
+    }
 
 /**
  * One vignette: see the list of them in [Backdrop] for what the values mean
