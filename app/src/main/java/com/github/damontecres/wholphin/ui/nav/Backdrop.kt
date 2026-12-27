@@ -1257,11 +1257,11 @@ fun Backdrop(
                                 map { (position, opacity) -> position to Color.Black.copy(alpha = opacity) }
                                     .toTypedArray()
 
-                            // The finished version from the server has its mask already, but that
-                            // leaves the outer side whole, as it expects the picture to reach the
-                            // screen's edge. On wide screens there is a gap there (see
-                            // FluidLayout.rightMargin), so that side is then faded here too
-                            if (sharpMask == null || imageEdgeMargin > 0.dp) {
+                            // The finished version from the server has its mask already. On wide
+                            // screens there is a gap by the outer side (see FluidLayout.rightMargin)
+                            // and the server fades that side as well, once it has made such a
+                            // version. The usual one leaves it whole, so it is then faded here
+                            if (sharpMask == null || (imageEdgeMargin > 0.dp && !sharpMask.outerSideFaded)) {
                                 // Whether the image's edge facing the screen edge is one flat colour.
                                 // The fades on that side are then much narrower, since the colour base
                                 // already carries that colour onwards

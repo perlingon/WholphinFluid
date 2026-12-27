@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.theme
 
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -31,8 +32,9 @@ val LocalHeadlineInset = compositionLocalOf<Dp?> { null }
 object FluidLayout {
     // Width beyond a 16:9 shape; vw is the screen width and vh the screen height
     @Composable
-    private fun extraWidth(): Dp {
-        val configuration = LocalConfiguration.current
+    private fun extraWidth(): Dp = extraWidth(LocalConfiguration.current)
+
+    private fun extraWidth(configuration: Configuration): Dp {
         val vw = configuration.screenWidthDp.dp
         val vh = configuration.screenHeightDp.dp
         return (vw - vh * (16f / 9f)).coerceAtLeast(0.dp)
@@ -68,13 +70,21 @@ object FluidLayout {
      * Gap between the backdrop image and the right edge of the screen, worked out the same way
      */
     @Composable
-    fun rightMargin(): Dp {
-        val vw = LocalConfiguration.current.screenWidthDp.dp
+    fun rightMargin(): Dp = rightMargin(LocalConfiguration.current)
+
+    /**
+     * Whether there is a gap between the backdrop image and the right edge of the screen, for code
+     * outside of composition. Without one the image reaches the edge or goes past it
+     */
+    fun hasRightMargin(configuration: Configuration): Boolean = rightMargin(configuration) > 0.dp
+
+    private fun rightMargin(configuration: Configuration): Dp {
+        val vw = configuration.screenWidthDp.dp
         val rightShare = 0.2f
         val rightMin = vw * -0.6f
         val rightMax = vw * 0.33f
         val pushRight = vw * 0.04f
-        return (extraWidth() * rightShare - pushRight).coerceIn(rightMin, rightMax)
+        return (extraWidth(configuration) * rightShare - pushRight).coerceIn(rightMin, rightMax)
     }
 
     /**
