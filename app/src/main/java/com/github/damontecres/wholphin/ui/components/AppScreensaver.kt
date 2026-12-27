@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -57,6 +58,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
+import com.github.damontecres.wholphin.ui.nav.FilmGrain
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -192,6 +194,17 @@ fun AppScreensaverContent(
                                 scaleY = scale
                             },
                 )
+
+                // The same grain as on the app's backdrops, not scaled along with the picture
+                val grain =
+                    animateFloatAsState(
+                        targetValue = if (scene.shown != null) 1f else 0f,
+                        animationSpec = tween(2000),
+                        label = "screensaver_grain",
+                    )
+                if (scene.shown != null || grain.value > 0f) {
+                    FilmGrain(picture = scene.shown?.url, strength = { grain.value })
+                }
 
                 var logoError by remember(currentItem) { mutableStateOf(false) }
                 if (!logoError) {

@@ -1402,60 +1402,8 @@ fun Backdrop(
                             }
                         },
             )
-            // Film grain over everything: the baked background and the sharp image.
-            // It has to be drawn at full screen resolution, so it is its own layer on top and
-            // cannot be part of the small baked image
-            val grainOpacity = 0.3f // strength: 0 = none
-            val grainSize = 0.28f // size of one grain in screen pixels: higher = coarser
-            val grainContrast = 0.35f // range of greys: 0 = all neutral (no grain), 1 = black to white
-            // how much the grain gathers into uneven patches: 0 = evenly fine, 1 = all patches
-            val grainClumping = 0.45f
-            val grainBlendMode = BlendMode.Softlight
-            val grainBrush =
-                remember(grainContrast, grainClumping) {
-                    ShaderBrush(
-                        ImageShader(
-                            grainTile(grainContrast, grainClumping),
-                            TileMode.Repeated,
-                            TileMode.Repeated,
-                        ),
-                    )
-                }
-            // The pattern is moved to a new random position whenever a new backdrop arrives, so
-            // each backdrop gets what looks like fresh grain at no extra cost
-            val grainShift = remember { mutableStateOf(Offset.Zero) }
-            val grainBackdrop = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl
-            LaunchedEffect(grainBackdrop) {
-                if (grainBackdrop != null) {
-                    grainShift.value =
-                        Offset(
-                            Random.nextFloat() * GRAIN_TILE_SIZE,
-                            Random.nextFloat() * GRAIN_TILE_SIZE,
-                        )
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            if (grainOpacity > 0f) {
-                                val grain = grainSize.coerceAtLeast(0.25f)
-                                val shift = grainShift.value
-                                scale(scaleX = grain, scaleY = grain, pivot = Offset.Zero) {
-                                    translate(left = -shift.x, top = -shift.y) {
-                                        drawRect(
-                                            brush = grainBrush,
-                                            topLeft = shift,
-                                            size = Size(size.width / grain, size.height / grain),
-                                            alpha = grainOpacity.coerceIn(0f, 1f),
-                                            blendMode = grainBlendMode,
-                                        )
-                                    }
-                                }
-                            }
-                        },
-            )
+            // Film grain over everything: the baked background and the sharp image
+            FilmGrain(picture = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
         }
     }
     // While the nav drawer is open the whole backdrop darkens, background and image together, so
@@ -1472,6 +1420,73 @@ fun Backdrop(
                 .fillMaxSize()
                 .drawBehind {
                     if (drawerDim > 0f) drawRect(color = Color.Black, alpha = drawerDim.coerceIn(0f, 1f))
+                },
+    )
+}
+
+/**
+ * Film grain over everything drawn before it in the same box.
+ * It has to be drawn at full screen resolution, so it is its own layer on top and
+ * cannot be part of the small baked image
+ *
+ * @param picture the address of the picture under it; each new one gets fresh grain
+ * @param strength 1 = as strong as usual, 0 = none
+ */
+@Composable
+internal fun FilmGrain(
+    picture: String?,
+    modifier: Modifier = Modifier,
+    strength: () -> Float = { 1f },
+) {
+    val grainOpacity = 0.3f // strength: 0 = none
+    val grainSize = 0.28f // size of one grain in screen pixels: higher = coarser
+    val grainContrast = 0.35f // range of greys: 0 = all neutral (no grain), 1 = black to white
+    // how much the grain gathers into uneven patches: 0 = evenly fine, 1 = all patches
+    val grainClumping = 0.45f
+    val grainBlendMode = BlendMode.Softlight
+    val grainBrush =
+        remember(grainContrast, grainClumping) {
+            ShaderBrush(
+                ImageShader(
+                    grainTile(grainContrast, grainClumping),
+                    TileMode.Repeated,
+                    TileMode.Repeated,
+                ),
+            )
+        }
+    // The pattern is moved to a new random position whenever a new backdrop arrives, so
+    // each backdrop gets what looks like fresh grain at no extra cost
+    val grainShift = remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(picture) {
+        if (picture != null) {
+            grainShift.value =
+                Offset(
+                    Random.nextFloat() * GRAIN_TILE_SIZE,
+                    Random.nextFloat() * GRAIN_TILE_SIZE,
+                )
+        }
+    }
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val opacity = (grainOpacity * strength()).coerceIn(0f, 1f)
+                    if (opacity > 0f) {
+                        val grain = grainSize.coerceAtLeast(0.25f)
+                        val shift = grainShift.value
+                        scale(scaleX = grain, scaleY = grain, pivot = Offset.Zero) {
+                            translate(left = -shift.x, top = -shift.y) {
+                                drawRect(
+                                    brush = grainBrush,
+                                    topLeft = shift,
+                                    size = Size(size.width / grain, size.height / grain),
+                                    alpha = opacity,
+                                    blendMode = grainBlendMode,
+                                )
+                            }
+                        }
+                    }
                 },
     )
 }
