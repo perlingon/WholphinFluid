@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -57,6 +58,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
+import com.github.damontecres.wholphin.ui.nav.FilmGrain
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -88,6 +90,8 @@ sealed interface ScreensaverItem {
         val backdropUrl: String,
         val logoUrl: String?,
         val title: String,
+        // Shown instead of the plain backdrop on wide screens, when the server has made it
+        val middle: MiddleBackdrop? = null,
     ) : ScreensaverItem
 }
 
@@ -153,14 +157,19 @@ fun AppScreensaverContent(
             null,
             is ScreensaverItem.CurrentItem,
             -> {
+                val scene = rememberMiddleScene(currentItem?.middle)
+                // The plain backdrop stays as it was while a finished one is shown over it
+                val plain = remember { arrayOfNulls<String>(1) }
+                if (currentItem?.middle == null || scene.failed) plain[0] = currentItem?.backdropUrl
+                val plainUrl = plain[0]
                 AsyncImage(
                     model =
                         ImageRequest
                             .Builder(LocalContext.current)
-                            .data(currentItem?.backdropUrl)
+                            .data(plainUrl)
                             // Measures the picture where the logo sits, for the logo's contrast
                             .apply {
-                                currentItem?.backdropUrl?.let { transformations(CornerLogo.measureBackdrop(it)) }
+                                plainUrl?.let { transformations(CornerLogo.measureBackdrop(it)) }
                             }.transitionFactory(CrossFadeFactory(2000.milliseconds))
                             .useExistingImageAsPlaceholder(true)
                             .build(),
@@ -174,12 +183,35 @@ fun AppScreensaverContent(
                             },
                 )
 
+                MiddleBackdropScene(
+                    scene = scene.shown,
+                    crossfade = 2000.milliseconds,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                )
+
+                // The same grain as on the app's backdrops, not scaled along with the picture
+                val grain =
+                    animateFloatAsState(
+                        targetValue = if (scene.shown != null) 1f else 0f,
+                        animationSpec = tween(2000),
+                        label = "screensaver_grain",
+                    )
+                if (scene.shown != null || grain.value > 0f) {
+                    FilmGrain(picture = scene.shown?.url, strength = { grain.value })
+                }
+
                 var logoError by remember(currentItem) { mutableStateOf(false) }
                 if (!logoError) {
                     // Same placement, size and fade as the logo in the paused player
                     CornerLogo(
                         logoUrl = currentItem?.logoUrl,
-                        backdropUrl = currentItem?.backdropUrl,
+                        backdropUrl = scene.shown?.url ?: currentItem?.backdropUrl,
                         onError = { logoError = true },
                         modifier = Modifier.align(Alignment.BottomStart),
                     )

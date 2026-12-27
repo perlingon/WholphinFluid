@@ -795,7 +795,7 @@ internal enum class ImageEdge { LEFT, BOTTOM, RIGHT }
  * The server's background layers for [mask], decoded once each, or null when there are none or
  * any of them could not be loaded
  */
-private suspend fun loadServerLayers(
+internal suspend fun loadServerLayers(
     context: Context,
     mask: BackdropMask,
 ): List<Pair<ImageBitmap, BackdropLayer>>? {
@@ -820,7 +820,7 @@ private suspend fun loadServerLayers(
  * Draws the server's layers so that their [picture] rectangle lands where the sharp image is:
  * across the screen from [imageLeft] to [imageRight] (shares of the width), from the top
  */
-private fun DrawScope.drawServerLayers(
+internal fun DrawScope.drawServerLayers(
     layers: List<Pair<ImageBitmap, BackdropLayer>>,
     picture: LayerRect,
     imageLeft: Float,

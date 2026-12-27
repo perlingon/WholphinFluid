@@ -177,34 +177,9 @@ fun Backdrop(
         animationSpec = tween(1250),
         label = "dynamic_backdrop_tertiary",
     )
-    // Strength of the colour glows behind the image: 1 = upstream's look, higher = more colour.
-    // Kept local so Live Edit picks up changes
-    // The theme scales this: full strength on Vivid, down to a fraction on Darkest
-    val glowIntensity = 5.1f * LocalFluidTheme.current.glow
+    val themeGlow = LocalFluidTheme.current.glow
 
-    // Brightest a glow colour may be, 0 to 1 (1 = no cap). Brighter colours are darkened down
-    // to this, keeping their hue and saturation, so a white or yellow poster cannot wash the
-    // background out
-    val glowMaxBrightness = 0.9f
-    // Darkest a glow colour may be, 0 to 1 (0 = no cap). Darker colours are lifted up to this,
-    // keeping their hue and saturation, so a near-black poster still gives a hint of colour
-    val glowMinBrightness = 0.05f
-
-    fun Color.capped(): Color {
-        if (!isSpecified) return this
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(toArgb(), hsv)
-        // Pure black (from a black and white image) stays black
-        if (hsv[1] == 0f && hsv[2] == 0f) return this
-        val low = glowMinBrightness.coerceIn(0f, 1f)
-        val high = glowMaxBrightness.coerceIn(low, 1f)
-        val capped = hsv[2].coerceIn(low, high)
-        if (capped == hsv[2]) return this
-        hsv[2] = capped
-        return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
-    }
-
-    fun Color.intensified() = if (isSpecified) capped().copy(alpha = (alpha * glowIntensity).coerceIn(0f, 1f)) else this
+    fun Color.intensified() = glowColor(this, themeGlow)
     val glowPrimary = animPrimary.intensified()
     val glowSecondary = animSecondary.intensified()
     val glowTertiary = animTertiary.intensified()
@@ -215,45 +190,12 @@ fun Backdrop(
         BackdropGlows.tertiary = if (showGlows) glowTertiary else Color.Transparent
     }
 
-    // Paints the theme background and the colour glows in the given colours. Kept as a function
-    // so the same drawing serves the live layers and the baked background image
+    // The same drawing serves the live layers and the baked background image
     fun glowPainter(
         glowPrimary: Color,
         glowSecondary: Color,
         glowTertiary: Color,
-    ): DrawScope.() -> Unit =
-        {
-            drawRect(color = baseBackgroundColor)
-            val start = if (isRtl) size.width else 0f
-            val end = if (isRtl) 0f else size.width
-            // Top Left (Vibrant/Muted)
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(glowSecondary, Color.Transparent),
-                        center = Offset(start, 0f),
-                        radius = size.width * 0.8f,
-                    ),
-            )
-            // Bottom Right (DarkVibrant/DarkMuted)
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(glowPrimary, Color.Transparent),
-                        center = Offset(end, size.height),
-                        radius = size.width * 0.8f,
-                    ),
-            )
-            // Top Right (Under Image - Vibrant/Bright)
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(glowTertiary, Color.Transparent),
-                        center = Offset(end, 0f),
-                        radius = size.width * 0.8f,
-                    ),
-            )
-        }
+    ): DrawScope.() -> Unit = { drawGlowBackground(baseBackgroundColor, glowPrimary, glowSecondary, glowTertiary, isRtl) }
     // Live version, following the animated colours
     val drawGlows = glowPainter(glowPrimary, glowSecondary, glowTertiary)
     // Plain background for when there are no glows to show
@@ -1460,60 +1402,8 @@ fun Backdrop(
                             }
                         },
             )
-            // Film grain over everything: the baked background and the sharp image.
-            // It has to be drawn at full screen resolution, so it is its own layer on top and
-            // cannot be part of the small baked image
-            val grainOpacity = 0.3f // strength: 0 = none
-            val grainSize = 0.28f // size of one grain in screen pixels: higher = coarser
-            val grainContrast = 0.35f // range of greys: 0 = all neutral (no grain), 1 = black to white
-            // how much the grain gathers into uneven patches: 0 = evenly fine, 1 = all patches
-            val grainClumping = 0.45f
-            val grainBlendMode = BlendMode.Softlight
-            val grainBrush =
-                remember(grainContrast, grainClumping) {
-                    ShaderBrush(
-                        ImageShader(
-                            grainTile(grainContrast, grainClumping),
-                            TileMode.Repeated,
-                            TileMode.Repeated,
-                        ),
-                    )
-                }
-            // The pattern is moved to a new random position whenever a new backdrop arrives, so
-            // each backdrop gets what looks like fresh grain at no extra cost
-            val grainShift = remember { mutableStateOf(Offset.Zero) }
-            val grainBackdrop = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl
-            LaunchedEffect(grainBackdrop) {
-                if (grainBackdrop != null) {
-                    grainShift.value =
-                        Offset(
-                            Random.nextFloat() * GRAIN_TILE_SIZE,
-                            Random.nextFloat() * GRAIN_TILE_SIZE,
-                        )
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            if (grainOpacity > 0f) {
-                                val grain = grainSize.coerceAtLeast(0.25f)
-                                val shift = grainShift.value
-                                scale(scaleX = grain, scaleY = grain, pivot = Offset.Zero) {
-                                    translate(left = -shift.x, top = -shift.y) {
-                                        drawRect(
-                                            brush = grainBrush,
-                                            topLeft = shift,
-                                            size = Size(size.width / grain, size.height / grain),
-                                            alpha = grainOpacity.coerceIn(0f, 1f),
-                                            blendMode = grainBlendMode,
-                                        )
-                                    }
-                                }
-                            }
-                        },
-            )
+            // Film grain over everything: the baked background and the sharp image
+            FilmGrain(picture = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
         }
     }
     // While the nav drawer is open the whole backdrop darkens, background and image together, so
@@ -1531,6 +1421,151 @@ fun Backdrop(
                 .drawBehind {
                     if (drawerDim > 0f) drawRect(color = Color.Black, alpha = drawerDim.coerceIn(0f, 1f))
                 },
+    )
+}
+
+/**
+ * Film grain over everything drawn before it in the same box.
+ * It has to be drawn at full screen resolution, so it is its own layer on top and
+ * cannot be part of the small baked image
+ *
+ * @param picture the address of the picture under it; each new one gets fresh grain
+ * @param strength 1 = as strong as usual, 0 = none
+ */
+@Composable
+internal fun FilmGrain(
+    picture: String?,
+    modifier: Modifier = Modifier,
+    strength: () -> Float = { 1f },
+) {
+    val grainOpacity = 0.3f // strength: 0 = none
+    val grainSize = 0.28f // size of one grain in screen pixels: higher = coarser
+    val grainContrast = 0.35f // range of greys: 0 = all neutral (no grain), 1 = black to white
+    // how much the grain gathers into uneven patches: 0 = evenly fine, 1 = all patches
+    val grainClumping = 0.45f
+    val grainBlendMode = BlendMode.Softlight
+    val grainBrush =
+        remember(grainContrast, grainClumping) {
+            ShaderBrush(
+                ImageShader(
+                    grainTile(grainContrast, grainClumping),
+                    TileMode.Repeated,
+                    TileMode.Repeated,
+                ),
+            )
+        }
+    // The pattern is moved to a new random position whenever a new backdrop arrives, so
+    // each backdrop gets what looks like fresh grain at no extra cost
+    val grainShift = remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(picture) {
+        if (picture != null) {
+            grainShift.value =
+                Offset(
+                    Random.nextFloat() * GRAIN_TILE_SIZE,
+                    Random.nextFloat() * GRAIN_TILE_SIZE,
+                )
+        }
+    }
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val opacity = (grainOpacity * strength()).coerceIn(0f, 1f)
+                    if (opacity > 0f) {
+                        val grain = grainSize.coerceAtLeast(0.25f)
+                        val shift = grainShift.value
+                        scale(scaleX = grain, scaleY = grain, pivot = Offset.Zero) {
+                            translate(left = -shift.x, top = -shift.y) {
+                                drawRect(
+                                    brush = grainBrush,
+                                    topLeft = shift,
+                                    size = Size(size.width / grain, size.height / grain),
+                                    alpha = opacity,
+                                    blendMode = grainBlendMode,
+                                )
+                            }
+                        }
+                    }
+                },
+    )
+}
+
+/**
+ * A backdrop's [color] as a glow behind the picture, for a theme with this much glow
+ */
+internal fun glowColor(
+    color: Color,
+    themeGlow: Float,
+): Color {
+    // Strength of the colour glows behind the image: 1 = upstream's look, higher = more colour.
+    // Kept local so Live Edit picks up changes
+    // The theme scales this: full strength on Vivid, down to a fraction on Darkest
+    val glowIntensity = 5.1f * themeGlow
+
+    // Brightest a glow colour may be, 0 to 1 (1 = no cap). Brighter colours are darkened down
+    // to this, keeping their hue and saturation, so a white or yellow poster cannot wash the
+    // background out
+    val glowMaxBrightness = 0.9f
+    // Darkest a glow colour may be, 0 to 1 (0 = no cap). Darker colours are lifted up to this,
+    // keeping their hue and saturation, so a near-black poster still gives a hint of colour
+    val glowMinBrightness = 0.05f
+
+    fun Color.capped(): Color {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(toArgb(), hsv)
+        // Pure black (from a black and white image) stays black
+        if (hsv[1] == 0f && hsv[2] == 0f) return this
+        val low = glowMinBrightness.coerceIn(0f, 1f)
+        val high = glowMaxBrightness.coerceIn(low, 1f)
+        val capped = hsv[2].coerceIn(low, high)
+        if (capped == hsv[2]) return this
+        hsv[2] = capped
+        return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
+    }
+    if (!color.isSpecified) return color
+    return color.capped().copy(alpha = (color.alpha * glowIntensity).coerceIn(0f, 1f))
+}
+
+/**
+ * Paints the theme background and the colour glows (see [glowColor]) on top of it
+ */
+internal fun DrawScope.drawGlowBackground(
+    baseColor: Color,
+    glowPrimary: Color,
+    glowSecondary: Color,
+    glowTertiary: Color,
+    isRtl: Boolean,
+) {
+    drawRect(color = baseColor)
+    val start = if (isRtl) size.width else 0f
+    val end = if (isRtl) 0f else size.width
+    // Top Left (Vibrant/Muted)
+    drawRect(
+        brush =
+            Brush.radialGradient(
+                colors = listOf(glowSecondary, Color.Transparent),
+                center = Offset(start, 0f),
+                radius = size.width * 0.8f,
+            ),
+    )
+    // Bottom Right (DarkVibrant/DarkMuted)
+    drawRect(
+        brush =
+            Brush.radialGradient(
+                colors = listOf(glowPrimary, Color.Transparent),
+                center = Offset(end, size.height),
+                radius = size.width * 0.8f,
+            ),
+    )
+    // Top Right (Under Image - Vibrant/Bright)
+    drawRect(
+        brush =
+            Brush.radialGradient(
+                colors = listOf(glowTertiary, Color.Transparent),
+                center = Offset(end, 0f),
+                radius = size.width * 0.8f,
+            ),
     )
 }
 
