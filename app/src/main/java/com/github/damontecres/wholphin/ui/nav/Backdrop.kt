@@ -302,6 +302,10 @@ fun Backdrop(
             // background on top of the colour glows. They are drawn in order, each one blending
             // with everything before it. They only exist when the background is baked.
             //
+            // They are placed on a 16:9 screen which is laid out so that its picture is where the
+            // image is (see recipeScreen), so they follow the image on every page and screen.
+            // "The screen" below is that one
+            //
             // Every tile has the same settings, and any it does not mention keep their default:
             // - left: where the tile's left edge sits across the screen, as a share of its width
             //     0f = at the screen's left edge, 0.5f = halfway across,
@@ -527,6 +531,7 @@ fun Backdrop(
             // background baked on the device matches the server's; the values in this file are
             // only the fallback
             val recipe = rememberBackdropRecipe()
+            val recipePicture = recipe?.picture ?: RecipePicture()
             val tiles =
                 (
                     recipe?.tiles
@@ -691,7 +696,7 @@ fun Backdrop(
                     recipe?.groupLayers
                         ?: listOf(BlendMode.Overlay to 1f, BlendMode.Softlight to 0.9f, BlendMode.SrcOver to 0.9f)
                 val groupOpacity = 1f
-                // Rounded fade around the group: an ellipse on the screen, solid in the middle and
+                // Rounded fade around the group: an ellipse on the tiles' 16:9 screen, solid in the middle and
                 // fading out towards its rim on every side; outside it the group is left out.
                 // Applied to the blurred group before it is blended. Stops are "position to
                 // opacity", from the centre (0f) out to the rim (1f)
@@ -705,23 +710,22 @@ fun Backdrop(
                         0.6f to 0.2f,
                         1f to 0.1f,
                     )
-                // Centre of the ellipse, as shares of the screen's width and height, measured from
-                // the inner edge (the side with the rows and text)
+                // Centre of the ellipse, as shares of that screen's width and height
                 val groupFadeCenterX = recipeFade?.centerX ?: 1f
                 val groupFadeCenterY = recipeFade?.centerY ?: 0.3f
                 // Size of the ellipse from its centre to its rim, as shares of the screen's width
                 // and height. 0.5f, 0.5f with the centre in the middle just touches the screen's edges
                 val groupFadeWidth = recipeFade?.width ?: 1f
                 val groupFadeHeight = recipeFade?.height ?: 1.2f
-                val groupMask: DrawScope.() -> Unit = {
+                val groupMask: DrawScope.(Rect) -> Unit = { screen ->
                     if (showGroupFade) {
                         val center =
                             Offset(
-                                if (isRtl) size.width * (1f - groupFadeCenterX) else size.width * groupFadeCenterX,
-                                size.height * groupFadeCenterY,
+                                screen.left + screen.width * groupFadeCenterX,
+                                screen.top + screen.height * groupFadeCenterY,
                             )
-                        val radiusX = (size.width * groupFadeWidth).coerceAtLeast(1f)
-                        val radiusY = (size.height * groupFadeHeight).coerceAtLeast(1f)
+                        val radiusX = (screen.width * groupFadeWidth).coerceAtLeast(1f)
+                        val radiusY = (screen.height * groupFadeHeight).coerceAtLeast(1f)
                         // A circle squashed to the ellipse's height. The rectangle covers the whole
                         // screen, so everything outside the ellipse is cleared too
                         val stretch = radiusY / radiusX
@@ -768,6 +772,7 @@ fun Backdrop(
                         listOf(primary, secondary, tertiary, baseBackgroundColor),
                         listOf(glows, isRtl, bakeWidth, bakeHeight),
                         tiles,
+                        recipePicture,
                         listOf(
                             flatEdgeStrip,
                             flatEdgeTolerance,
@@ -807,6 +812,7 @@ fun Backdrop(
                         layoutDirection = layoutDirection,
                         imageAspect = imageAspect,
                         tiles = tiles,
+                        picture = recipePicture,
                         flatEdgeStrip = flatEdgeStrip / 1920f,
                         flatEdgeTolerance = flatEdgeTolerance,
                         flatEdgeDarkLevel = flatEdgeDarkLevel,
