@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
+import com.github.damontecres.wholphin.ui.nav.BackdropDebug
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -122,6 +123,7 @@ object BackdropMirrors {
 
     /** Whether the backdrop at [imageUrl] (a Jellyfin backdrop URL) is to be shown mirrored */
     fun isMirrored(imageUrl: String?): Boolean {
+        if (BackdropDebug.deviceBake) return false
         refresh()
         val tag = BackdropMaskService.parse(imageUrl)?.second ?: return false
         return tag in tags
@@ -243,6 +245,7 @@ class BackdropMaskService
          * (not made yet, not a backdrop, no plugin, or the server did not answer in time)
          */
         suspend fun forImageUrl(imageUrl: String?): BackdropMask? {
+            if (BackdropDebug.deviceBake) return null
             val (itemId, tag) = parse(imageUrl) ?: return null
             val key = "$itemId/$tag"
             val now = System.currentTimeMillis()

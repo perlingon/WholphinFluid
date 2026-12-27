@@ -26,6 +26,11 @@ object BackdropDebug {
     // its reflection tiles were left out of the background. Points out of the image
     val showFlatEdges = false
 
+    // Ignores the server's finished backdrops and background layers (Backdrops Enhanced plugin):
+    // the sharp image is faded here, the background is baked here from the recipe, and cards
+    // are not mirrored. To compare with the server, or to tune the tiles on the device
+    val deviceBake = false
+
     // Baking without any smoothing is debugNoSmoothing in Backdrop.kt, next to bakeSmooth, so
     // Live Edit picks it up
 }

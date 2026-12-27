@@ -805,33 +805,12 @@ private fun DrawScope.drawServerLayers(
                 dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
                 dstSize = dstSize,
                 alpha = opacity,
-                blendMode = cssBlendMode(mode),
+                blendMode = cssBlend(mode),
                 filterQuality = FilterQuality.Low,
             )
         }
     }
 }
-
-/** A CSS mix-blend-mode name as a Compose blend mode; unknown names draw normally */
-private fun cssBlendMode(name: String): BlendMode =
-    when (name.lowercase()) {
-        "multiply" -> BlendMode.Multiply
-        "screen" -> BlendMode.Screen
-        "overlay" -> BlendMode.Overlay
-        "darken" -> BlendMode.Darken
-        "lighten" -> BlendMode.Lighten
-        "color-dodge" -> BlendMode.ColorDodge
-        "color-burn" -> BlendMode.ColorBurn
-        "hard-light" -> BlendMode.Hardlight
-        "soft-light" -> BlendMode.Softlight
-        "difference" -> BlendMode.Difference
-        "exclusion" -> BlendMode.Exclusion
-        "hue" -> BlendMode.Hue
-        "saturation" -> BlendMode.Saturation
-        "color" -> BlendMode.Color
-        "luminosity" -> BlendMode.Luminosity
-        else -> BlendMode.SrcOver
-    }
 
 // The server's finished versions of recently baked images, by the image's own URL, so the sharp
 // image can show the finished one once its background is ready
