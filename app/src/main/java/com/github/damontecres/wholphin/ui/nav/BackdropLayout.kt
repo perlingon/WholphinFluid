@@ -209,7 +209,11 @@ internal data class BackdropLayout(
         private fun JsonObject.number(key: String): Float? = (this[key] as? JsonPrimitive)?.floatOrNull
 
         private fun JsonObject.text(key: String): String? =
-            (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+            (this[key] as? JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.content
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
     }
 }
 

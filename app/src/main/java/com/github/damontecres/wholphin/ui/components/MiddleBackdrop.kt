@@ -87,7 +87,9 @@ data class MiddleBackdrop(
                 // As wide as the screensaver's layout makes it (as tall as the screen in today's recipe)
                 val metrics = context.resources.displayMetrics
                 val place = FluidLayout.screensaverPlace(context)
-                val screenWidthDp = context.resources.configuration.screenWidthDp.coerceAtLeast(1)
+                val screenWidthDp =
+                    context.resources.configuration.screenWidthDp
+                        .coerceAtLeast(1)
                 val widthPx = (metrics.widthPixels * place.width.value / screenWidthDp).roundToInt()
                 val url = mask.imageUrl(widthPx.coerceAtLeast(1))
                 val request =

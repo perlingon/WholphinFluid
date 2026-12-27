@@ -66,11 +66,19 @@ class BackdropLayoutTest {
                 assertSame(expected.width, actual.width)
                 assertSame(expected.right, actual.right)
                 assertSame(expected.top, actual.top)
-                assertFalse(bundled.layouts.of(size).mask.isOn)
+                assertFalse(
+                    bundled.layouts
+                        .of(size)
+                        .mask.isOn,
+                )
             }
             assertSame(
-                BackdropLayouts.DEFAULT.screensaver.place(vw, vh).width,
-                bundled.layouts.screensaver.place(vw, vh).width,
+                BackdropLayouts.DEFAULT.screensaver
+                    .place(vw, vh)
+                    .width,
+                bundled.layouts.screensaver
+                    .place(vw, vh)
+                    .width,
             )
         }
     }

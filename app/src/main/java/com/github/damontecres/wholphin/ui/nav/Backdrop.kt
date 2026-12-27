@@ -519,8 +519,7 @@ fun Backdrop(
 
             // Where the image's edges sit across the screen, as shares of its width, and its top
             // down the screen, as a share of its height
-            fun imageLeftShare(place: BackdropPlace) =
-                if (isRtl) place.right / vw else 1f - (place.right + place.width) / vw
+            fun imageLeftShare(place: BackdropPlace) = if (isRtl) place.right / vw else 1f - (place.right + place.width) / vw
 
             fun imageRightShare(place: BackdropPlace) = imageLeftShare(place) + place.width / vw
 
