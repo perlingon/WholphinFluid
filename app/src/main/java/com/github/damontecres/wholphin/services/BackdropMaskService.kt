@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.services
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -7,6 +11,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -44,6 +49,46 @@ data class BackdropMask(
             .setQueryParameter("width", width.coerceAtLeast(1).toString())
             .build()
             .toString()
+}
+
+@Serializable
+private data class MaskList(
+    val mirrored: List<String> = emptyList(),
+)
+
+/**
+ * Which backdrops the server shows mirrored, by Jellyfin image tag. Cards show backdrops without
+ * the mask but mirrored the same way, so a card and its page backdrop face the same direction.
+ * Backed by Compose state, so cards flip as soon as the list arrives
+ */
+object BackdropMirrors {
+    private var tags by mutableStateOf<Set<String>>(emptySet())
+
+    // Set by BackdropMaskService: asks the server for the list again when it is due
+    internal var refresh: () -> Unit = {}
+
+    /** Whether the backdrop at [imageUrl] (a Jellyfin backdrop URL) is to be shown mirrored */
+    fun isMirrored(imageUrl: String?): Boolean {
+        refresh()
+        val tag = BackdropMaskService.parse(imageUrl)?.second ?: return false
+        return tag in tags
+    }
+
+    internal fun set(mirrored: Set<String>) {
+        tags = mirrored
+    }
+
+    internal fun add(
+        tag: String,
+        mirrored: Boolean,
+    ) {
+        val now = tags
+        if (mirrored && tag !in now) {
+            tags = now + tag
+        } else if (!mirrored && tag in now) {
+            tags = now - tag
+        }
+    }
 }
 
 @Serializable
@@ -91,6 +136,45 @@ class BackdropMaskService
         // Until when the server is taken to have no such plugin (its 404 carried no status)
         @Volatile
         private var noPluginUntil = 0L
+
+        // When the list of mirrored backdrops was last asked for, see BackdropMirrors
+        @Volatile
+        private var listAskedAt = 0L
+
+        init {
+            BackdropMirrors.refresh = {
+                val now = System.currentTimeMillis()
+                if (now - listAskedAt > LIST_REFRESH_MS && now >= noPluginUntil && api.baseUrl != null) {
+                    listAskedAt = now
+                    scope.launch { fetchList() }
+                }
+            }
+        }
+
+        private fun fetchList() {
+            val base = api.baseUrl?.toHttpUrlOrNull() ?: return
+            val url =
+                base
+                    .newBuilder()
+                    .addPathSegment("BackdropPicker")
+                    .addPathSegment("Masks")
+                    .build()
+            try {
+                okHttpClient.newCall(Request.Builder().url(url).get().build()).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val list = json.decodeFromString<MaskList>(res.body.string())
+                        Snapshot.withMutableSnapshot { BackdropMirrors.set(list.mirrored.toSet()) }
+                    } else if (res.code == 404) {
+                        // No plugin (or masks off): asked again after a while
+                        noPluginUntil = System.currentTimeMillis() + NO_PLUGIN_MS
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w("Backdrop mirror list failed: %s", e.message)
+                // Asked again soon rather than after the full refresh time
+                listAskedAt = System.currentTimeMillis() - LIST_REFRESH_MS + RETRY_SOON_MS
+            }
+        }
 
         /**
          * The finished backdrop for [imageUrl], a Jellyfin backdrop URL, or null when there is none
@@ -152,6 +236,7 @@ class BackdropMaskService
                                         .build(),
                             )
                         cache[key] = Entry.Found(mask)
+                        Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
                         mask
                     } else {
                         val status = answer?.status
@@ -185,6 +270,7 @@ class BackdropMaskService
             private const val RETRY_SOON_MS = 2 * 60_000L
             private const val RETRY_LATER_MS = 30 * 60_000L
             private const val NO_PLUGIN_MS = 30 * 60_000L
+            private const val LIST_REFRESH_MS = 30 * 60_000L
 
             /**
              * Item id and image tag of a Jellyfin backdrop URL (`/Items/{id}/Images/Backdrop[/{n}]?tag=`),

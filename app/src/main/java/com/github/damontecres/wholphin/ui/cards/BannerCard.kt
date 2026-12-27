@@ -220,7 +220,7 @@ fun BannerCard(
                     contentScale = if (cardImage.isChapter) ContentScale.Crop else imageContentScale,
                     alignment = if (cardImage.isChapter) Alignment.CenterEnd else Alignment.Center,
                     onError = remember { { imageError = true } },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().mirroredBackdrop(imageUrl),
                 )
                 if (showsLogo && item != null) {
                     PrebakeCardLogoCorner(imageUrl, cardImage.crop)
