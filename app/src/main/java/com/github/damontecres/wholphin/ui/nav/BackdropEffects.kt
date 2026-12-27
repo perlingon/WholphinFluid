@@ -36,6 +36,9 @@ import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.services.BackdropLayer
+import com.github.damontecres.wholphin.services.BackdropMask
+import com.github.damontecres.wholphin.services.LayerRect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -428,6 +431,9 @@ internal suspend fun bakeBackdropBackground(
     outlineCopies: Boolean,
     // Development aid: leaves out all smoothing, see debugNoSmoothing in Backdrop
     noSmoothing: Boolean = false,
+    // The server's finished version of the image. The tiles are then made from the image as it
+    // is shown, mirrored and moved like the finished one
+    mask: BackdropMask? = null,
 ): ImageBitmap? =
     withContext(Dispatchers.Default) {
         val started = System.nanoTime()
@@ -436,7 +442,15 @@ internal suspend fun bakeBackdropBackground(
             // flat patch, so they are left out
             // The image is decoded once, at the size the edge check needs (the biggest of all the
             // sizes used here), and everything below is made from that copy
-            val source = if (imageUrl != null) loadBakeSource(context, imageUrl) else null
+            val source =
+                (if (imageUrl != null) loadBakeSource(context, imageUrl) else null)?.let { loaded ->
+                    if (mask != null && (mask.mirror || mask.shift > 0f)) {
+                        asShown(loaded, mask).also { if (imageUrl is String) BakeSources.put(imageUrl, it) }
+                    } else {
+                        loaded
+                    }
+                }
+            if (mask != null && imageUrl is String) masksByImage.put(imageUrl, mask)
             // A background without its image must never be kept (it would be saved and reused),
             // so report failure and let the caller try again
             if (imageUrl != null && source == null) {
@@ -455,7 +469,15 @@ internal suspend fun bakeBackdropBackground(
                 } else {
                     emptyMap()
                 }
-            val shownTiles = tiles.filter { it.reflects == null || it.reflects !in flatEdges }
+            // The server's blurred layers, when it made them: drawn in place of the tiles, so
+            // nothing needs blurring here. If one of them cannot be loaded the tiles are made here
+            val serverLayers = mask?.let { loadServerLayers(context, it) }
+            val shownTiles =
+                if (serverLayers != null) {
+                    emptyList()
+                } else {
+                    tiles.filter { it.reflects == null || it.reflects !in flatEdges }
+                }
             if (imageUrl != null) flatEdgesByImage.put(imageUrl, flatEdges.keys)
 
             // The tiny versions of the backdrop that get stretched into blurs, one per resolution
@@ -502,6 +524,11 @@ internal suspend fun bakeBackdropBackground(
                                 ),
                         )
                     }
+                }
+            }
+            if (serverLayers != null && mask?.picture != null) {
+                CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
+                    drawServerLayers(serverLayers, mask.picture, imageLeft, imageRight)
                 }
             }
             // Three passes. First the tiles marked behind go straight onto the glows. Then the
@@ -729,6 +756,107 @@ internal suspend fun bakeBackdropBackground(
  * An edge of the backdrop image, for tiles that reflect it
  */
 internal enum class ImageEdge { LEFT, BOTTOM, RIGHT }
+
+/**
+ * The server's background layers for [mask], decoded once each, or null when there are none or
+ * any of them could not be loaded
+ */
+private suspend fun loadServerLayers(
+    context: Context,
+    mask: BackdropMask,
+): List<Pair<ImageBitmap, BackdropLayer>>? {
+    if (mask.layers.isEmpty() || mask.picture == null) return null
+    return mask.layers.map { layer ->
+        val request =
+            ImageRequest
+                .Builder(context)
+                .data(mask.layerUrl(layer.name))
+                .allowHardware(false)
+                .bitmapConfig(Bitmap.Config.ARGB_8888)
+                .build()
+        val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
+        result.image
+            .asDrawable(context.resources)
+            .toBitmap(config = Bitmap.Config.ARGB_8888)
+            .asImageBitmap() to layer
+    }
+}
+
+/**
+ * Draws the server's layers so that their [picture] rectangle lands where the sharp image is:
+ * across the screen from [imageLeft] to [imageRight] (shares of the width), from the top
+ */
+private fun DrawScope.drawServerLayers(
+    layers: List<Pair<ImageBitmap, BackdropLayer>>,
+    picture: LayerRect,
+    imageLeft: Float,
+    imageRight: Float,
+) {
+    val pictureLeft = size.width * imageLeft
+    val pictureWidth = size.width * (imageRight - imageLeft)
+    layers.forEach { (bitmap, layer) ->
+        val scale = pictureWidth / (picture.width * bitmap.width)
+        val left = pictureLeft - picture.left * bitmap.width * scale
+        val top = -picture.top * bitmap.height * scale
+        val dstSize = IntSize((bitmap.width * scale).roundToInt().coerceAtLeast(1), (bitmap.height * scale).roundToInt().coerceAtLeast(1))
+        layer.blend.forEach { (mode, opacity) ->
+            drawImage(
+                image = bitmap,
+                dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                dstSize = dstSize,
+                alpha = opacity,
+                blendMode = cssBlend(mode),
+                filterQuality = FilterQuality.Low,
+            )
+        }
+    }
+}
+
+// The server's finished versions of recently baked images, by the image's own URL, so the sharp
+// image can show the finished one once its background is ready
+internal val masksByImage = LruCache<String, BackdropMask>(200)
+
+/**
+ * [source] the way the server's finished version shows it: mirrored when [mask] says so, then
+ * moved to the left by its shift. The strip that opens up on the right is filled with a
+ * reflection of the picture's new right edge; it only feeds the blurred tiles, so that is enough
+ */
+private fun asShown(
+    source: Bitmap,
+    mask: BackdropMask,
+): Bitmap {
+    val w = source.width
+    val h = source.height
+    val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(result)
+    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    val shiftPx = (w * mask.shift).roundToInt().coerceIn(0, w - 1)
+
+    // Draws the (mirrored) picture with its left edge at x
+    fun drawAt(
+        x: Float,
+        flip: Boolean,
+    ) {
+        canvas.save()
+        if (flip) {
+            canvas.translate(x + w, 0f)
+            canvas.scale(-1f, 1f)
+        } else {
+            canvas.translate(x, 0f)
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        canvas.restore()
+    }
+    drawAt(-shiftPx.toFloat(), mask.mirror)
+    if (shiftPx > 0) {
+        // The picture flipped again about its new right edge, in the strip that opened up
+        canvas.save()
+        canvas.clipRect(w - shiftPx, 0, w, h)
+        drawAt((w - shiftPx).toFloat(), !mask.mirror)
+        canvas.restore()
+    }
+    return result
+}
 
 // The flat edges found for recently baked images, for BackdropDebug.showFlatEdges
 internal val flatEdgesByImage = LruCache<Any, Set<ImageEdge>>(200)

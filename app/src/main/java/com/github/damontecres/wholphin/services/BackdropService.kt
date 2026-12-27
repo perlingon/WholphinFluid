@@ -21,6 +21,8 @@ import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
@@ -44,6 +46,7 @@ class BackdropService
         @param:ApplicationContext private val context: Context,
         private val imageUrlService: ImageUrlService,
         private val preferences: DataStore<AppPreferences>,
+        private val backdropMaskService: BackdropMaskService,
     ) {
         // How long focus has to rest on an item before its backdrop starts loading
         private val BACKDROP_FOCUS_DELAY_MS = 120L
@@ -93,6 +96,7 @@ class BackdropService
                         imageUrl = null,
                         // A new backdrop is on its way
                         colorsPending = true,
+                        mask = null,
                     )
                 }
                 extractColors(itemId, imageUrl)
@@ -117,7 +121,7 @@ class BackdropService
             delay(BACKDROP_FOCUS_DELAY_MS)
             // Announce the image first, so it can start loading while the colours are worked out
             _backdropFlow.update {
-                if (it.itemId == itemId) it.copy(imageUrl = imageUrl, colorsPending = true) else it
+                if (it.itemId == itemId) it.copy(imageUrl = imageUrl, colorsPending = true, mask = null) else it
             }
             val backdropStyle =
                 preferences.data
@@ -127,11 +131,17 @@ class BackdropService
             val dynamicEnabled =
                 backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR ||
                     backdropStyle == BackdropStyle.UNRECOGNIZED
-            val colors =
-                if (dynamicEnabled) {
-                    extractColorsFromBackdrop(imageUrl)
-                } else {
-                    ExtractedColors.DEFAULT
+            // The server's finished backdrop is looked up while the colours are worked out
+            val (colors, mask) =
+                coroutineScope {
+                    val mask = async { findMask(imageUrl) }
+                    val colors =
+                        if (dynamicEnabled) {
+                            extractColorsFromBackdrop(imageUrl)
+                        } else {
+                            ExtractedColors.DEFAULT
+                        }
+                    colors to mask.await()
                 }
             _backdropFlow.update {
                 if (it.itemId == itemId) {
@@ -141,12 +151,19 @@ class BackdropService
                         primaryColor = colors?.primary ?: it.primaryColor,
                         secondaryColor = colors?.secondary ?: it.secondaryColor,
                         tertiaryColor = colors?.tertiary ?: it.tertiaryColor,
+                        mask = mask,
                     )
                 } else {
                     it
                 }
             }
         }
+
+        /**
+         * The server's finished (mirrored, moved and masked) version of [imageUrl], or null when
+         * there is none and the app fades the edges itself
+         */
+        suspend fun findMask(imageUrl: String?): BackdropMask? = backdropMaskService.forImageUrl(imageUrl)
 
         suspend fun extractColorsFromBackdrop(imageUrl: String?): ExtractedColors? =
             withContext(WholphinDispatchers.IO) {
@@ -428,6 +445,9 @@ data class BackdropResult(
     // is not known yet (imageUrl is null), then while its colours are being worked out. Until it
     // is false again, the colours here are still the previous backdrop's
     val colorsPending: Boolean = false,
+    // The server's finished version of the image, see BackdropMaskService. Null: the app fades
+    // the image's edges itself
+    val mask: BackdropMask? = null,
 ) {
     val hasColors: Boolean =
         primaryColor.isSpecified ||

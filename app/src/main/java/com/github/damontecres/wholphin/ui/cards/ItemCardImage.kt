@@ -190,7 +190,8 @@ fun ItemCardImage(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .align(Alignment.TopCenter),
+                        .align(Alignment.TopCenter)
+                        .mirroredBackdrop(imageUrl),
             )
             if (logoItem != null) {
                 PrebakeCardLogoCorner(imageUrl, crop)

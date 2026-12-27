@@ -69,6 +69,7 @@ import coil3.compose.useExistingImageAsPlaceholder
 import coil3.request.ImageRequest
 import coil3.request.transitionFactory
 import com.github.damontecres.wholphin.preferences.BackdropStyle
+import com.github.damontecres.wholphin.services.BackdropMask
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.services.ExtractedColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
@@ -84,6 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.WeakHashMap
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -114,6 +116,7 @@ fun Backdrop(
         useExistingImageAsPlaceholder = useExistingImageAsPlaceholder,
         crossfadeDuration = crossfadeDuration,
         prebakeColors = viewModel.backdropService::extractColorsFromBackdrop,
+        findMask = viewModel.backdropService::findMask,
     )
 }
 
@@ -130,6 +133,8 @@ fun Backdrop(
     useExistingImageAsPlaceholder: Boolean = false,
     crossfadeDuration: Duration = 800.milliseconds,
     prebakeColors: (suspend (String?) -> ExtractedColors?)? = null,
+    // Looks up the server's finished version of an image ahead of time, see BackdropMaskService
+    findMask: (suspend (String?) -> BackdropMask?)? = null,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val baseBackgroundColor = MaterialTheme.colorScheme.background
@@ -513,13 +518,19 @@ fun Backdrop(
             // resolution (pixels wide) instead of their own, to see the layout sharply, e.g. 700.
             // 0 = off. Kept here so Live Edit picks it up
             val debugResolution = 0
+            // The recipe the server bakes with (assets/backdrop/background.json, see
+            // BackdropRecipe). When it can be read, its tiles and values are used here, so a
+            // background baked on the device matches the server's; the values in this file are
+            // only the fallback
+            val recipe = rememberBackdropRecipe()
             val tiles =
                 (
-                    if (showMainTile) {
-                        mirrorTiles.withFeather() + mainTile.copy(onTop = true)
-                    } else {
-                        mirrorTiles.withFeather()
-                    }
+                    recipe?.tiles
+                        ?: if (showMainTile) {
+                            mirrorTiles.withFeather() + mainTile.copy(onTop = true)
+                        } else {
+                            mirrorTiles.withFeather()
+                        }
                 ).let { all ->
                     if (debugResolution > 0) all.map { it.copy(resolution = debugResolution) } else all
                 }
@@ -527,16 +538,16 @@ fun Backdrop(
             // out when that edge of the image is one flat colour (plain backgrounds in animation,
             // black bars), since reflecting it would only add a flat patch.
             // How much of the edge is checked, in pixels of a 1920 wide image
-            val flatEdgeStrip = 3
+            val flatEdgeStrip = recipe?.let { it.flatEdgeStrip * 1920f } ?: 3f
             // How much the colours along the edge may vary and still count as flat, in steps of
             // 0 to 255: higher = more edges count as flat
-            val flatEdgeTolerance = 8f
+            val flatEdgeTolerance = recipe?.flatEdgeTolerance ?: 8f
             // Dark edges must be more uniform to count as flat: their faint detail still makes
             // good blurry reflections, so only near solid black (bars) is left out. When an
             // edge's average brightness is at or below flatEdgeDarkLevel (0 to 255), it uses
             // flatEdgeDarkTolerance instead: lower = stricter
-            val flatEdgeDarkLevel = 40f
-            val flatEdgeDarkTolerance = 3f
+            val flatEdgeDarkLevel = recipe?.flatEdgeDarkLevel ?: 40f
+            val flatEdgeDarkTolerance = recipe?.flatEdgeDarkTolerance ?: 3f
             // When the image's left or right edge is flat, the colour base takes that edge's colour
             // on the same side of the screen, so the image melts into it. The colour is full from
             // the screen's edge to just past the image's edge, so the image's edge always sits on
@@ -544,9 +555,9 @@ fun Backdrop(
             // flatEdgeTint: how strongly, 0 = not at all, 1 = fully that colour.
             // flatEdgeTintSolid: how far past the image's edge it stays full, as a share of the screen's width.
             // flatEdgeTintReach: how far past the image's edge it has faded out, as a share of the screen's width
-            val flatEdgeTint = 1f
-            val flatEdgeTintSolid = 0.05f
-            val flatEdgeTintReach = 0.35f
+            val flatEdgeTint = recipe?.edgeTint ?: 1f
+            val flatEdgeTintSolid = recipe?.edgeTintSolid ?: 0.05f
+            val flatEdgeTintReach = recipe?.edgeTintReach ?: 0.35f
 
             // Where the image's edges sit across the screen, as shares of its width
             fun imageLeftShare(width: Dp) = if (isRtl) imageEdgeMargin / vw else 1f - (imageEdgeMargin + width) / vw
@@ -658,10 +669,10 @@ fun Backdrop(
                 val density = LocalDensity.current
                 val layoutDirection = LocalLayoutDirection.current
                 // Size of the baked image; it is soft everywhere, so it can be small
-                val bakeWidth = if (debugResolution > 0) debugResolution else 390
+                val bakeWidth = if (debugResolution > 0) debugResolution else recipe?.width ?: 390
                 // Extra smoothing of the baked glows and blur, as a share of the screen width:
                 // 0 = none, 0.01 = a soft blur about 1% of the screen wide. Only applies when baked
-                val bakeSmooth = 0.0039f // the final blur, over everything: glows and all tiles
+                val bakeSmooth = recipe?.smooth ?: 0.0039f // the final blur, over everything: glows and all tiles
                 // Development aid: true bakes without any smoothing (bakeSmooth, groupSmooth and each
                 // tile's smooth), to see the tiles as they are. Kept here so Live Edit picks it up
                 val debugNoSmoothing = false
@@ -670,15 +681,18 @@ fun Backdrop(
                 val groupSmooth = 0f
                 // How the blurred mirror tiles are blended onto the glows, bottom to top, as blend
                 // mode to opacity, and the opacity of the group as a whole
-                val groupLayers = listOf(BlendMode.Overlay to 1f, BlendMode.Softlight to 0.9f, BlendMode.SrcOver to 0.9f)
+                val groupLayers =
+                    recipe?.groupLayers
+                        ?: listOf(BlendMode.Overlay to 1f, BlendMode.Softlight to 0.9f, BlendMode.SrcOver to 0.9f)
                 val groupOpacity = 1f
                 // Rounded fade around the group: an ellipse on the screen, solid in the middle and
                 // fading out towards its rim on every side; outside it the group is left out.
                 // Applied to the blurred group before it is blended. Stops are "position to
                 // opacity", from the centre (0f) out to the rim (1f)
                 val showGroupFade = true
+                val recipeFade = recipe?.groupFade
                 val groupFade =
-                    listOf(
+                    recipeFade?.stops ?: listOf(
                         0f to 1f,
                         0.28f to 0.9f,
                         0.32f to 0.67f,
@@ -687,12 +701,12 @@ fun Backdrop(
                     )
                 // Centre of the ellipse, as shares of the screen's width and height, measured from
                 // the inner edge (the side with the rows and text)
-                val groupFadeCenterX = 1f
-                val groupFadeCenterY = 0.3f
+                val groupFadeCenterX = recipeFade?.centerX ?: 1f
+                val groupFadeCenterY = recipeFade?.centerY ?: 0.3f
                 // Size of the ellipse from its centre to its rim, as shares of the screen's width
                 // and height. 0.5f, 0.5f with the centre in the middle just touches the screen's edges
-                val groupFadeWidth = 1f
-                val groupFadeHeight = 1.2f
+                val groupFadeWidth = recipeFade?.width ?: 1f
+                val groupFadeHeight = recipeFade?.height ?: 1.2f
                 val groupMask: DrawScope.() -> Unit = {
                     if (showGroupFade) {
                         val center =
@@ -738,10 +752,13 @@ fun Backdrop(
                     secondary: Color,
                     tertiary: Color,
                     glows: Boolean,
+                    mask: BackdropMask?,
                     width: Dp = imageWidth,
                 ): List<Any?> =
                     listOf(
                         imageUrl,
+                        // The tiles are made from the image as the finished version shows it
+                        mask?.let { listOf(it.version, it.mirror, it.shift, it.layers.map { layer -> layer.name }) },
                         listOf(primary, secondary, tertiary, baseBackgroundColor),
                         listOf(glows, isRtl, bakeWidth, bakeHeight),
                         tiles,
@@ -772,6 +789,7 @@ fun Backdrop(
                     secondary: Color,
                     tertiary: Color,
                     glows: Boolean,
+                    mask: BackdropMask?,
                     width: Dp = imageWidth,
                 ): ImageBitmap? =
                     bakeBackdropBackground(
@@ -801,6 +819,7 @@ fun Backdrop(
                         smoothRadius = (bakeWidth * bakeSmooth).roundToInt(),
                         outlineCopies = BackdropDebug.outlineCopies,
                         noSmoothing = debugNoSmoothing,
+                        mask = mask,
                     )
 
                 val targetPrimary = targetGlow(backdrop.primaryColor)
@@ -813,6 +832,7 @@ fun Backdrop(
                         targetSecondary,
                         targetTertiary,
                         showGlows,
+                        backdrop.mask,
                     )
                 // The finished background, together with the image it was made for
                 val baked by produceState<Pair<String?, ImageBitmap>?>(null, bakeKey, backdrop.colorsPending) {
@@ -824,6 +844,8 @@ fun Backdrop(
                     }
                     // The colours for this image are not in yet; wait for them
                     if (backdrop.colorsPending) return@produceState
+                    // The sharp image shows the server's finished version once this background is shown
+                    backdrop.mask?.let { masksByImage.put(backdrop.imageUrl, it) }
                     // Already made for this backdrop
                     bakedBackgrounds.load(bakeKey)?.let {
                         bakedImageWidths[it] = imageWidth
@@ -843,6 +865,7 @@ fun Backdrop(
                                 targetSecondary,
                                 targetTertiary,
                                 showGlows,
+                                backdrop.mask,
                             )
                         attempt++
                     }
@@ -1001,10 +1024,12 @@ fun Backdrop(
                             val primary = targetGlow(colors.primary)
                             val secondary = targetGlow(colors.secondary)
                             val tertiary = targetGlow(colors.tertiary)
-                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, width)
+                            val mask = findMask?.invoke(imageUrl)
+                            mask?.let { masksByImage.put(imageUrl, it) }
+                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, width)
                             val baked =
                                 bakedBackgrounds.load(key)
-                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, width)?.also {
+                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, width)?.also {
                                         bakedBackgrounds.put(key, it)
                                     }
                             // Text and logo colours for this backdrop are worked out now too
@@ -1123,18 +1148,33 @@ fun Backdrop(
                     animationSpec = tween(imageAwayDuration, easing = androidx.compose.animation.core.EaseOut),
                     label = "backdrop_image_away",
                 )
+            // When baked, the image changes together with the background (see above) and
+            // crossfades from the previous one
+            val sharpOriginal = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl
+            // The server's finished version (mirrored, moved and masked) when there is one; the
+            // edge fades below are then left out. Without one the image is faded here as before
+            val sharpMask =
+                sharpOriginal?.let { url ->
+                    masksByImage.get(url) ?: backdrop.mask?.takeIf { backdrop.imageUrl == url && !backdrop.colorsPending }
+                }
+            // Wide enough for the widest the image gets (the details page), so a change of
+            // width does not load it again
+            val maskedWidth = (ceil(screenWidthPx * 0.8f / 100f) * 100).toInt()
+            val sharpSource = sharpMask?.imageUrl(maskedWidth) ?: sharpOriginal
             AsyncImage(
                 model =
                     ImageRequest
                         .Builder(LocalContext.current)
-                        // When baked, the image changes together with the background (see above)
-                        // and crossfades from the previous one
-                        .data(if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
+                        .data(sharpSource)
                         .memoryCacheKeyExtra("retry", imageRetry.intValue.toString())
                         .useExistingImageAsPlaceholder(bakeBackground || useExistingImageAsPlaceholder)
                         .transitionFactory(CrossFadeFactory(imageFade))
                         .build(),
-                onSuccess = { loadedImageUrl.value = it.result.request.data as? String },
+                onSuccess = {
+                    val loaded = it.result.request.data as? String
+                    // Reported by the image's own URL, also when the finished version was shown
+                    loadedImageUrl.value = if (loaded != null && loaded == sharpSource) sharpOriginal else loaded
+                },
                 onError = {
                     retryScope.launch {
                         delay(3_000)
@@ -1184,190 +1224,193 @@ fun Backdrop(
                             // there (0f = invisible, 1f = solid). Add as many stops as you like,
                             // in order of position.
 
-                            // Whether the image's edge facing the screen edge is one flat colour.
-                            // The fades on that side are then much narrower, since the colour base
-                            // already carries that colour onwards
-                            val outerEdge = if (isRtl) ImageEdge.LEFT else ImageEdge.RIGHT
-                            val flatOuterEdge =
-                                (if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
-                                    ?.let { flatEdgesByImage.get(it) }
-                                    ?.contains(outerEdge) == true
-                            // Side fade, measured from the image's inner edge towards the screen edge
-                            val horizontalFadeNormal =
-                                listOf(
-                                    0f to 1f,
-                                    0.94f to 1f,
-                                    1f to 0f,
-                                )
-                            // The same when that edge is flat
-                            val horizontalFadeFlat =
-                                listOf(
-                                    0f to 1f,
-                                    0.999f to 1f,
-                                    1f to 0f,
-                                )
-                            val horizontalFade = if (flatOuterEdge) horizontalFadeFlat else horizontalFadeNormal
-                            // Vertical fade, measured from the top of the image to the bottom
-                            val verticalFade =
-                                listOf(
-                                    0f to 1f,
-                                    0.75f to 1f,
-                                    1f to 0.7f,
-                                    1f to 0f,
-                                )
+                            // The finished version from the server has its mask already
+                            if (sharpMask == null) {
+                                // Whether the image's edge facing the screen edge is one flat colour.
+                                // The fades on that side are then much narrower, since the colour base
+                                // already carries that colour onwards
+                                val outerEdge = if (isRtl) ImageEdge.LEFT else ImageEdge.RIGHT
+                                val flatOuterEdge =
+                                    (if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
+                                        ?.let { flatEdgesByImage.get(it) }
+                                        ?.contains(outerEdge) == true
+                                // Side fade, measured from the image's inner edge towards the screen edge
+                                val horizontalFadeNormal =
+                                    listOf(
+                                        0f to 1f,
+                                        0.94f to 1f,
+                                        1f to 0f,
+                                    )
+                                // The same when that edge is flat
+                                val horizontalFadeFlat =
+                                    listOf(
+                                        0f to 1f,
+                                        0.999f to 1f,
+                                        1f to 0f,
+                                    )
+                                val horizontalFade = if (flatOuterEdge) horizontalFadeFlat else horizontalFadeNormal
+                                // Vertical fade, measured from the top of the image to the bottom
+                                val verticalFade =
+                                    listOf(
+                                        0f to 1f,
+                                        0.75f to 1f,
+                                        1f to 0.7f,
+                                        1f to 0f,
+                                    )
 
-                            fun List<Pair<Float, Float>>.asMask() =
-                                map { (position, opacity) -> position to Color.Black.copy(alpha = opacity) }
-                                    .toTypedArray()
-                            drawRect(
-                                brush =
-                                    Brush.horizontalGradient(
-                                        colorStops = horizontalFade.asMask(),
-                                        startX = start,
-                                        endX = size.width - start,
-                                    ),
-                                blendMode = BlendMode.DstIn,
-                            )
-
-                            // Rounded fade on the side facing the screen edge. Instead of a
-                            // straight edge, the image fades out along a curve: an ellipse whose
-                            // centre sits inside the image and whose far side reaches the image's
-                            // edge. Stops are "position to opacity", from the centre (0f) out to
-                            // the ellipse's rim (1f)
-                            val edgeFade =
-                                listOf(
-                                    0f to 1f,
-                                    0.66f to 1f,
-                                    0.88f to 0.2f,
-                                    1f to 0f,
-                                )
-                            // Centre of the curve, as shares of the image's width and height.
-                            // Further from the edge = a wider, gentler curve
-                            val edgeFadeCenterX = 0.7f
-                            // The same when the image's edge facing the screen edge is one flat
-                            // colour: closer to the edge = a much narrower fade, since the colour
-                            // base already carries that colour onwards
-                            val edgeFadeCenterXFlat = 0.9f
-                            val edgeFadeCenterY = 0.35f
-                            // Height of the curve relative to the image's height: lower = rounder
-                            // (corners cut away more), higher = flatter (closer to a straight edge)
-                            val edgeFadeHeight = 0.9f
-
-                            val curveCenterX = if (flatOuterEdge) edgeFadeCenterXFlat else edgeFadeCenterX
-                            val curveCenter =
-                                Offset(
-                                    if (isRtl) size.width * (1f - curveCenterX) else size.width * curveCenterX,
-                                    size.height * edgeFadeCenterY,
-                                )
-                            // Horizontal reach: from the centre to the image's outer edge
-                            val curveReach = if (isRtl) curveCenter.x else size.width - curveCenter.x
-                            val curveStretch = (size.height * edgeFadeHeight / curveReach).coerceAtLeast(0.01f)
-                            scale(scaleX = 1f, scaleY = curveStretch, pivot = curveCenter) {
-                                // Only the half of the image beyond the curve's centre is touched
-                                val top = curveCenter.y - curveCenter.y / curveStretch
-                                val bottom = curveCenter.y + (size.height - curveCenter.y) / curveStretch
+                                fun List<Pair<Float, Float>>.asMask() =
+                                    map { (position, opacity) -> position to Color.Black.copy(alpha = opacity) }
+                                        .toTypedArray()
                                 drawRect(
                                     brush =
-                                        Brush.radialGradient(
-                                            colorStops = edgeFade.asMask(),
-                                            center = curveCenter,
-                                            radius = curveReach,
+                                        Brush.horizontalGradient(
+                                            colorStops = horizontalFade.asMask(),
+                                            startX = start,
+                                            endX = size.width - start,
                                         ),
-                                    topLeft = Offset(if (isRtl) 0f else curveCenter.x, top),
-                                    size = Size(curveReach, bottom - top),
                                     blendMode = BlendMode.DstIn,
                                 )
-                            }
 
-                            // Rounded fade on the inner side, facing the rows and text: the same
-                            // idea as the curve above, mirrored. An ellipse whose centre sits
-                            // inside the image and whose far side reaches the image's inner edge.
-                            // Stops are "position to opacity", from the centre (0f) out to the
-                            // ellipse's rim (1f). Works together with horizontalFade: set that one's
-                            // first stops to 1f to see this curve on its own
-                            val innerFade =
-                                listOf(
-                                    0f to 1f,
-                                    0.3f to 1f,
-                                    0.8f to 1f,
-                                    1f to 0f,
-                                )
-                            // Centre of the curve, as shares of the image's width and height,
-                            // measured from the inner edge. Further from the edge = a wider,
-                            // gentler curve
-                            val innerFadeCenterX = 0.35f
-                            val innerFadeCenterY = 0.4f
-                            // Height of the curve relative to the image's height: lower = rounder
-                            // (corners cut away more), higher = flatter (closer to a straight edge)
-                            val innerFadeHeight = 0.8f
+                                // Rounded fade on the side facing the screen edge. Instead of a
+                                // straight edge, the image fades out along a curve: an ellipse whose
+                                // centre sits inside the image and whose far side reaches the image's
+                                // edge. Stops are "position to opacity", from the centre (0f) out to
+                                // the ellipse's rim (1f)
+                                val edgeFade =
+                                    listOf(
+                                        0f to 1f,
+                                        0.66f to 1f,
+                                        0.88f to 0.2f,
+                                        1f to 0f,
+                                    )
+                                // Centre of the curve, as shares of the image's width and height.
+                                // Further from the edge = a wider, gentler curve
+                                val edgeFadeCenterX = 0.7f
+                                // The same when the image's edge facing the screen edge is one flat
+                                // colour: closer to the edge = a much narrower fade, since the colour
+                                // base already carries that colour onwards
+                                val edgeFadeCenterXFlat = 0.9f
+                                val edgeFadeCenterY = 0.35f
+                                // Height of the curve relative to the image's height: lower = rounder
+                                // (corners cut away more), higher = flatter (closer to a straight edge)
+                                val edgeFadeHeight = 0.9f
 
-                            val innerCenter =
-                                Offset(
-                                    if (isRtl) size.width * (1f - innerFadeCenterX) else size.width * innerFadeCenterX,
-                                    size.height * innerFadeCenterY,
-                                )
-                            // Horizontal reach: from the centre to the image's inner edge
-                            val innerReach = (if (isRtl) size.width - innerCenter.x else innerCenter.x).coerceAtLeast(1f)
-                            val innerStretch = (size.height * innerFadeHeight / innerReach).coerceAtLeast(0.01f)
-                            scale(scaleX = 1f, scaleY = innerStretch, pivot = innerCenter) {
-                                // Only the part of the image between the inner edge and the
-                                // curve's centre is touched
-                                val top = innerCenter.y - innerCenter.y / innerStretch
-                                val bottom = innerCenter.y + (size.height - innerCenter.y) / innerStretch
-                                drawRect(
-                                    brush =
-                                        Brush.radialGradient(
-                                            colorStops = innerFade.asMask(),
-                                            center = innerCenter,
-                                            radius = innerReach,
-                                        ),
-                                    topLeft = Offset(if (isRtl) innerCenter.x else 0f, top),
-                                    size = Size(innerReach, bottom - top),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
+                                val curveCenterX = if (flatOuterEdge) edgeFadeCenterXFlat else edgeFadeCenterX
+                                val curveCenter =
+                                    Offset(
+                                        if (isRtl) size.width * (1f - curveCenterX) else size.width * curveCenterX,
+                                        size.height * edgeFadeCenterY,
+                                    )
+                                // Horizontal reach: from the centre to the image's outer edge
+                                val curveReach = if (isRtl) curveCenter.x else size.width - curveCenter.x
+                                val curveStretch = (size.height * edgeFadeHeight / curveReach).coerceAtLeast(0.01f)
+                                scale(scaleX = 1f, scaleY = curveStretch, pivot = curveCenter) {
+                                    // Only the half of the image beyond the curve's centre is touched
+                                    val top = curveCenter.y - curveCenter.y / curveStretch
+                                    val bottom = curveCenter.y + (size.height - curveCenter.y) / curveStretch
+                                    drawRect(
+                                        brush =
+                                            Brush.radialGradient(
+                                                colorStops = edgeFade.asMask(),
+                                                center = curveCenter,
+                                                radius = curveReach,
+                                            ),
+                                        topLeft = Offset(if (isRtl) 0f else curveCenter.x, top),
+                                        size = Size(curveReach, bottom - top),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
 
-                            // Rounded fade along the bottom, the same idea turned on its side: an
-                            // ellipse whose centre sits inside the image and whose lower rim
-                            // reaches the image's bottom edge. Stops are "position to opacity",
-                            // from the centre (0f) down to the rim (1f)
-                            val bottomFade =
-                                listOf(
-                                    0f to 1f,
-                                    0.93f to 1f,
-                                    1f to 0f,
-                                )
-                            // Centre of the curve, as shares of the image's width and height.
-                            // Further from the bottom = a taller, gentler fade
-                            val bottomFadeCenterX = 0.59f
-                            val bottomFadeCenterY = 0.55f
-                            // Width of the curve relative to the image's width: lower = rounder
-                            // (corners cut away more), higher = flatter (closer to a straight edge)
-                            val bottomFadeWidth = 0.8f
+                                // Rounded fade on the inner side, facing the rows and text: the same
+                                // idea as the curve above, mirrored. An ellipse whose centre sits
+                                // inside the image and whose far side reaches the image's inner edge.
+                                // Stops are "position to opacity", from the centre (0f) out to the
+                                // ellipse's rim (1f). Works together with horizontalFade: set that one's
+                                // first stops to 1f to see this curve on its own
+                                val innerFade =
+                                    listOf(
+                                        0f to 1f,
+                                        0.3f to 1f,
+                                        0.8f to 1f,
+                                        1f to 0f,
+                                    )
+                                // Centre of the curve, as shares of the image's width and height,
+                                // measured from the inner edge. Further from the edge = a wider,
+                                // gentler curve
+                                val innerFadeCenterX = 0.35f
+                                val innerFadeCenterY = 0.4f
+                                // Height of the curve relative to the image's height: lower = rounder
+                                // (corners cut away more), higher = flatter (closer to a straight edge)
+                                val innerFadeHeight = 0.8f
 
-                            val bottomCenter =
-                                Offset(
-                                    if (isRtl) size.width * (1f - bottomFadeCenterX) else size.width * bottomFadeCenterX,
-                                    size.height * bottomFadeCenterY,
-                                )
-                            // Vertical reach: from the centre down to the image's bottom edge
-                            val bottomReach = (size.height - bottomCenter.y).coerceAtLeast(1f)
-                            val bottomStretch = (size.width * bottomFadeWidth / bottomReach).coerceAtLeast(0.01f)
-                            scale(scaleX = bottomStretch, scaleY = 1f, pivot = bottomCenter) {
-                                // Only the part of the image below the curve's centre is touched
-                                val left = bottomCenter.x - bottomCenter.x / bottomStretch
-                                val right = bottomCenter.x + (size.width - bottomCenter.x) / bottomStretch
-                                drawRect(
-                                    brush =
-                                        Brush.radialGradient(
-                                            colorStops = bottomFade.asMask(),
-                                            center = bottomCenter,
-                                            radius = bottomReach,
-                                        ),
-                                    topLeft = Offset(left, bottomCenter.y),
-                                    size = Size(right - left, bottomReach),
-                                    blendMode = BlendMode.DstIn,
-                                )
+                                val innerCenter =
+                                    Offset(
+                                        if (isRtl) size.width * (1f - innerFadeCenterX) else size.width * innerFadeCenterX,
+                                        size.height * innerFadeCenterY,
+                                    )
+                                // Horizontal reach: from the centre to the image's inner edge
+                                val innerReach = (if (isRtl) size.width - innerCenter.x else innerCenter.x).coerceAtLeast(1f)
+                                val innerStretch = (size.height * innerFadeHeight / innerReach).coerceAtLeast(0.01f)
+                                scale(scaleX = 1f, scaleY = innerStretch, pivot = innerCenter) {
+                                    // Only the part of the image between the inner edge and the
+                                    // curve's centre is touched
+                                    val top = innerCenter.y - innerCenter.y / innerStretch
+                                    val bottom = innerCenter.y + (size.height - innerCenter.y) / innerStretch
+                                    drawRect(
+                                        brush =
+                                            Brush.radialGradient(
+                                                colorStops = innerFade.asMask(),
+                                                center = innerCenter,
+                                                radius = innerReach,
+                                            ),
+                                        topLeft = Offset(if (isRtl) innerCenter.x else 0f, top),
+                                        size = Size(innerReach, bottom - top),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+
+                                // Rounded fade along the bottom, the same idea turned on its side: an
+                                // ellipse whose centre sits inside the image and whose lower rim
+                                // reaches the image's bottom edge. Stops are "position to opacity",
+                                // from the centre (0f) down to the rim (1f)
+                                val bottomFade =
+                                    listOf(
+                                        0f to 1f,
+                                        0.93f to 1f,
+                                        1f to 0f,
+                                    )
+                                // Centre of the curve, as shares of the image's width and height.
+                                // Further from the bottom = a taller, gentler fade
+                                val bottomFadeCenterX = 0.59f
+                                val bottomFadeCenterY = 0.55f
+                                // Width of the curve relative to the image's width: lower = rounder
+                                // (corners cut away more), higher = flatter (closer to a straight edge)
+                                val bottomFadeWidth = 0.8f
+
+                                val bottomCenter =
+                                    Offset(
+                                        if (isRtl) size.width * (1f - bottomFadeCenterX) else size.width * bottomFadeCenterX,
+                                        size.height * bottomFadeCenterY,
+                                    )
+                                // Vertical reach: from the centre down to the image's bottom edge
+                                val bottomReach = (size.height - bottomCenter.y).coerceAtLeast(1f)
+                                val bottomStretch = (size.width * bottomFadeWidth / bottomReach).coerceAtLeast(0.01f)
+                                scale(scaleX = bottomStretch, scaleY = 1f, pivot = bottomCenter) {
+                                    // Only the part of the image below the curve's centre is touched
+                                    val left = bottomCenter.x - bottomCenter.x / bottomStretch
+                                    val right = bottomCenter.x + (size.width - bottomCenter.x) / bottomStretch
+                                    drawRect(
+                                        brush =
+                                            Brush.radialGradient(
+                                                colorStops = bottomFade.asMask(),
+                                                center = bottomCenter,
+                                                radius = bottomReach,
+                                            ),
+                                        topLeft = Offset(left, bottomCenter.y),
+                                        size = Size(right - left, bottomReach),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
                             }
                             // Development switch, see BackdropDebug. Drawn after the masks so
                             // they cannot fade it

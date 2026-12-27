@@ -104,7 +104,8 @@ fun GenreCard(
                         Modifier
                             .alpha(.75f)
                             .aspectRatio(aspectRatio)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .mirroredBackdrop(imageUrl),
                 )
             }
             Box(
