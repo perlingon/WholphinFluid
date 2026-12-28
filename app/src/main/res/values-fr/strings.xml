@@ -507,8 +507,8 @@
     <string name="content_scale_fill">Remplir</string>
     <string name="content_scale_fill_width">Largeur de remplissage</string>
     <string name="content_scale_fill_height">Hauteur de remplissage</string>
-    <string name="display_preset_default">Wholphin Par défaut</string>
-    <string name="display_preset_compact">Wholphin Compact</string>
+    <string name="display_preset_default">Phin Par défaut</string>
+    <string name="display_preset_compact">Phin Compact</string>
     <string name="display_preset_series_thumb">Images miniatures de la série</string>
     <string name="display_preset_episode_thumbnails">Images miniatures de l\'épisode</string>
     <string name="volume_lowest">Le plus bas</string>

@@ -192,7 +192,7 @@
     <string name="installed_version">Zainstalowana wersja</string>
     <string name="ffmpeg_extension_pref">Użyj dekodera FFmpeg</string>
     <string name="edge_size">Rozmiar ramki</string>
-    <string name="about">O Wholphin</string>
+    <string name="about">O Phin</string>
     <string name="active_recordings">Nagrania w toku</string>
     <string name="born">Data urodzenia</string>
     <string name="cancel_series_recording">Anuluj nagrywanie serialu</string>
@@ -386,8 +386,8 @@
     <string name="content_scale_fill">Wypełnij</string>
     <string name="content_scale_fill_width">Pełna szerokość</string>
     <string name="content_scale_fill_height">Pełna wysokość</string>
-    <string name="display_preset_default">Domyślny Wholphin</string>
-    <string name="display_preset_compact">Kompaktowy Wholphin</string>
+    <string name="display_preset_default">Domyślny Phin</string>
+    <string name="display_preset_compact">Kompaktowy Phin</string>
     <string name="display_preset_series_thumb">Miniatury seriali</string>
     <string name="display_preset_episode_thumbnails">Zdjęcie odcinków</string>
     <string name="volume_lowest">Najniższa</string>

@@ -465,8 +465,8 @@
     <string name="photos">Foto</string>
     <string name="include_types">Sertakan jenis</string>
     <string name="include_types_summary">Tampilkan gambar untuk jenis item</string>
-    <string name="display_preset_default">Wholphin Bawaan</string>
-    <string name="display_preset_compact">Wholphin Ringkas</string>
+    <string name="display_preset_default">Phin Bawaan</string>
+    <string name="display_preset_compact">Phin Ringkas</string>
     <string name="display_preset_series_thumb">Gambar Thumbnail Seri</string>
     <string name="display_preset_episode_thumbnails">Gambar Thumbnail Episode</string>
     <string name="volume_lowest">Terendah</string>

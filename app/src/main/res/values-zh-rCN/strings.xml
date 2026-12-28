@@ -453,8 +453,8 @@
     <string name="content_scale_fill">填充</string>
     <string name="content_scale_fill_width">填充宽度</string>
     <string name="content_scale_fill_height">填充高度</string>
-    <string name="display_preset_default">Wholphin 默认</string>
-    <string name="display_preset_compact">Wholphin 紧凑</string>
+    <string name="display_preset_default">Phin 默认</string>
+    <string name="display_preset_compact">Phin 紧凑</string>
     <string name="display_preset_series_thumb">剧集缩略图</string>
     <string name="display_preset_episode_thumbnails">分集缩略图</string>
     <string name="purple">紫色</string>

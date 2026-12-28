@@ -605,8 +605,8 @@
     <string name="content_scale_fill">Растянуть</string>
     <string name="content_scale_fill_width">По ширине</string>
     <string name="content_scale_fill_height">По высоте</string>
-    <string name="display_preset_default">Wholphin по умолчанию</string>
-    <string name="display_preset_compact">Wholphin компактный</string>
+    <string name="display_preset_default">Phin по умолчанию</string>
+    <string name="display_preset_compact">Phin компактный</string>
     <string name="display_preset_series_thumb">Миниатюры сериалов</string>
     <string name="display_preset_episode_thumbnails">Миниатюры эпизодов</string>
     <string name="volume_lowest">Самая низкая</string>

@@ -480,8 +480,8 @@
     <string name="content_scale_fill">Doldur</string>
     <string name="content_scale_fill_width">Genişliği Doldur</string>
     <string name="content_scale_fill_height">Yüksekliği Doldur</string>
-    <string name="display_preset_default">Wholphin Varsayılan</string>
-    <string name="display_preset_compact">Wholphin Kompakt</string>
+    <string name="display_preset_default">Phin Varsayılan</string>
+    <string name="display_preset_compact">Phin Kompakt</string>
     <string name="display_preset_series_thumb">Dizi Küçük Resimleri</string>
     <string name="display_preset_episode_thumbnails">Bölüm Küçük Resimleri</string>
     <string name="volume_lowest">En Düşük</string>

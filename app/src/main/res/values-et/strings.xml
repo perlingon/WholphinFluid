@@ -535,8 +535,8 @@
     <string name="content_scale_fill">Täida</string>
     <string name="content_scale_fill_width">Täida laiuses</string>
     <string name="content_scale_fill_height">Täida kõrguses</string>
-    <string name="display_preset_default">Wholphini vaikeseadistus</string>
-    <string name="display_preset_compact">Wholphini kompaktne vaade</string>
+    <string name="display_preset_default">Phini vaikeseadistus</string>
+    <string name="display_preset_compact">Phini kompaktne vaade</string>
     <string name="display_preset_series_thumb">Sarja pisipildid</string>
     <string name="display_preset_episode_thumbnails">Osa pisipildid</string>
     <string name="volume_lowest">Vaikseim</string>

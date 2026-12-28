@@ -482,8 +482,8 @@
     <string name="prefer_mpv">優先使用 MPV</string>
     <string name="player_backend_options_subtitles_prefer_mpv">僅 HDR 使用 ExoPlayer 播放</string>
     <string name="favorite_items_title">我的最愛的 %s</string>
-    <string name="display_preset_default">Wholphin 預設樣式</string>
-    <string name="display_preset_compact">Wholphin 緊湊樣式</string>
+    <string name="display_preset_default">Phin 預設樣式</string>
+    <string name="display_preset_compact">Phin 緊湊樣式</string>
     <string name="display_preset_series_thumb">劇集縮圖樣式</string>
     <string name="display_preset_episode_thumbnails">單集縮圖樣式</string>
     <string name="aspect_ratios_poster">海報 (2:3)</string>

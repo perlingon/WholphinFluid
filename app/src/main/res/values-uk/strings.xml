@@ -567,7 +567,7 @@
     <string name="content_scale_fill">Заповнити</string>
     <string name="content_scale_fill_width">Заповнити по ширині</string>
     <string name="content_scale_fill_height">Заповнити по висоті</string>
-    <string name="display_preset_default">Wholphin за замовчуванням</string>
+    <string name="display_preset_default">Phin за замовчуванням</string>
     <string name="display_preset_series_thumb">Мініатюри серіалів</string>
     <string name="display_preset_episode_thumbnails">Мініатюри серій</string>
     <string name="volume_lowest">Найнижча</string>
@@ -686,5 +686,5 @@
     <string name="tomatoes">Томати</string>
     <string name="sort">Сортування</string>
     <string name="split_into_separate_rows">Розділити на окремі рядки</string>
-    <string name="display_preset_compact">Wholphin компактний</string>
+    <string name="display_preset_compact">Phin компактний</string>
 </resources>
