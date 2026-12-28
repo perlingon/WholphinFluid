@@ -64,12 +64,13 @@ internal data class BackdropLayout(
     fun maskRequests(
         vw: Dp,
         vh: Dp,
+        layout: String? = null,
     ): List<MaskRequest> {
         val place = place(vw, vh)
         // Half a dp of leeway, so a picture exactly as wide as the screen counts as reaching its edges
         val gap = if (isCenter) place.width < vw - 0.5.dp else place.right > 0.dp
-        val edge = MaskRequest(fadeEdge, placement, shift)
-        val wanted = if (gap) listOf(MaskRequest(fadeGap, placement, shift), edge) else listOf(edge)
+        val edge = MaskRequest(fadeEdge, placement, shift, layout)
+        val wanted = if (gap) listOf(MaskRequest(fadeGap, placement, shift, layout), edge) else listOf(edge)
         // A picture in the middle has no usual version to stand in for it
         return (if (isCenter) wanted.take(1) else wanted.distinct()).filterNot { it.isOriginal }
     }
@@ -225,6 +226,12 @@ internal data class MaskRequest(
     val fade: String,
     val placement: String,
     val shift: String,
+    /**
+     * The layout's name in client.layouts (see [BackdropLayouts.nameOf]), so the background layers
+     * come with that layout's own mirror tiles when the recipe has them (`backgrounds` in the
+     * recipe). A layout without its own gets the shared ones, and older servers pass it over
+     */
+    val layout: String? = null,
 ) {
     /** center with none: the original picture as it is, which the server is not asked for */
     val isOriginal get() = placement == BackdropLayout.PLACEMENT_CENTER && fade == BackdropLayout.FADE_NONE
@@ -238,6 +245,7 @@ internal data class MaskRequest(
                 ("fade" to fade).takeIf { fade != "left,bottom" },
                 ("placement" to placement).takeIf { placement != BackdropLayout.PLACEMENT_RIGHT },
                 ("shift" to shift).takeIf { shift != BackdropLayout.SHIFT_AUTO },
+                layout?.let { "layout" to it },
             )
 }
 
@@ -297,6 +305,18 @@ internal data class BackdropLayouts(
     val series: BackdropLayout? = null,
     val screensaver: BackdropLayout = BackdropLayout.SCREENSAVER,
 ) {
+    /**
+     * The name in client.layouts of the layout used on the page of [size]: series pages without a
+     * layout of their own use the library's
+     */
+    fun nameOf(size: BackdropSize): String =
+        when (size) {
+            BackdropSize.SMALL -> HOME
+            BackdropSize.USUAL -> LIBRARY
+            BackdropSize.WIDE -> DETAIL
+            BackdropSize.SERIES -> if (series != null) SERIES else LIBRARY
+        }
+
     fun of(size: BackdropSize): BackdropLayout =
         when (size) {
             BackdropSize.SMALL -> home
@@ -307,6 +327,13 @@ internal data class BackdropLayouts(
 
     companion object {
         val DEFAULT = BackdropLayouts()
+
+        // The names in client.layouts
+        const val HOME = "home"
+        const val LIBRARY = "library"
+        const val DETAIL = "detail"
+        const val SERIES = "series"
+        const val SCREENSAVER = "screensaver"
 
         /**
          * `client.layouts` from a recipe. A page it leaves out comes from [fallback] (the copy of
@@ -322,13 +349,13 @@ internal data class BackdropLayouts(
                 key: String,
                 base: BackdropLayout,
             ) = BackdropLayout.parse(raw[key] as? JsonObject, base)
-            val library = layout("library", fallback.library) ?: fallback.library
+            val library = layout(LIBRARY, fallback.library) ?: fallback.library
             return BackdropLayouts(
-                home = layout("home", fallback.home) ?: fallback.home,
+                home = layout(HOME, fallback.home) ?: fallback.home,
                 library = library,
-                detail = layout("detail", fallback.detail) ?: fallback.detail,
-                series = layout("series", fallback.series ?: library) ?: fallback.series,
-                screensaver = layout("screensaver", fallback.screensaver) ?: fallback.screensaver,
+                detail = layout(DETAIL, fallback.detail) ?: fallback.detail,
+                series = layout(SERIES, fallback.series ?: library) ?: fallback.series,
+                screensaver = layout(SCREENSAVER, fallback.screensaver) ?: fallback.screensaver,
             )
         }
     }

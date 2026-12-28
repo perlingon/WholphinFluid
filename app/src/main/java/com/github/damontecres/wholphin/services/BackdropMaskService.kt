@@ -305,13 +305,17 @@ class BackdropMaskService
          * The finished backdrop for [imageUrl], a Jellyfin backdrop URL, or null when there is none
          * (not made yet, not a backdrop, no plugin, or the server did not answer in time)
          */
-        suspend fun forImageUrl(imageUrl: String?): BackdropMask? {
+        suspend fun forImageUrl(
+            imageUrl: String?,
+            size: BackdropSize = BackdropSize.current(),
+        ): BackdropMask? {
             if (BackdropDebug.deviceBake) return null
             val (itemId, tag) = parse(imageUrl) ?: return null
             // Which finished picture the page's layout asks for (see BackdropLayout.maskRequests):
             // with room beside the picture that side is faded as well. Until the server has made
             // that version (or if it cannot) the usual one is used, and Backdrop fades the side itself
-            val requests = FluidLayout.maskRequests(context, BackdropSize.current())
+            // The layout's name goes with it, for that layout's own background layers
+            val requests = FluidLayout.maskRequests(context, size)
             return firstOf(itemId, tag, requests)
         }
 

@@ -234,6 +234,27 @@
     }
   ],
 
+  "backgrounds": {
+    "comment": "Layouts with mirror tiles of their own, by the names in client.layouts. The others share the layers above. What isn't here is as in the rest of the file, and the settings are the same ones. screensaver: the picture turned over at each side, blurred and thinning out towards the screen's edges. It is also used for placement=center when no layout is named",
+    "screensaver": {
+      "width": 240,
+      "canvas": { "top": 0.05, "right": 1, "bottom": 0.05, "left": 1 },
+      "picture": { "left": 0, "top": 0, "width": 1 },
+      "smooth": 0.02,
+      "layers": [
+        {
+          "name": "sides",
+          "blend": [["normal", 0.6]],
+          "tiles": [
+            { "name": "Under the picture", "resolution": 24, "smooth": 0.04, "y": -0.1, "height": 1.2, "feather": [0, 0, 0, 0] },
+            { "name": "Left", "reflects": "left", "mirror": "x", "distance": -0.02, "offset": 0, "height": 1.2, "resolution": 24, "smooth": 0.04, "feather": [0, 0, 0, 0.9] },
+            { "name": "Right", "reflects": "right", "mirror": "x", "distance": -0.02, "offset": 0, "height": 1.2, "resolution": 24, "smooth": 0.04, "feather": [0, 0.9, 0, 0] }
+          ]
+        }
+      ]
+    }
+  },
+
   "client": {
     "comment": "Drawn by the client, because it depends on the theme or the page. Bottom to top: base colour, glows, edge colours, the layers above, the finished picture, vignette, grain. Lengths are shares of the screen's width, the vignette's radius of its diagonal",
     "layouts": {
