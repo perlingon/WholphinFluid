@@ -59,12 +59,12 @@ import com.github.damontecres.wholphin.ui.nav.loadServerLayers
 import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
-import kotlin.math.roundToInt
-import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlin.math.roundToInt
+import kotlin.time.Duration
 import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
 
 private const val PICTURE_ASPECT = 16f / 9f

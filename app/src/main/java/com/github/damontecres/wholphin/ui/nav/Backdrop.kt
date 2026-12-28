@@ -515,6 +515,7 @@ fun Backdrop(
             // flatEdgeDarkTolerance instead: lower = stricter
             val flatEdgeDarkLevel = recipe?.flatEdgeDarkLevel ?: 40f
             val flatEdgeDarkTolerance = recipe?.flatEdgeDarkTolerance ?: 3f
+
             // When the image's left or right edge is flat, the colour base takes that edge's colour
             // on the same side of the screen, so the image melts into it. The colour is full from
             // the screen's edge to just past the image's edge, so the image's edge always sits on

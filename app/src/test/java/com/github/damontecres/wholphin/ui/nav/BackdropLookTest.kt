@@ -43,14 +43,29 @@ class BackdropLookTest {
     @Test
     fun aRecipeWithoutLooksGetsTheBundledOnes() {
         val old = BackdropRecipe.parse("""{"client": {"glow": {"strength": 4}}}""").over(bundled)
-        assertEquals(4f, old.looks.of(BackdropLayouts.HOME).glow.strength)
-        assertEquals(0.5f, old.looks.of(BackdropLayouts.SCREENSAVER).glow.strength)
+        assertEquals(
+            4f,
+            old.looks
+                .of(BackdropLayouts.HOME)
+                .glow.strength,
+        )
+        assertEquals(
+            0.5f,
+            old.looks
+                .of(BackdropLayouts.SCREENSAVER)
+                .glow.strength,
+        )
     }
 
     @Test
     fun emptyLooksMeanTheSharedOnes() {
         val own = BackdropRecipe.parse("""{"client": {"glow": {"strength": 4}, "looks": {}}}""").over(bundled)
-        assertEquals(4f, own.looks.of(BackdropLayouts.SCREENSAVER).glow.strength)
+        assertEquals(
+            4f,
+            own.looks
+                .of(BackdropLayouts.SCREENSAVER)
+                .glow.strength,
+        )
     }
 
     @Test
