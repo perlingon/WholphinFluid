@@ -88,7 +88,7 @@ import kotlin.math.ceil
 private const val DEBUG = false
 
 // Added to the grid's own spacing, between cards both ways
-private val extraCardSpacing = 8.dp
+private val extraCardSpacing = Spacing.sm
 
 interface CardGridItem {
     val gridId: String
