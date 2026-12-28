@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +58,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
@@ -80,6 +82,7 @@ import kotlin.time.toJavaDuration
  */
 @Composable
 fun NextUpEpisode(
+    headline: String,
     title: String?,
     imageUrl: String?,
     onClick: () -> Unit,
@@ -100,7 +103,7 @@ fun NextUpEpisode(
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(R.string.next_up) + "...",
+            text = headline,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -305,6 +308,39 @@ private fun BreakAnswer(
     }
 }
 
+/**
+ * Heading above the next episode, about what is left, with the same counting as the episode row:
+ * "Only 3 episodes left this season", "Last episode of the season", "Last episode of the series",
+ * "Season 3 begins". Otherwise, and while the series isn't loaded, "Next Up". The newest season of
+ * a running show may still grow, so nothing is counted there.
+ */
+@Composable
+fun nextUpHeadline(
+    next: BaseItem,
+    seriesEpisodes: List<BaseItem>,
+    seriesEnded: Boolean?,
+): String {
+    val fewLeft = 3 // Say how many are left from this number down, counting the next one
+    val index = seriesEpisodes.indexOfFirst { it.id == next.id }
+    val season = next.data.parentIndexNumber
+    // Season 0 holds the specials, which aren't counted
+    if (index < 0 || season == null || season == 0) return stringResource(R.string.next_up)
+    val previousSeason = seriesEpisodes.getOrNull(index - 1)?.data?.parentIndexNumber
+    val left = seriesEpisodes.drop(index).count { it.data.parentIndexNumber == season }
+    val isLatestSeason = seriesEpisodes.none { (it.data.parentIndexNumber ?: 0) > season }
+    val ended = seriesEnded == true
+    val mayGrow = !ended && isLatestSeason
+    return when {
+        ended && isLatestSeason && left == 1 -> stringResource(R.string.last_episode_of_series)
+        previousSeason != null && previousSeason in 1..<season && next.data.indexNumber == 1 ->
+            stringResource(R.string.season_begins, season)
+        mayGrow -> stringResource(R.string.next_up)
+        left == 1 -> stringResource(R.string.last_episode_of_season)
+        left <= fewLeft -> pluralStringResource(R.plurals.only_episodes_left, left, left)
+        else -> stringResource(R.string.next_up)
+    }
+}
+
 @Composable
 fun NextUpCard(
     imageUrl: String?,
@@ -419,6 +455,7 @@ private fun NextUpEpisodePreview() {
                 LocalClock provides Clock(),
             ) {
                 NextUpEpisode(
+                    headline = "Next Up",
                     title = "Episode Title",
                     imageUrl = "",
                     onClick = {},

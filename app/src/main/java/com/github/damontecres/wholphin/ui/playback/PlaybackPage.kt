@@ -902,6 +902,7 @@ fun PlaybackPageContent(
                     )
                 } else {
                     NextUpEpisode(
+                        headline = nextUpHeadline(it, state.seriesEpisodes, state.seriesEnded),
                         title =
                         episodeTitle,
                         imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
