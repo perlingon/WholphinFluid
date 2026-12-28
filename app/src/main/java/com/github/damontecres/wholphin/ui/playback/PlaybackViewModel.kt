@@ -1210,11 +1210,6 @@ class PlaybackViewModel
                                     playNextUp()
                                 }
 
-                                itemId == stopAfterItemId -> {
-                                    Timber.v("That was the one more episode, returning")
-                                    navigationManager.goBack()
-                                }
-
                                 prefs.showNextUpWhen == ShowNextUpWhen.NEXT_UP_NEVER && !prefs.autoPlayNext -> {
                                     Timber.v("Never show or auto play next up, returning")
                                     navigationManager.goBack()
@@ -1348,7 +1343,6 @@ class PlaybackViewModel
                                 if (currentSegment.type == MediaSegmentType.OUTRO &&
                                     prefs.showNextUpWhen == ShowNextUpWhen.DURING_CREDITS &&
                                     state.hasNext &&
-                                    currentSegment.itemId != stopAfterItemId &&
                                     currentSegment.id !in outroShownSegments
                                 ) {
                                     // Wait a bit into the credits. Read on every check, so a changed
@@ -1472,8 +1466,10 @@ class PlaybackViewModel
             lastInteractionDate = Date()
         }
 
-        /** The episode picked with "One more episode": playback stops when it is over */
-        private var stopAfterItemId: UUID? = null
+        /** The episode picked with "1 more episode": nothing starts on its own after it */
+        private var oneMoreItemId: UUID? = null
+
+        private fun isOneMoreEpisode() = oneMoreItemId != null && itemId == oneMoreItemId
 
         /**
          * Nobody has touched the remote for so long that the next episode shouldn't start on its
@@ -1482,13 +1478,14 @@ class PlaybackViewModel
         fun shouldAskForBreak(): Boolean =
             preferences.appPreferences.playbackPreferences.let {
                 it.autoPlayNext &&
+                    !isOneMoreEpisode() &&
                     it.passOutProtectionMs > 0 &&
                     (Date().time - lastInteractionDate.time) >= it.passOutProtectionMs
             }
 
-        /** Plays the next episode and stops after it */
+        /** Plays the next episode, without auto play after it */
         fun playOneMore() {
-            stopAfterItemId = state.value.nextUp?.id
+            oneMoreItemId = state.value.nextUp?.id
             reportInteraction()
             playNextUp()
         }
@@ -1496,6 +1493,7 @@ class PlaybackViewModel
         fun shouldAutoPlayNextUp(): Boolean =
             preferences.appPreferences.playbackPreferences.let {
                 it.autoPlayNext &&
+                    !isOneMoreEpisode() &&
                     if (it.passOutProtectionMs > 0) {
                         (Date().time - lastInteractionDate.time) < it.passOutProtectionMs
                     } else {
