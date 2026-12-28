@@ -111,7 +111,15 @@ fun CornerLogo(
     // picture's brightness (a guess from the fade's strength)
     val cornerKey = backdropUrl?.let { CornerLogo.cornerKey(it) }
     val tone = sizedUrl?.let(LogoContrast::get)
-    val filter = LogoContrast.filterFor(tone, cornerKey?.let(LogoContrast::cornerLevel)?.times(1f - FADE_DARKENING))
+    // With no picture to measure (the paused player) the dark corner fade is what's behind the logo,
+    // so a dark one colour logo is shown in its light version
+    val level =
+        if (cornerKey == null) {
+            0f
+        } else {
+            LogoContrast.cornerLevel(cornerKey)?.times(1f - FADE_DARKENING)
+        }
+    val filter = LogoContrast.filterFor(tone, level)
     val needsShadow = filter == null && LogoContrast.needsShadow(tone, cornerKey, FADE_DARKENING)
 
     Box(modifier = modifier) {

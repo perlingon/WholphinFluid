@@ -605,6 +605,7 @@ fun PlaybackPageContent(
                     player = player,
                     controllerViewState = controllerViewState,
                     showPlay = playPauseState.showPlay,
+                    editingSubtitleStyle = editingSubtitleStyle != null,
                     previousEnabled = true,
                     nextEnabled = state.hasNext,
                     seekEnabled = true,
@@ -719,6 +720,13 @@ fun PlaybackPageContent(
                     state.currentPlayback?.subtitleIndexEnabled == true &&
                     !presentationState.coverSurface
 
+            // The subtitles fade away while paused, except while their style is being changed
+            val subtitlePauseAlpha by animateFloatAsState(
+                if (playPauseState.showPlay && editingSubtitleStyle == null) 0f else 1f,
+                animationSpec = tween(durationMillis = 300),
+                label = "subtitle pause fade",
+            )
+
             AndroidView(
                 factory = { context ->
                     SubtitleView(context).apply {
@@ -791,9 +799,9 @@ fun PlaybackPageContent(
                                 if (!subtitleVisible) {
                                     0f
                                 } else if (isImageSubtitles) {
-                                    subtitleImageOpacity
+                                    subtitleImageOpacity * subtitlePauseAlpha
                                 } else {
-                                    1f
+                                    subtitlePauseAlpha
                                 }
                         },
             )
