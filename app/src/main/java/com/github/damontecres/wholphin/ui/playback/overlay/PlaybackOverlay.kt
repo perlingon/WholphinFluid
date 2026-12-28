@@ -118,7 +118,7 @@ fun PlaybackOverlay(
     controllerViewState: ControllerViewState,
     showPlay: Boolean,
     showClock: Boolean,
-    // The subtitle style panel is open, so the logo stays out of the way of the preview
+    // The subtitle style panel is open, so the paused screen's logo, clock and end time are hidden
     editingSubtitleStyle: Boolean = false,
     previousEnabled: Boolean,
     nextEnabled: Boolean,
@@ -509,7 +509,8 @@ fun PlaybackOverlay(
 
         // "Ends at" in the bottom end corner while paused, as far from the edges as the clock
         AnimatedVisibility(
-            visible = !showDebugInfo && showPlay && !controllerViewState.controlsVisible,
+            visible =
+                !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle,
             enter = fadeIn(showFade),
             exit = fadeOut(hideFade),
             modifier =
@@ -531,7 +532,8 @@ fun PlaybackOverlay(
         val (titleLine, detailLine) = remember(item) { playerTitleLines(item) }
         // While paused with the controls hidden: the logo in the bottom start corner (CornerLogo,
         // shared with the screensaver), the clock in the top end corner
-        val pausedHidden = !showDebugInfo && showPlay && !controllerViewState.controlsVisible
+        val pausedHidden =
+            !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle
         val showClockNow = pausedHidden && showClock
         // Fades in the top corners behind the logo and the clock, each shown only with its element.
         // Tuning values, kept local so Live Edit picks up changes: each stop is
