@@ -105,6 +105,16 @@ jobs:
 
           To update to this version in-app, set Settings->Advanced->Update URL to https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ env.TAG_NAME }}' > ci_release_note.txt
 
+          # The changelog on the app's update page: the latest merged pull requests, each with its
+          # merge time so the app can leave out what the installed version already has
+          printf '\n### Changes\n\n' >> ci_release_note.txt
+          for sha in $(git log --first-parent --merges --grep='^Merge pull request #' -n 50 --format=%H); do
+            title=$(git log -1 --format=%b "$sha" | sed -n 1p)
+            if [[ -n "$title" ]]; then
+              echo "- $title <!-- change:$(git log -1 --format=%ct "$sha") -->" >> ci_release_note.txt
+            fi
+          done
+
 
            gh release create "${{ env.TAG_NAME }}" \
             --latest=false --prerelease --title "${{ env.VERSION_NAME }}" --target "${{ env.BRANCH_NAME }}" -F ci_release_note.txt \

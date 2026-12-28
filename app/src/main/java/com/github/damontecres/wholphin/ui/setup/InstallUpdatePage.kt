@@ -3,25 +3,29 @@ package com.github.damontecres.wholphin.ui.setup
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,12 +33,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -42,7 +60,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.DownloadCallback
@@ -61,6 +79,7 @@ import com.github.damontecres.wholphin.ui.formatBytes
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.Version
@@ -241,92 +260,190 @@ fun InstallUpdatePageContent(
     onInstallRelease: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    buildTime: Long = BuildConfig.BUILD_TIME,
 ) {
+    val downloadFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { downloadFocus.tryRequestFocus() }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = PageSidePadding),
     ) {
-        val scrollAmount = 100f
-        val columnState = rememberLazyListState()
-        val scope = rememberCoroutineScope()
-
-        fun scroll(reverse: Boolean = false) {
-            scope.launch(ExceptionHandler()) {
-                columnState.scrollBy(if (reverse) -scrollAmount else scrollAmount)
-            }
-        }
-        val columnInteractionSource = remember { MutableInteractionSource() }
-        val columnFocused by columnInteractionSource.collectIsFocusedAsState()
-        val columnColor =
-            if (columnFocused) {
-                MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-            } else {
-                MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
-            }
-        LazyColumn(
-            state = columnState,
-            contentPadding = PaddingValues(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            modifier =
-                Modifier
-                    .focusable(interactionSource = columnInteractionSource)
-                    .fillMaxHeight()
-                    .fillMaxWidth(.6f)
-                    .background(
-                        columnColor,
-                        shape = RoundedCornerShape(16.dp),
-                    ).onKeyEvent {
-                        if (it.type == KeyEventType.KeyUp) {
-                            return@onKeyEvent false
-                        }
-                        if (it.key == Key.DirectionDown) {
-                            scroll(false)
-                            return@onKeyEvent true
-                        }
-                        if (it.key == Key.DirectionUp) {
-                            scroll(true)
-                            return@onKeyEvent true
-                        }
-                        return@onKeyEvent false
-                    },
-        ) {
-            item {
-                ReleaseNotes(release)
-            }
-        }
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.CenterVertically)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                        shape = RoundedCornerShape(16.dp),
-                    ).padding(Spacing.md),
+                    .width(UpdateColumnWidth)
+                    .padding(top = PageTopPadding),
         ) {
             Text(
                 text = stringResource(R.string.update_available),
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "$currentVersion => " + release.version.toString(),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                text = "$currentVersion → ${release.version}",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs),
             )
-            TextButton(
-                stringRes = R.string.download_and_update,
-                onClick = onInstallRelease,
-            )
-            TextButton(
-                stringRes = R.string.cancel,
-                onClick = onCancel,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.padding(top = Spacing.lg),
+            ) {
+                TextButton(
+                    stringRes = R.string.download_and_update,
+                    onClick = onInstallRelease,
+                    modifier = Modifier.focusRequester(downloadFocus),
+                )
+                TextButton(
+                    stringRes = R.string.cancel,
+                    onClick = onCancel,
+                )
+            }
+        }
+        Changelog(
+            release = release,
+            buildTime = buildTime,
+            leftFocus = downloadFocus,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+        )
+    }
+}
+
+/**
+ * What's new in [release], filling the page's height. It scrolls with up and down, fades out at the
+ * edges it can scroll towards and shows a scroll indicator in the right margin while focused.
+ */
+@Composable
+private fun Changelog(
+    release: Release,
+    buildTime: Long,
+    leftFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val changes = remember(release, buildTime) { release.changesSince(buildTime) }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val scrollAmount = with(LocalDensity.current) { ScrollStep.toPx() }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // maxValue is Int.MAX_VALUE until the first layout
+    val canScroll by remember { derivedStateOf { scrollState.maxValue in 1..<Int.MAX_VALUE } }
+    val indicatorColor = MaterialTheme.colorScheme.onSurface
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Box(
+        modifier =
+            modifier
+                .focusProperties { left = leftFocus }
+                .onKeyEvent {
+                    val direction =
+                        when (it.key) {
+                            Key.DirectionDown -> 1
+                            Key.DirectionUp -> -1
+                            else -> return@onKeyEvent false
+                        }
+                    if (it.type == KeyEventType.KeyDown) {
+                        scope.launch(ExceptionHandler()) {
+                            scrollState.animateScrollBy(direction * scrollAmount)
+                        }
+                    }
+                    true
+                }.focusable(enabled = canScroll, interactionSource = interactionSource),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (scrollState.canScrollBackward) {
+                            drawRect(
+                                brush =
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black),
+                                        startY = 0f,
+                                        endY = TopFade.toPx(),
+                                    ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                        if (scrollState.canScrollForward) {
+                            drawRect(
+                                brush =
+                                    Brush.verticalGradient(
+                                        listOf(Color.Black, Color.Transparent),
+                                        startY = size.height - BottomFade.toPx(),
+                                        endY = size.height,
+                                    ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }.verticalScroll(scrollState)
+                    // The first line starts level with the headline, the last one ends above the fade
+                    .padding(top = PageTopPadding + Spacing.xs, bottom = BottomFade),
+        ) {
+            if (changes == null) {
+                ReleaseNotes(release)
+            } else {
+                changes.forEach { change ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = change,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        if (focused) {
+            Canvas(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = Spacing.md)
+                        .padding(top = PageTopPadding + Spacing.sm, bottom = Spacing.lg)
+                        .width(IndicatorWidth)
+                        .fillMaxHeight(),
+            ) {
+                val max = scrollState.maxValue
+                if (max !in 1..<Int.MAX_VALUE) return@Canvas
+                val viewport = scrollState.viewportSize.toFloat()
+                val thumb = size.height * viewport / (viewport + max)
+                val radius = CornerRadius(size.width / 2)
+                drawRoundRect(color = trackColor, cornerRadius = radius)
+                drawRoundRect(
+                    color = indicatorColor,
+                    topLeft = Offset(0f, (size.height - thumb) * scrollState.value / max),
+                    size = Size(size.width, thumb),
+                    cornerRadius = radius,
+                )
+            }
         }
     }
 }
+
+private val PageSidePadding = 96.dp
+private val PageTopPadding = 120.dp
+private val UpdateColumnWidth = 376.dp
+private val TopFade = 96.dp
+private val BottomFade = 104.dp
+private val ScrollStep = 80.dp
+private val IndicatorWidth = 4.dp
 
 @Composable
 fun ReleaseNotes(
@@ -440,6 +557,7 @@ private fun InstallUpdatePageContentPreview() {
                             "torquent per conubia nostra inceptos himenaeos.",
                     notes = listOf(),
                 ),
+            buildTime = 0,
             onInstallRelease = {},
             onCancel = {},
         )
