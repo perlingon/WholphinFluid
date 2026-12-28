@@ -119,6 +119,8 @@ fun PlaybackOverlay(
     showClock: Boolean,
     // The subtitle style panel is open, so the paused screen's logo, clock and end time are hidden
     editingSubtitleStyle: Boolean = false,
+    // The next episode is shown beside the video, so the paused screen's logo and end time are hidden
+    showingNextUp: Boolean = false,
     previousEnabled: Boolean,
     nextEnabled: Boolean,
     seekEnabled: Boolean,
@@ -500,35 +502,11 @@ fun PlaybackOverlay(
                 CornerLogo(
                     logoUrl = logoImageUrl,
                     visible =
-                        !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle,
+                        !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle &&
+                            !showingNextUp,
                     modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
-        }
-
-        // "Ends at" in the bottom end corner while paused, as far from the edges as the clock
-        AnimatedVisibility(
-            visible =
-                !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle,
-            enter = fadeIn(showFade),
-            exit = fadeOut(hideFade),
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = pictureMaxWidth)
-                    .fillMaxWidth(),
-        ) {
-            PausedEndsAt(
-                player = player,
-                // The episode row's headline, "Season 1 · 7 episodes left"
-                seasonLine =
-                    if (item?.type == BaseItemKind.EPISODE && item.data.parentIndexNumber != null) {
-                        queueHeadline(remember(queue) { groupQueueBySeason(queue) }, item, seriesEnded, seriesEpisodes)
-                    } else {
-                        null
-                    },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
 
         // Top
@@ -573,6 +551,36 @@ fun PlaybackOverlay(
         val topButtonGap = Spacing.sm
         val topButtonBackground = Color.Transparent
         val clockFadeSize = DpSize(400.dp, 200.dp)
+
+        // "Ends at" in the bottom end corner while paused, as far from the edges as the clock
+        AnimatedVisibility(
+            visible =
+                !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle &&
+                    !showingNextUp,
+            enter = fadeIn(showFade),
+            exit = fadeOut(hideFade),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = pictureMaxWidth)
+                    .fillMaxWidth(),
+        ) {
+            PausedEndsAt(
+                player = player,
+                // The episode row's headline, "Season 1 · 7 episodes left"
+                seasonLine =
+                    if (item?.type == BaseItemKind.EPISODE && item.data.parentIndexNumber != null) {
+                        queueHeadline(remember(queue) { groupQueueBySeason(queue) }, item, seriesEnded, seriesEpisodes)
+                    } else {
+                        null
+                    },
+                // The same dark fade as behind the clock
+                fadeStops = topFadeStops,
+                fadeSize = clockFadeSize,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         Box(
             modifier =
                 Modifier
@@ -773,6 +781,8 @@ private class SlideDirection(
 private fun PausedEndsAt(
     player: Player,
     seasonLine: String?,
+    fadeStops: Array<Pair<Float, Color>>,
+    fadeSize: DpSize,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -793,11 +803,12 @@ private fun PausedEndsAt(
     }
     endTime?.let {
         Box(modifier = modifier, contentAlignment = Alignment.BottomEnd) {
+            CornerFade(stops = fadeStops, fromEnd = true, fromBottom = true, modifier = Modifier.size(fadeSize))
+            // Sized and coloured like the season line in the player menu
             Text(
                 text = listOfNotNull(seasonLine, stringResource(R.string.ends_at, it)).joinToString(" · "),
-                fontSize = 18.sp,
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(vertical = Spacing.md, horizontal = Spacing.lg),
             )
         }
