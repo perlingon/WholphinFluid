@@ -164,6 +164,32 @@ object BackdropMirrors {
     }
 }
 
+/**
+ * Finished pictures that could not be fetched, although the server said it has them. For a while
+ * the app treats them as not made: it draws the original and bakes the background itself, the
+ * same as for a picture that is not finished. Backed by Compose state, so the backdrop changes
+ * over as soon as a failure is noted
+ */
+object BrokenBackdropMasks {
+    private const val FOR_MS = 2 * 60_000L
+
+    // Picture version -> until when it is left alone
+    private var until by mutableStateOf<Map<String, Long>>(emptyMap())
+
+    fun add(
+        mask: BackdropMask,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        until = until.filterValues { it > now } + (mask.version to now + FOR_MS)
+    }
+
+    /** [mask], or null while its picture could not be fetched */
+    fun usable(
+        mask: BackdropMask?,
+        now: Long = System.currentTimeMillis(),
+    ): BackdropMask? = mask?.takeIf { (until[it.version] ?: 0L) <= now }
+}
+
 /** The ways the server can finish a backdrop, by what is asked for; null is left to the server */
 @Serializable
 private data class MaskAnswer(

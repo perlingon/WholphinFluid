@@ -72,6 +72,7 @@ import coil3.request.transitionFactory
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.services.BackdropMask
 import com.github.damontecres.wholphin.services.BackdropResult
+import com.github.damontecres.wholphin.services.BrokenBackdropMasks
 import com.github.damontecres.wholphin.services.ExtractedColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
@@ -743,6 +744,8 @@ fun Backdrop(
                     )
                 }
 
+                // Null while the finished picture cannot be fetched: then everything is made here
+                val backdropMask = BrokenBackdropMasks.usable(backdrop.mask)
                 val targetPrimary = targetGlow(backdrop.primaryColor, look.glow.primaryScale, look)
                 val targetSecondary = targetGlow(backdrop.secondaryColor, look.glow.secondaryScale, look)
                 val targetTertiary = targetGlow(backdrop.tertiaryColor, look.glow.tertiaryScale, look)
@@ -753,7 +756,7 @@ fun Backdrop(
                         targetSecondary,
                         targetTertiary,
                         showGlows,
-                        backdrop.mask,
+                        backdropMask,
                     )
                 // The finished background, together with the image it was made for
                 val baked by produceState<Pair<String?, ImageBitmap>?>(null, bakeKey, backdrop.colorsPending) {
@@ -766,7 +769,7 @@ fun Backdrop(
                     // The colours for this image are not in yet; wait for them
                     if (backdrop.colorsPending) return@produceState
                     // The sharp image shows the server's finished version once this background is shown
-                    backdrop.mask?.let { masksByImage.put(backdrop.imageUrl, it) }
+                    backdropMask?.let { masksByImage.put(backdrop.imageUrl, it) }
                     // Already made for this backdrop
                     bakedBackgrounds.load(bakeKey)?.let {
                         bakedImageWidths[it] = imageWidth
@@ -786,7 +789,7 @@ fun Backdrop(
                                 targetSecondary,
                                 targetTertiary,
                                 showGlows,
-                                backdrop.mask,
+                                backdropMask,
                             )
                         attempt++
                     }
@@ -954,7 +957,7 @@ fun Backdrop(
                             val primary = targetGlow(colors.primary, of.glow.primaryScale, of)
                             val secondary = targetGlow(colors.secondary, of.glow.secondaryScale, of)
                             val tertiary = targetGlow(colors.tertiary, of.glow.tertiaryScale, of)
-                            val mask = findMask?.invoke(imageUrl, imageSize)
+                            val mask = BrokenBackdropMasks.usable(findMask?.invoke(imageUrl, imageSize))
                             mask?.let { masksByImage.put(imageUrl, it) }
                             val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay, of)
                             val baked =
@@ -1084,9 +1087,11 @@ fun Backdrop(
             // The server's finished version (mirrored, moved and masked) when there is one; the
             // edge fades below are then left out. Without one the image is faded here as before
             val sharpMask =
-                sharpOriginal?.let { url ->
-                    masksByImage.get(url) ?: backdrop.mask?.takeIf { backdrop.imageUrl == url && !backdrop.colorsPending }
-                }
+                BrokenBackdropMasks.usable(
+                    sharpOriginal?.let { url ->
+                        masksByImage.get(url) ?: backdrop.mask?.takeIf { backdrop.imageUrl == url && !backdrop.colorsPending }
+                    },
+                )
             // Wide enough for the widest the image gets (the details page), so a change of
             // width does not load it again
             val maskedWidth = (ceil(screenWidthPx * 0.8f / 100f) * 100).toInt()
@@ -1111,9 +1116,14 @@ fun Backdrop(
                     loadedImageUrl.value = if (loaded != null && loaded == sharpSource) sharpOriginal else loaded
                 },
                 onError = {
-                    retryScope.launch {
-                        delay(3_000)
-                        if (imageRetry.intValue < 3) imageRetry.intValue++
+                    if (sharpMask != null) {
+                        // The finished picture could not be fetched: the original is shown instead
+                        BrokenBackdropMasks.add(sharpMask)
+                    } else {
+                        retryScope.launch {
+                            delay(3_000)
+                            if (imageRetry.intValue < 3) imageRetry.intValue++
+                        }
                     }
                 },
                 contentDescription = null,

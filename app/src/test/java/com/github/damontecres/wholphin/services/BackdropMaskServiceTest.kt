@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.services
 
 import androidx.compose.ui.graphics.Color
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,5 +39,20 @@ class BackdropMaskServiceTest {
         assertNull(BackdropMaskService.parseColor("102030"))
         assertNull(BackdropMaskService.parseColor("#10203g"))
         assertNull(BackdropMaskService.parseColor(null))
+    }
+
+    @Test
+    fun leavesAFinishedPictureAloneForAWhileAfterItCouldNotBeFetched() {
+        val mask =
+            BackdropMask(
+                version = "broken-1",
+                mirror = false,
+                shift = 0f,
+                baseUrl = "http://server/BackdropPicker/Mask/$id".toHttpUrl(),
+            )
+        assertEquals(mask, BrokenBackdropMasks.usable(mask, now = 0L))
+        BrokenBackdropMasks.add(mask, now = 0L)
+        assertNull(BrokenBackdropMasks.usable(mask, now = 60_000L))
+        assertEquals(mask, BrokenBackdropMasks.usable(mask, now = 120_000L))
     }
 }
