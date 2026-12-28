@@ -95,7 +95,7 @@ class BackdropRecipeTest {
         assertTrue(screensaver.tiles != recipe.tiles)
         // What is not about the tiles stays the recipe's
         assertEquals(recipe.layouts, screensaver.layouts)
-        assertEquals(recipe.edgeTint, screensaver.edgeTint)
+        assertEquals(recipe.looks, screensaver.looks)
         // Layouts without their own, and no layout at all, use the shared tiles
         assertTrue(recipe.forLayout("library") === recipe)
         assertTrue(recipe.forLayout(null) === recipe)

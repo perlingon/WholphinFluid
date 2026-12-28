@@ -332,6 +332,19 @@
         }
       ]
     },
+    "looks": {
+      "comment": "What a layout has of its own instead of what stands here and in themes, by the names in client.layouts: themes, glow, edge_tint, grain. Each is given whole. What is left out is the shared one",
+      "screensaver": {
+        "glow": {
+          "strength": 0.5,
+          "brightness": [0.05, 0.9],
+          "radius": 0.8,
+          "primary": { "at": [1, 1], "opacity": 0.4 },
+          "secondary": { "at": [0, 0], "opacity": 0.4 },
+          "tertiary": { "at": [1, 0], "opacity": 0.35 }
+        }
+      }
+    },
     "grain": {
       "opacity": 0.3,
       "size": 0.28,

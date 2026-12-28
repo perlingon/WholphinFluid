@@ -56,6 +56,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.nav.BackdropLayouts
+import com.github.damontecres.wholphin.ui.nav.BackdropLooks
 import com.github.damontecres.wholphin.ui.nav.BackdropVignettes
 import com.github.damontecres.wholphin.ui.nav.FilmGrain
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
@@ -204,7 +205,9 @@ fun AppScreensaverContent(
                         label = "screensaver_grain",
                     )
                 if (scene.shown != null || grain.value > 0f) {
-                    FilmGrain(picture = scene.shown?.url, strength = { grain.value })
+                    val grainLook =
+                        (rememberBackdropRecipe()?.looks ?: BackdropLooks()).of(BackdropLayouts.SCREENSAVER).grain
+                    FilmGrain(picture = scene.shown?.url, strength = { grain.value }, grain = grainLook)
                 }
 
                 var logoError by remember(currentItem) { mutableStateOf(false) }

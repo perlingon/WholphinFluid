@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
+import com.github.damontecres.wholphin.ui.nav.GlowSpec
 import com.github.damontecres.wholphin.ui.nav.LocalSidePanelOpen
 import com.github.damontecres.wholphin.ui.theme.Spacing
 
@@ -80,6 +82,10 @@ object BackdropGlows {
         internal set
     var tertiary by mutableStateOf(Color.Transparent)
         internal set
+
+    // Where the glows sit, and the colour under them, on the page shown
+    internal var spec by mutableStateOf(GlowSpec())
+    internal var base by mutableStateOf(Color.Unspecified)
 }
 
 // The padding the nav drawer gives every page (see NavDrawer), which the row panel reaches past
@@ -138,7 +144,7 @@ fun DetailRowsGroup(
     // How much darker than the backdrop's colours the panel is: 0 = as bright, 1 = black
     val darken = 0f
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val baseColor = MaterialTheme.colorScheme.background
+    val baseColor = BackdropGlows.base.takeOrElse { MaterialTheme.colorScheme.background }
     // Where the panel is on the screen, so its glows line up with the backdrop's
     var positionOnScreen by remember { mutableStateOf(Offset.Zero) }
     DisposableEffect(Unit) { onDispose { BackdropImageAway.focusAway = false } }
@@ -160,11 +166,12 @@ fun DetailRowsGroup(
 
         fun Color.darker() = copy(red = red * factor, green = green * factor, blue = blue * factor)
         val panelBase = baseColor.darker()
+        val spec = BackdropGlows.spec
         val glows =
             listOf(
-                BackdropGlows.secondary.darker() to Offset(0f, 0f),
-                BackdropGlows.primary.darker() to Offset(1f, 1f),
-                BackdropGlows.tertiary.darker() to Offset(1f, 0f),
+                BackdropGlows.secondary.darker() to Offset(spec.secondary.x, spec.secondary.y),
+                BackdropGlows.primary.darker() to Offset(spec.primary.x, spec.primary.y),
+                BackdropGlows.tertiary.darker() to Offset(spec.tertiary.x, spec.tertiary.y),
             ).filter { it.first.alpha > 0f }
         val panelAlpha = 1f - seeThrough
         Spacer(
@@ -183,7 +190,7 @@ fun DetailRowsGroup(
                                     Brush.radialGradient(
                                         colors = listOf(color, Color.Transparent),
                                         center = origin + Offset(corner.x * screenWidth, corner.y * screenHeightPx),
-                                        radius = screenWidth * 0.8f,
+                                        radius = (screenWidth * spec.radius).coerceAtLeast(1f),
                                     ),
                             )
                         }

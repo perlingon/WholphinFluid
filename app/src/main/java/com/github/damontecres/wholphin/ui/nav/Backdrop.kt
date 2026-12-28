@@ -77,7 +77,7 @@ import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.components.BackdropGlows
 import com.github.damontecres.wholphin.ui.components.BackdropImageAway
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
-import com.github.damontecres.wholphin.ui.theme.LocalFluidTheme
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -137,7 +137,17 @@ fun Backdrop(
     findMask: (suspend (String?, BackdropSize) -> BackdropMask?)? = null,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val baseBackgroundColor = MaterialTheme.colorScheme.background
+    val appBackgroundColor = MaterialTheme.colorScheme.background
+    val highlight = MaterialTheme.colorScheme.primary
+    val appTheme = LocalTheme.current
+    // The server's recipe, or the one bundled with the app (see BackdropRecipe)
+    val fullRecipe = rememberBackdropRecipe()
+    val shownLayout = (fullRecipe?.layouts ?: BackdropLayouts.DEFAULT).nameOf(BackdropSize.current())
+
+    // Theme, glow, edge tint and grain: each layout may have its own (client.looks)
+    fun lookOf(layout: String) = (fullRecipe?.looks ?: BackdropLooks()).of(layout)
+    val look = lookOf(shownLayout)
+    val baseBackgroundColor = look.baseColor(appTheme, highlight, appBackgroundColor)
 
     // How one backdrop gives way to the next, with timings as shares of crossfadeDuration (0.8 s
     // unless a page asks for something else).
@@ -173,17 +183,17 @@ fun Backdrop(
         animationSpec = tween(1250),
         label = "dynamic_backdrop_tertiary",
     )
-    val themeGlow = LocalFluidTheme.current.glow
-
-    fun Color.intensified() = glowColor(this, themeGlow)
-    val glowPrimary = animPrimary.intensified()
-    val glowSecondary = animSecondary.intensified()
-    val glowTertiary = animTertiary.intensified()
+    val themeGlow = look.theme(appTheme).glow
+    val glowPrimary = glowColor(animPrimary, themeGlow, look.glow, look.glow.primaryScale)
+    val glowSecondary = glowColor(animSecondary, themeGlow, look.glow, look.glow.secondaryScale)
+    val glowTertiary = glowColor(animTertiary, themeGlow, look.glow, look.glow.tertiaryScale)
     // Shared with the row panel on details pages, which draws a darker copy of the glows
     SideEffect {
         BackdropGlows.primary = if (showGlows) glowPrimary else Color.Transparent
         BackdropGlows.secondary = if (showGlows) glowSecondary else Color.Transparent
         BackdropGlows.tertiary = if (showGlows) glowTertiary else Color.Transparent
+        BackdropGlows.spec = look.glow
+        BackdropGlows.base = baseBackgroundColor
     }
 
     // The same drawing serves the live layers and the baked background image
@@ -191,7 +201,9 @@ fun Backdrop(
         glowPrimary: Color,
         glowSecondary: Color,
         glowTertiary: Color,
-    ): DrawScope.() -> Unit = { drawGlowBackground(baseBackgroundColor, glowPrimary, glowSecondary, glowTertiary, isRtl) }
+        base: Color = baseBackgroundColor,
+        spec: GlowSpec = look.glow,
+    ): DrawScope.() -> Unit = { drawGlowBackground(base, glowPrimary, glowSecondary, glowTertiary, isRtl, spec) }
     // Live version, following the animated colours
     val drawGlows = glowPainter(glowPrimary, glowSecondary, glowTertiary)
     // Plain background for when there are no glows to show
@@ -476,8 +488,6 @@ fun Backdrop(
             // background baked on the device matches the server's; the values in this file are
             // only the fallback
             // A layout with mirror tiles of its own (backgrounds in the recipe) bakes with those
-            val fullRecipe = rememberBackdropRecipe()
-            val shownLayout = (fullRecipe?.layouts ?: BackdropLayouts.DEFAULT).nameOf(BackdropSize.current())
             val recipe = fullRecipe?.forLayout(shownLayout)
             val recipePicture = recipe?.picture ?: RecipePicture()
             val tiles =
@@ -509,13 +519,8 @@ fun Backdrop(
             // on the same side of the screen, so the image melts into it. The colour is full from
             // the screen's edge to just past the image's edge, so the image's edge always sits on
             // it, then fades out further in, behind the image.
-            // flatEdgeTint: how strongly, 0 = not at all, 1 = fully that colour.
-            // flatEdgeTintSolid: how far past the image's edge it stays full, as a share of the screen's width.
-            // flatEdgeTintReach: how far past the image's edge it has faded out, as a share of the screen's width
-            val flatEdgeTint = recipe?.edgeTint ?: 1f
-            val flatEdgeTintSolid = recipe?.edgeTintSolid ?: 0.05f
-            val flatEdgeTintReach = recipe?.edgeTintReach ?: 0.35f
-
+            // How strongly, how far past the image's edge it stays full and how far it has faded out
+            // (shares of the screen's width) come from the layout's look (edge_tint)
             // Where the image's edges sit across the screen, as shares of its width, and its top
             // down the screen, as a share of its height
             fun imageLeftShare(place: BackdropPlace) = if (isRtl) place.right / vw else 1f - (place.right + place.width) / vw
@@ -638,7 +643,11 @@ fun Backdrop(
 
                 // The baked version uses the colours the glows are heading for, not the animated
                 // ones, so it is composed once per backdrop instead of on every animation frame
-                fun targetGlow(color: Color) = color.takeOrElse { Color.Transparent }.intensified()
+                fun targetGlow(
+                    color: Color,
+                    scale: Float,
+                    of: BackdropLook,
+                ) = glowColor(color.takeOrElse { Color.Transparent }, of.theme(appTheme).glow, of.glow, scale)
 
                 // Everything a baked image depends on; also its key in the cache
                 fun bakeKeyFor(
@@ -650,6 +659,7 @@ fun Backdrop(
                     mask: BackdropMask?,
                     place: BackdropPlace = imagePlace,
                     overlay: List<BackdropVignette> = vignettes,
+                    of: BackdropLook = look,
                 ): List<Any?> =
                     listOf(
                         imageUrl,
@@ -657,7 +667,8 @@ fun Backdrop(
                         listOf(recipe?.version, shownLayout),
                         // The tiles are made from the image as the finished version shows it
                         mask?.let { listOf(it.version, it.mirror, it.shift, it.layers.map { layer -> layer.name }) },
-                        listOf(primary, secondary, tertiary, baseBackgroundColor),
+                        listOf(primary, secondary, tertiary, of.baseColor(appTheme, highlight, appBackgroundColor)),
+                        of.glow,
                         listOf(glows, isRtl, bakeWidth, bakeHeight),
                         tiles,
                         recipePicture,
@@ -666,9 +677,7 @@ fun Backdrop(
                             flatEdgeTolerance,
                             flatEdgeDarkLevel,
                             flatEdgeDarkTolerance,
-                            flatEdgeTint,
-                            flatEdgeTintSolid,
-                            flatEdgeTintReach,
+                            of.edgeTint,
                             imageLeftShare(place),
                             imageRightShare(place),
                             imageTopShare(place),
@@ -692,8 +701,10 @@ fun Backdrop(
                     mask: BackdropMask?,
                     place: BackdropPlace = imagePlace,
                     overlay: List<BackdropVignette> = vignettes,
-                ): ImageBitmap? =
-                    bakeBackdropBackground(
+                    of: BackdropLook = look,
+                ): ImageBitmap? {
+                    val base = of.baseColor(appTheme, highlight, appBackgroundColor)
+                    return bakeBackdropBackground(
                         context = context,
                         imageUrl = imageUrl,
                         width = bakeWidth,
@@ -707,13 +718,18 @@ fun Backdrop(
                         flatEdgeTolerance = flatEdgeTolerance,
                         flatEdgeDarkLevel = flatEdgeDarkLevel,
                         flatEdgeDarkTolerance = flatEdgeDarkTolerance,
-                        flatEdgeTint = flatEdgeTint,
-                        flatEdgeTintSolid = flatEdgeTintSolid,
-                        flatEdgeTintReach = flatEdgeTintReach,
+                        flatEdgeTint = of.edgeTint.opacity,
+                        flatEdgeTintSolid = of.edgeTint.solid,
+                        flatEdgeTintReach = of.edgeTint.reach,
                         imageLeft = imageLeftShare(place),
                         imageRight = imageRightShare(place),
                         imageTop = imageTopShare(place),
-                        drawBackground = if (glows) glowPainter(primary, secondary, tertiary) else drawPlain,
+                        drawBackground =
+                            if (glows) {
+                                glowPainter(primary, secondary, tertiary, base, of.glow)
+                            } else {
+                                { drawRect(color = base) }
+                            },
                         drawOverlay = painterOf(overlay),
                         groupSmoothRadius = (bakeWidth * groupSmooth).roundToInt(),
                         groupLayers = groupLayers,
@@ -724,10 +740,11 @@ fun Backdrop(
                         noSmoothing = debugNoSmoothing,
                         mask = mask,
                     )
+                }
 
-                val targetPrimary = targetGlow(backdrop.primaryColor)
-                val targetSecondary = targetGlow(backdrop.secondaryColor)
-                val targetTertiary = targetGlow(backdrop.tertiaryColor)
+                val targetPrimary = targetGlow(backdrop.primaryColor, look.glow.primaryScale, look)
+                val targetSecondary = targetGlow(backdrop.secondaryColor, look.glow.secondaryScale, look)
+                val targetTertiary = targetGlow(backdrop.tertiaryColor, look.glow.tertiaryScale, look)
                 val bakeKey =
                     bakeKeyFor(
                         backdrop.imageUrl,
@@ -925,21 +942,23 @@ fun Backdrop(
                                 BackdropSize.SERIES -> seriesPlace
                             }
                         // Each layout may have vignettes of its own
-                        val overlay = vignettesOf((fullRecipe?.layouts ?: BackdropLayouts.DEFAULT).nameOf(imageSize))
+                        val layout = (fullRecipe?.layouts ?: BackdropLayouts.DEFAULT).nameOf(imageSize)
+                        val overlay = vignettesOf(layout)
+                        val of = lookOf(layout)
                         val colors = if (dynamicColors) prebakeColors(imageUrl) else ExtractedColors.DEFAULT
                         if (colors != null) {
                             val glows =
                                 dynamicColors &&
                                     (colors.primary.isSpecified || colors.secondary.isSpecified || colors.tertiary.isSpecified)
-                            val primary = targetGlow(colors.primary)
-                            val secondary = targetGlow(colors.secondary)
-                            val tertiary = targetGlow(colors.tertiary)
+                            val primary = targetGlow(colors.primary, of.glow.primaryScale, of)
+                            val secondary = targetGlow(colors.secondary, of.glow.secondaryScale, of)
+                            val tertiary = targetGlow(colors.tertiary, of.glow.tertiaryScale, of)
                             val mask = findMask?.invoke(imageUrl, imageSize)
                             mask?.let { masksByImage.put(imageUrl, it) }
-                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay)
+                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay, of)
                             val baked =
                                 bakedBackgrounds.load(key)
-                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay)?.also {
+                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay, of)?.also {
                                         bakedBackgrounds.put(key, it)
                                     }
                             // Text and logo colours for this backdrop are worked out now too
@@ -1351,7 +1370,7 @@ fun Backdrop(
                         },
             )
             // Film grain over everything: the baked background and the sharp image
-            FilmGrain(picture = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl)
+            FilmGrain(picture = if (bakeBackground) shownImageUrl.value else backdrop.imageUrl, grain = look.grain)
         }
     }
     // While the nav drawer is open the whole backdrop darkens, background and image together, so
@@ -1385,18 +1404,15 @@ internal fun FilmGrain(
     picture: String?,
     modifier: Modifier = Modifier,
     strength: () -> Float = { 1f },
+    // The layout's look (client.grain in the recipe)
+    grain: GrainSpec = GrainSpec(),
 ) {
-    val grainOpacity = 0.3f // strength: 0 = none
-    val grainSize = 0.28f // size of one grain in screen pixels: higher = coarser
-    val grainContrast = 0.35f // range of greys: 0 = all neutral (no grain), 1 = black to white
-    // how much the grain gathers into uneven patches: 0 = evenly fine, 1 = all patches
-    val grainClumping = 0.45f
-    val grainBlendMode = BlendMode.Softlight
+    val grainBlendMode = cssBlend(grain.blend)
     val grainBrush =
-        remember(grainContrast, grainClumping) {
+        remember(grain) {
             ShaderBrush(
                 ImageShader(
-                    grainTile(grainContrast, grainClumping),
+                    grainTile(grain.contrast, grain.clumping, grain.tile, grain.clumpSize, grain.clumpBoost),
                     TileMode.Repeated,
                     TileMode.Repeated,
                 ),
@@ -1409,8 +1425,8 @@ internal fun FilmGrain(
         if (picture != null) {
             grainShift.value =
                 Offset(
-                    Random.nextFloat() * GRAIN_TILE_SIZE,
-                    Random.nextFloat() * GRAIN_TILE_SIZE,
+                    Random.nextFloat() * grain.tile,
+                    Random.nextFloat() * grain.tile,
                 )
         }
     }
@@ -1419,16 +1435,16 @@ internal fun FilmGrain(
             modifier
                 .fillMaxSize()
                 .drawBehind {
-                    val opacity = (grainOpacity * strength()).coerceIn(0f, 1f)
+                    val opacity = (grain.opacity * strength()).coerceIn(0f, 1f)
                     if (opacity > 0f) {
-                        val grain = grainSize.coerceAtLeast(0.25f)
+                        val grainScale = grain.size.coerceAtLeast(0.25f)
                         val shift = grainShift.value
-                        scale(scaleX = grain, scaleY = grain, pivot = Offset.Zero) {
+                        scale(scaleX = grainScale, scaleY = grainScale, pivot = Offset.Zero) {
                             translate(left = -shift.x, top = -shift.y) {
                                 drawRect(
                                     brush = grainBrush,
                                     topLeft = shift,
-                                    size = Size(size.width / grain, size.height / grain),
+                                    size = Size(size.width / grainScale, size.height / grainScale),
                                     alpha = opacity,
                                     blendMode = grainBlendMode,
                                 )
@@ -1440,43 +1456,34 @@ internal fun FilmGrain(
 }
 
 /**
- * A backdrop's [color] as a glow behind the picture, for a theme with this much glow
+ * A backdrop's [color] as a glow behind the picture, for a theme with this much glow. [spec] is the
+ * layout's client.glow, and [scale] how much stronger or weaker than usual this spot is
  */
 internal fun glowColor(
     color: Color,
     themeGlow: Float,
+    spec: GlowSpec,
+    scale: Float,
 ): Color {
-    // Strength of the colour glows behind the image: 1 = upstream's look, higher = more colour.
-    // Kept local so Live Edit picks up changes
-    // The theme scales this: full strength on Vivid, down to a fraction on Darkest
-    val glowIntensity = 5.1f * themeGlow
-
-    // Brightest a glow colour may be, 0 to 1 (1 = no cap). Brighter colours are darkened down
-    // to this, keeping their hue and saturation, so a white or yellow poster cannot wash the
-    // background out
-    val glowMaxBrightness = 0.9f
-    // Darkest a glow colour may be, 0 to 1 (0 = no cap). Darker colours are lifted up to this,
-    // keeping their hue and saturation, so a near-black poster still gives a hint of colour
-    val glowMinBrightness = 0.05f
-
     fun Color.capped(): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(toArgb(), hsv)
         // Pure black (from a black and white image) stays black
         if (hsv[1] == 0f && hsv[2] == 0f) return this
-        val low = glowMinBrightness.coerceIn(0f, 1f)
-        val high = glowMaxBrightness.coerceIn(low, 1f)
-        val capped = hsv[2].coerceIn(low, high)
+        // Darker colours are lifted and brighter ones darkened, keeping hue and saturation, so a
+        // near-black poster still gives a hint of colour and a white one cannot wash things out
+        val capped = hsv[2].coerceIn(spec.minBrightness, spec.maxBrightness)
         if (capped == hsv[2]) return this
         hsv[2] = capped
         return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = alpha)
     }
     if (!color.isSpecified) return color
-    return color.capped().copy(alpha = (color.alpha * glowIntensity).coerceIn(0f, 1f))
+    return color.capped().copy(alpha = (color.alpha * scale * spec.strength * themeGlow).coerceIn(0f, 1f))
 }
 
 /**
- * Paints the theme background and the colour glows (see [glowColor]) on top of it
+ * Paints the theme background and the colour glows (see [glowColor]) on top of it, where [spec]
+ * puts them
  */
 internal fun DrawScope.drawGlowBackground(
     baseColor: Color,
@@ -1484,37 +1491,25 @@ internal fun DrawScope.drawGlowBackground(
     glowSecondary: Color,
     glowTertiary: Color,
     isRtl: Boolean,
+    spec: GlowSpec,
 ) {
     drawRect(color = baseColor)
-    val start = if (isRtl) size.width else 0f
-    val end = if (isRtl) 0f else size.width
-    // Top Left (Vibrant/Muted)
-    drawRect(
-        brush =
-            Brush.radialGradient(
-                colors = listOf(glowSecondary, Color.Transparent),
-                center = Offset(start, 0f),
-                radius = size.width * 0.8f,
-            ),
-    )
-    // Bottom Right (DarkVibrant/DarkMuted)
-    drawRect(
-        brush =
-            Brush.radialGradient(
-                colors = listOf(glowPrimary, Color.Transparent),
-                center = Offset(end, size.height),
-                radius = size.width * 0.8f,
-            ),
-    )
-    // Top Right (Under Image - Vibrant/Bright)
-    drawRect(
-        brush =
-            Brush.radialGradient(
-                colors = listOf(glowTertiary, Color.Transparent),
-                center = Offset(end, 0f),
-                radius = size.width * 0.8f,
-            ),
-    )
+    val radius = (size.width * spec.radius).coerceAtLeast(1f)
+    listOf(
+        glowSecondary to spec.secondary,
+        glowPrimary to spec.primary,
+        glowTertiary to spec.tertiary,
+    ).forEach { (color, spot) ->
+        val x = if (isRtl) 1f - spot.x else spot.x
+        drawRect(
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(color, Color.Transparent),
+                    center = Offset(size.width * x, size.height * spot.y),
+                    radius = radius,
+                ),
+        )
+    }
 }
 
 /**
