@@ -639,7 +639,7 @@
     <string name="select_all">Összes kijelölése</string>
     <string name="separate_types">Típusok különválasztása</string>
     <string name="prefer_logos">A címek logóinak előnyben részesítése</string>
-    <string name="updated_toast">A Wholphin frissült a %s verzióra</string>
+    <string name="updated_toast">A Phin frissült a %s verzióra</string>
     <string name="remove_continue_watching">Eltávolítás a „Folytatás” listából</string>
     <string name="remove_next_up">Sorozat eltávolítása a „Következő epizód” listából</string>
     <string name="view_removed_next_up">A „Következő epizód” listából eltávolított sorozatok megtekintése</string>
