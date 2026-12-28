@@ -209,7 +209,9 @@ fun ApplicationContent(
                                         destination = key,
                                         preferences = preferences,
                                         onClearBackdrop = viewModel::clearBackdrop,
-                                        modifier = Modifier.fillMaxSize().padding(LocalPageMargins.current),
+                                        // No page margins: the panel sits flush against the
+                                        // screen's edge
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             } else {
