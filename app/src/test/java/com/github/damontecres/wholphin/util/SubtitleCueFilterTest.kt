@@ -42,6 +42,22 @@ class SubtitleCueFilterTest {
     }
 
     @Test
+    fun unpositionedLinesAreStacked() {
+        val cues = listOf("first", "second").map { Cue.Builder().setText(it).build() }
+
+        assertEquals(listOf("first\nsecond"), cues.filtered().map { it.text.toString() })
+    }
+
+    @Test
+    fun ignoringStylesJoinsPositionedAndUnpositionedLines() {
+        val cues = listOf(cue("first", .5f), Cue.Builder().setText("second").build())
+
+        val result = cues.stripEmbeddedFormatting(colors = false, styles = true)
+
+        assertEquals(listOf("first\nsecond"), result.map { it.text.toString() })
+    }
+
+    @Test
     fun cuesWithDifferentPlacementAreLeftAlone() {
         val cues = listOf(cue("top", .5f), cue("bottom", .92f))
 
