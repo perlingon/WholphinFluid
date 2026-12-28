@@ -65,7 +65,8 @@ fun DestinationContent(
     onClearBackdrop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (destination.fullScreen) {
+    // Not the settings pages: they are a panel over the page, which keeps its backdrop
+    if (destination.fullScreen && destination !is Destination.Settings) {
         LaunchedEffect(Unit) { onClearBackdrop.invoke() }
     }
     when (destination) {
