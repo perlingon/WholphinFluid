@@ -605,6 +605,7 @@ fun PlaybackPageContent(
                     player = player,
                     controllerViewState = controllerViewState,
                     showPlay = playPauseState.showPlay,
+                    editingSubtitleStyle = editingSubtitleStyle != null,
                     previousEnabled = true,
                     nextEnabled = state.hasNext,
                     seekEnabled = true,

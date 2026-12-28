@@ -118,6 +118,8 @@ fun PlaybackOverlay(
     controllerViewState: ControllerViewState,
     showPlay: Boolean,
     showClock: Boolean,
+    // The subtitle style panel is open, so the logo stays out of the way of the preview
+    editingSubtitleStyle: Boolean = false,
     previousEnabled: Boolean,
     nextEnabled: Boolean,
     seekEnabled: Boolean,
@@ -498,7 +500,8 @@ fun PlaybackOverlay(
                 // Slides in from the corner like the top corners; the fade behind it only fades
                 CornerLogo(
                     logoUrl = logoImageUrl,
-                    visible = !showDebugInfo && showPlay && !controllerViewState.controlsVisible,
+                    visible =
+                        !showDebugInfo && showPlay && !controllerViewState.controlsVisible && !editingSubtitleStyle,
                     modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
