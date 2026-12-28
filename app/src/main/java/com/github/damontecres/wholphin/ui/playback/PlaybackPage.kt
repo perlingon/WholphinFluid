@@ -47,7 +47,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -364,6 +367,7 @@ fun PlaybackPageContent(
         }
 
     val onPlaybackActionClick: (PlaybackAction) -> Unit = {
+        viewModel.reportInteraction()
         when (it) {
             is PlaybackAction.PlaybackSpeed -> {
                 playbackSpeed = it.value
@@ -425,9 +429,18 @@ fun PlaybackPageContent(
         viewModel.updateSegment(state.currentSegment?.segment?.id, true)
     }
 
+    // Passout protection: menus are their own windows and don't send their key presses here, so
+    // opening, changing and closing one counts as a press
+    LaunchedEffect(playbackDialog) { viewModel.reportInteraction() }
+
     Box(
         modifier
-            .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
+            .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background)
+            // Seen before the controls use them up, so OK on a button counts too
+            .onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyUp) viewModel.reportInteraction()
+                false
+            },
     ) {
         // "Next up": the video shrinks towards the top left and the next episode goes in a column to
         // its right, both inside the picture area. Tuning values, local so Live Edit picks up changes
