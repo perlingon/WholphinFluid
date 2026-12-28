@@ -65,7 +65,27 @@ internal data class BackdropRecipe(
     // client.layouts as written, so pages and fields it leaves out can be filled in from the
     // bundled recipe (see over)
     val layoutsJson: JsonObject? = null,
+    // Layouts with mirror tiles of their own (`backgrounds` in the recipe), by their names in
+    // client.layouts: the whole recipe with that layout's fields laid over it
+    val backgrounds: Map<String, BackdropRecipe> = emptyMap(),
 ) {
+    /**
+     * The recipe for the background of the layout named [layout] (see BackdropLayouts.nameOf): with
+     * its own width, picture, smooth and layers when the recipe has them for it, else this one.
+     * What is not about the tiles (the layouts, the edge tint) always comes from this recipe
+     */
+    fun forLayout(layout: String?): BackdropRecipe {
+        val own = layout?.let { backgrounds[it] } ?: return this
+        return own.copy(
+            edgeTint = edgeTint,
+            edgeTintSolid = edgeTintSolid,
+            edgeTintReach = edgeTintReach,
+            layouts = layouts,
+            layoutsJson = layoutsJson,
+            backgrounds = emptyMap(),
+        )
+    }
+
     data class GroupFade(
         val centerX: Float,
         val centerY: Float,
@@ -174,8 +194,12 @@ internal data class BackdropRecipe(
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        internal fun parse(text: String): BackdropRecipe {
-            val root = json.parseToJsonElement(text).jsonObject
+        // What a layout can have a background of its own with (OWN in background.py of media-image-matcher)
+        private val OWN_FIELDS = setOf("width", "canvas", "picture", "smooth", "layers")
+
+        internal fun parse(text: String): BackdropRecipe = parse(json.parseToJsonElement(text).jsonObject)
+
+        private fun parse(root: JsonObject): BackdropRecipe {
             val file = json.decodeFromJsonElement<RecipeFile>(root)
             val rawDefaults = root["tile_defaults"]?.jsonObject ?: JsonObject(emptyMap())
             // "left": null is how the server tells apps that only know the old places to keep the
@@ -240,8 +264,30 @@ internal data class BackdropRecipe(
                 edgeTintReach = tint?.reach,
                 layouts = BackdropLayouts.parse(layoutsJson),
                 layoutsJson = layoutsJson,
+                backgrounds = backgroundsOf(root),
             )
         }
+
+        // "backgrounds": { "screensaver": { "picture": …, "layers": [ … ] } }: each one laid over the
+        // rest of the recipe, as the server does. Its layers replace all the shared ones. One that
+        // cannot be read (or has no tiles) is left out, so that layout bakes with the shared tiles
+        private fun backgroundsOf(root: JsonObject): Map<String, BackdropRecipe> {
+            val own = root["backgrounds"] as? JsonObject ?: return emptyMap()
+            val shared = JsonObject(root - "backgrounds")
+            return own
+                .filterKeys { it != "comment" && LAYOUT_NAME.matches(it) }
+                .mapNotNull { (name, value) ->
+                    val fields = (value as? JsonObject)?.filterKeys { it in OWN_FIELDS } ?: return@mapNotNull null
+                    try {
+                        parse(JsonObject(shared + fields)).takeIf { it.tiles.isNotEmpty() }?.let { name to it }
+                    } catch (e: Exception) {
+                        Timber.w(e, "Could not read the backdrop recipe's background for %s", name)
+                        null
+                    }
+                }.toMap()
+        }
+
+        private val LAYOUT_NAME = Regex("^[a-z]{1,20}$")
 
         // The image is 16:9 like the screen, so its width is the same share across as its height
         // is down

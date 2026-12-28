@@ -147,4 +147,21 @@ class BackdropLayoutTest {
         assertEquals(1f, side.strength(0.5f))
         assertFalse(PageMask.Side(0f, 0f).isOn)
     }
+
+    @Test
+    fun theLayoutsNameGoesWithTheMask() {
+        val layouts = bundled.layouts
+        assertEquals("home", layouts.nameOf(BackdropSize.SMALL))
+        assertEquals("library", layouts.nameOf(BackdropSize.USUAL))
+        assertEquals("detail", layouts.nameOf(BackdropSize.WIDE))
+        assertEquals("series", layouts.nameOf(BackdropSize.SERIES))
+        // A recipe without a series layout: series pages are the library's
+        assertEquals("library", BackdropLayouts().nameOf(BackdropSize.SERIES))
+
+        val wide = layouts.library.maskRequests(1290.dp, 540.dp, "library")
+        assertEquals(listOf("fade" to "left,right,bottom", "layout" to "library"), wide.first().query)
+        assertEquals(listOf("layout" to "library"), wide.last().query)
+        val middle = layouts.screensaver.maskRequests(1290.dp, 540.dp, BackdropLayouts.SCREENSAVER).single()
+        assertEquals(listOf("fade" to "left,right", "placement" to "center", "layout" to "screensaver"), middle.query)
+    }
 }

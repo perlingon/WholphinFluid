@@ -18,6 +18,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.BackdropStyle
+import com.github.damontecres.wholphin.ui.nav.BackdropSize
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.FlowPreview
@@ -163,7 +164,10 @@ class BackdropService
          * The server's finished (mirrored, moved and masked) version of [imageUrl], or null when
          * there is none and the app fades the edges itself
          */
-        suspend fun findMask(imageUrl: String?): BackdropMask? = backdropMaskService.forImageUrl(imageUrl)
+        suspend fun findMask(
+            imageUrl: String?,
+            size: BackdropSize = BackdropSize.current(),
+        ): BackdropMask? = backdropMaskService.forImageUrl(imageUrl, size)
 
         suspend fun extractColorsFromBackdrop(imageUrl: String?): ExtractedColors? =
             withContext(WholphinDispatchers.IO) {

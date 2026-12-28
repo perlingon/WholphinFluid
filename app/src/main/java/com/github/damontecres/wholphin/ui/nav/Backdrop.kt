@@ -138,7 +138,7 @@ fun Backdrop(
     crossfadeDuration: Duration = 800.milliseconds,
     prebakeColors: (suspend (String?) -> ExtractedColors?)? = null,
     // Looks up the server's finished version of an image ahead of time, see BackdropMaskService
-    findMask: (suspend (String?) -> BackdropMask?)? = null,
+    findMask: (suspend (String?, BackdropSize) -> BackdropMask?)? = null,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val baseBackgroundColor = MaterialTheme.colorScheme.background
@@ -479,7 +479,10 @@ fun Backdrop(
             // BackdropRecipe). When it can be read, its tiles and values are used here, so a
             // background baked on the device matches the server's; the values in this file are
             // only the fallback
-            val recipe = rememberBackdropRecipe()
+            // A layout with mirror tiles of its own (backgrounds in the recipe) bakes with those
+            val fullRecipe = rememberBackdropRecipe()
+            val shownLayout = fullRecipe?.layouts?.nameOf(BackdropSize.current())
+            val recipe = fullRecipe?.forLayout(shownLayout)
             val recipePicture = recipe?.picture ?: RecipePicture()
             val tiles =
                 (
@@ -719,6 +722,8 @@ fun Backdrop(
                 ): List<Any?> =
                     listOf(
                         imageUrl,
+                        // Saved backgrounds are kept apart per recipe version and per layout
+                        listOf(recipe?.version, shownLayout),
                         // The tiles are made from the image as the finished version shows it
                         mask?.let { listOf(it.version, it.mirror, it.shift, it.layers.map { layer -> layer.name }) },
                         listOf(primary, secondary, tertiary, baseBackgroundColor),
@@ -976,7 +981,10 @@ fun Backdrop(
                     val smallPlace = FluidLayout.backdropPlace(BackdropSize.SMALL)
                     val widePlace = FluidLayout.backdropPlace(BackdropSize.WIDE)
                     val seriesPlace = FluidLayout.backdropPlace(BackdropSize.SERIES)
-                    val prebake: suspend (String, BackdropSize) -> Unit = { imageUrl, imageSize ->
+                    val prebake: suspend (String, BackdropSize) -> Unit = prebake@{ imageUrl, imageSize ->
+                        // The tiles and values here are the shown layout's. A page whose layout
+                        // has mirror tiles of its own is baked when it is shown instead
+                        if (fullRecipe?.forLayout(fullRecipe.layouts.nameOf(imageSize)) != recipe) return@prebake
                         val place =
                             when (imageSize) {
                                 BackdropSize.USUAL -> usualPlace
@@ -992,7 +1000,7 @@ fun Backdrop(
                             val primary = targetGlow(colors.primary)
                             val secondary = targetGlow(colors.secondary)
                             val tertiary = targetGlow(colors.tertiary)
-                            val mask = findMask?.invoke(imageUrl)
+                            val mask = findMask?.invoke(imageUrl, imageSize)
                             mask?.let { masksByImage.put(imageUrl, it) }
                             val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place)
                             val baked =

@@ -91,13 +91,20 @@ object FluidLayout {
         size: BackdropSize,
     ): List<MaskRequest> {
         val configuration = context.resources.configuration
-        return layouts(context).of(size).maskRequests(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+        val layouts = layouts(context)
+        return layouts
+            .of(size)
+            .maskRequests(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp, layouts.nameOf(size))
     }
 
     /** The same for the screensaver; empty when it shows the original picture */
     internal fun screensaverMaskRequests(context: Context): List<MaskRequest> {
         val configuration = context.resources.configuration
-        return layouts(context).screensaver.maskRequests(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+        return layouts(context).screensaver.maskRequests(
+            configuration.screenWidthDp.dp,
+            configuration.screenHeightDp.dp,
+            BackdropLayouts.SCREENSAVER,
+        )
     }
 
     /** Where the screensaver's picture lies, before the server's offset moves it */

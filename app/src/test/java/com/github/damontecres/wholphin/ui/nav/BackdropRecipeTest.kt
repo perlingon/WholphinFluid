@@ -83,4 +83,42 @@ class BackdropRecipeTest {
         assertEquals(500f, screen.left + 0.4f * screen.width, 0.01f)
         assertEquals(0f, screen.top, 0.01f)
     }
+
+    @Test
+    fun aLayoutWithItsOwnTilesBakesWithThose() {
+        val screensaver = recipe.forLayout("screensaver")
+        assertTrue(screensaver !== recipe)
+        assertEquals(240, screensaver.width)
+        assertEquals(0f, screensaver.picture.left, 0.0001f)
+        assertEquals(1f, screensaver.picture.width, 0.0001f)
+        assertTrue(screensaver.tiles.isNotEmpty())
+        assertTrue(screensaver.tiles != recipe.tiles)
+        // What is not about the tiles stays the recipe's
+        assertEquals(recipe.layouts, screensaver.layouts)
+        assertEquals(recipe.edgeTint, screensaver.edgeTint)
+        // Layouts without their own, and no layout at all, use the shared tiles
+        assertTrue(recipe.forLayout("library") === recipe)
+        assertTrue(recipe.forLayout(null) === recipe)
+    }
+
+    @Test
+    fun ownFieldsAreLaidOverTheRecipe() {
+        val parsed =
+            BackdropRecipe.parse(
+                """{"width": 390, "smooth": 0.004, "picture": {"left": 0.4, "top": 0, "width": 0.6},
+                "layers": [{"name": "tiles", "blend": [["normal", 1]], "tiles": [{"x": 0, "y": 0}]}],
+                "backgrounds": {"comment": "x", "detail": {"width": 200, "flat_edge": {"strip": 1},
+                "layers": [{"name": "sides", "blend": [["normal", 1]], "tiles": [{"x": 1, "y": 0}, {"x": 2, "y": 0}]}]}}}""",
+            )
+        val detail = parsed.forLayout("detail")
+        assertEquals(200, detail.width)
+        // Left out: as in the rest of the recipe
+        assertEquals(0.004f, detail.smooth, 0.0001f)
+        assertEquals(0.4f, detail.picture.left, 0.0001f)
+        // Only width, canvas, picture, smooth and layers can be a layout's own
+        assertEquals(parsed.flatEdgeStrip, detail.flatEdgeStrip, 0.0001f)
+        // layers replace all the shared ones
+        assertEquals(2, detail.tiles.size)
+        assertEquals(1, parsed.tiles.size)
+    }
 }
