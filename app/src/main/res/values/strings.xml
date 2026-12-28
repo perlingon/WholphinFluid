@@ -1421,8 +1421,4 @@
         <item quantity="one">Only %1$d episode left this season</item>
         <item quantity="other">Only %1$d episodes left this season</item>
     </plurals>
-    <plurals name="episodes_left_in_season">
-        <item quantity="one">%1$d episode left in this season</item>
-        <item quantity="other">%1$d episodes left in this season</item>
-    </plurals>
 </resources>
