@@ -759,8 +759,9 @@ private class SlideDirection(
 }
 
 /**
- * How much is left of the playing episode's season, counted like the episode row's headline: the
- * episodes after this one, and nothing for the newest season of a running show, which may still grow
+ * What is left of the playing episode's season, when it is little: 3 episodes or fewer after this
+ * one, or that this is the last one. Nothing for the newest season of a running show, which may
+ * still grow
  */
 @Composable
 private fun pausedEpisodesLeft(
@@ -779,7 +780,8 @@ private fun pausedEpisodesLeft(
         !ended && isLatestSeason -> null
         ended && isLatestSeason && left == 0 -> stringResource(R.string.last_episode_of_series)
         left == 0 -> stringResource(R.string.last_episode_of_season)
-        else -> pluralStringResource(R.plurals.episodes_left_in_season, left, left)
+        left <= 3 -> pluralStringResource(R.plurals.episodes_left_in_season, left, left)
+        else -> null
     }
 }
 
