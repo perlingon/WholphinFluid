@@ -465,8 +465,8 @@
     <string name="content_scale_fill">ยืดเต็มจอ</string>
     <string name="content_scale_fill_width">ยืดตามความกว้าง</string>
     <string name="content_scale_fill_height">ยืดตามความสูง</string>
-    <string name="display_preset_default">Wholphin ค่าเริ่มต้น</string>
-    <string name="display_preset_compact">Wholphin คอมแพค</string>
+    <string name="display_preset_default">Phin ค่าเริ่มต้น</string>
+    <string name="display_preset_compact">Phin คอมแพค</string>
     <string name="display_preset_series_thumb">ภาพขนาดย่อของซีรี่ส์</string>
     <string name="display_preset_episode_thumbnails">ภาพขนาดย่อของตอน</string>
     <string name="volume_lowest">เบาสุด</string>
@@ -549,7 +549,7 @@
     <string name="select_all">เลือกทั้งหมด</string>
     <string name="separate_types">แยกประเภท</string>
     <string name="prefer_logos">แสดงโลโก้แทนชื่อเรื่อง</string>
-    <string name="updated_toast">Wolphin อัปเดตเวอร์ชั่นเป็น %s แล้ว</string>
+    <string name="updated_toast">Phin อัปเดตเวอร์ชั่นเป็น %s แล้ว</string>
     <string name="remove_continue_watching">นำออกจากรายการดูต่อ</string>
     <string name="remove_next_up">นำซีรีส์ออกจากรายการถัดไป</string>
     <string name="play_with">เล่นโดย</string>
