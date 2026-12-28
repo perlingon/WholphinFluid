@@ -103,7 +103,7 @@ fun NextUpEpisode(
         modifier = modifier,
     ) {
         Text(
-            text = headline,
+            text = "$headline...",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
