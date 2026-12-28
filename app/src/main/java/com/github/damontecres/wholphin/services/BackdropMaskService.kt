@@ -203,6 +203,9 @@ private data class MaskAnswer(
     val offset: Float = 0f,
     val solid: Map<String, String> = emptyMap(),
     val status: String? = null,
+    // The server has not made the picture again since its recipe or rules changed, so the
+    // background layers are old ones
+    val outdated: Boolean = false,
     val background: BackgroundAnswer? = null,
 )
 
@@ -225,6 +228,8 @@ class BackdropMaskService
         private sealed interface Entry {
             data class Found(
                 val mask: BackdropMask,
+                // Asked about again after this: the server may have made it again since
+                val until: Long,
             ) : Entry
 
             data class Missing(
@@ -246,6 +251,20 @@ class BackdropMaskService
         @Volatile
         private var recipeTag: String? = null
 
+        @Volatile
+        private var recipeBody: String? = null
+
+        @Volatile
+        private var recipeAskedAt = 0L
+
+        /** Asks for the recipe again when it is due. An unchanged one costs a short answer */
+        private fun checkRecipe() {
+            val now = System.currentTimeMillis()
+            if (now - recipeAskedAt <= RECIPE_CHECK_MS || now < noPluginUntil || api.baseUrl == null) return
+            recipeAskedAt = now
+            scope.launch { fetchRecipe() }
+        }
+
         private fun fetchRecipe() {
             val base = api.baseUrl?.toHttpUrlOrNull() ?: return
             val url =
@@ -264,8 +283,13 @@ class BackdropMaskService
                         .build()
                 okHttpClient.newCall(request).execute().use { res ->
                     if (res.code == 200) {
-                        BackdropRecipe.received(context, res.body.string())
+                        val body = res.body.string()
+                        BackdropRecipe.received(context, body)
                         recipeTag = res.header("ETag")
+                        // What was kept about the pictures was for the old recipe: asked about
+                        // again, the server says which of them it has not made again yet
+                        if (recipeBody != null && body != recipeBody) cache.clear()
+                        recipeBody = body
                     }
                 }
             } catch (e: Exception) {
@@ -283,13 +307,11 @@ class BackdropMaskService
 
         init {
             BackdropMirrors.refresh = {
+                checkRecipe()
                 val now = System.currentTimeMillis()
                 if (now - listAskedAt > LIST_REFRESH_MS && now >= noPluginUntil && api.baseUrl != null) {
                     listAskedAt = now
-                    scope.launch {
-                        fetchList()
-                        fetchRecipe()
-                    }
+                    scope.launch { fetchList() }
                 }
             }
         }
@@ -363,6 +385,7 @@ class BackdropMaskService
             requests: List<MaskRequest>,
         ): BackdropMask? {
             if (requests.isEmpty()) return null
+            checkRecipe()
             return withTimeoutOrNull(TIMEOUT_MS) {
                 requests.firstNotNullOfOrNull { lookUp(itemId, tag, it) }
             }
@@ -377,6 +400,8 @@ class BackdropMaskService
             val now = System.currentTimeMillis()
             when (val hit = cache[key]) {
                 is Entry.Found -> {
+                    // An old answer is used this once, while a new one is fetched for next time
+                    if (now >= hit.until) pending(itemId, tag, variant, key).start()
                     return hit.mask
                 }
 
@@ -388,15 +413,31 @@ class BackdropMaskService
             }
             if (now < noPluginUntil) return null
             return withContext(WholphinDispatchers.IO) {
-                val pending =
-                    inFlight.computeIfAbsent(key) {
-                        scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, variant, key) }
-                    }
+                val pending = pending(itemId, tag, variant, key)
                 pending.start()
                 // The callers stop waiting after a while: without an answer the edges are faded by
                 // the app this time, and the answer (still on its way) is used the next time
                 pending.await()
             }
+        }
+
+        // The request on its way for [key], or a new one that has yet to be started
+        private fun pending(
+            itemId: String,
+            tag: String,
+            variant: MaskRequest,
+            key: String,
+        ): Deferred<BackdropMask?> =
+            inFlight.computeIfAbsent(key) {
+                scope.async(start = CoroutineStart.LAZY) { fetch(itemId, tag, variant, key) }
+            }
+
+        // After a failed request an earlier answer is better than none
+        private fun keepEarlier(key: String): BackdropMask? {
+            val until = System.currentTimeMillis() + RETRY_SOON_MS
+            val earlier = cache[key] as? Entry.Found
+            cache[key] = earlier?.copy(until = until) ?: Entry.Missing(until)
+            return earlier?.mask
         }
 
         private fun fetch(
@@ -433,16 +474,21 @@ class BackdropMaskService
                         val placed = !variant.isCenter || answer?.placement == variant.placement
                         val found = answer?.takeIf { res.isSuccessful && it.version != null && placed }
                         val version = found?.version
-                        if (found != null && version != null) {
+                        if (res.code >= 500 && cache[key] is Entry.Found) {
+                            keepEarlier(key)
+                        } else if (found != null && version != null) {
                             val mask =
                                 BackdropMask(
                                     version = version,
                                     mirror = found.mirror,
                                     shift = found.shift.coerceIn(0f, 0.5f),
                                     outerSideFaded = "right" in found.fade.orEmpty(),
+                                    // Old layers are left out, so the background is baked
+                                    // here with the current recipe meanwhile
                                     layers =
                                         found.background
                                             ?.layers
+                                            ?.takeUnless { found.outdated }
                                             .orEmpty()
                                             .filter { LAYER_NAME.matches(it.name) }
                                             .map { layer ->
@@ -457,7 +503,7 @@ class BackdropMaskService
                                                 )
                                             },
                                     picture =
-                                        found.background?.picture?.takeIf { it.width > 0f && it.height > 0f }?.let {
+                                        found.background?.picture?.takeIf { !found.outdated && it.width > 0f && it.height > 0f }?.let {
                                             LayerRect(it.left, it.top, it.width, it.height)
                                         },
                                     offset = found.offset.coerceIn(-0.5f, 0.5f),
@@ -469,7 +515,8 @@ class BackdropMaskService
                                             .setQueryParameter("v", version)
                                             .build(),
                                 )
-                            cache[key] = Entry.Found(mask)
+                            cache[key] = Entry.Found(mask, now + FOUND_MS)
+                            if (found.outdated) checkRecipe()
                             // A picture in the middle is never mirrored, which says nothing about the cards
                             if (!variant.isCenter) {
                                 Snapshot.withMutableSnapshot { BackdropMirrors.add(tag, mask.mirror) }
@@ -500,8 +547,7 @@ class BackdropMaskService
                     }
             } catch (e: Exception) {
                 Timber.w("Backdrop mask lookup failed: %s", e.message)
-                cache[key] = Entry.Missing(System.currentTimeMillis() + RETRY_SOON_MS)
-                null
+                keepEarlier(key)
             } finally {
                 inFlight.remove(key)
             }
@@ -509,6 +555,8 @@ class BackdropMaskService
 
         companion object {
             private const val TIMEOUT_MS = 1_500L
+            private const val FOUND_MS = 2 * 60_000L
+            private const val RECIPE_CHECK_MS = 60_000L
 
             private const val RETRY_SOON_MS = 2 * 60_000L
             private const val RETRY_LATER_MS = 30 * 60_000L

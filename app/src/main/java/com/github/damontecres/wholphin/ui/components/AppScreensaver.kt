@@ -92,7 +92,7 @@ sealed interface ScreensaverItem {
         val backdropUrl: String,
         val logoUrl: String?,
         val title: String,
-        // Shown instead of the plain backdrop on wide screens, when the server has made it
+        // Shown instead of the plain backdrop on wide screens
         val middle: MiddleBackdrop? = null,
     ) : ScreensaverItem
 }

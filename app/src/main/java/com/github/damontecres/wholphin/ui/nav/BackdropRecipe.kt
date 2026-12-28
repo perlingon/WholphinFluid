@@ -108,6 +108,8 @@ internal data class BackdropRecipe(
                 layouts = BackdropLayouts.parse(layoutsJson, base.layouts),
                 // The server's lists as a whole, so a layout it gives no list has the general one
                 vignettes = vignettes ?: base.vignettes,
+                // Own tiles a layout has only in the bundled copy (the screensaver's)
+                backgrounds = base.backgrounds + backgrounds,
             )
         }
 
