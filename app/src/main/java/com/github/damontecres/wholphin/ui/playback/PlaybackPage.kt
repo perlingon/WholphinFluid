@@ -6,6 +6,9 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -425,9 +428,13 @@ fun PlaybackPageContent(
         viewModel.updateSegment(state.currentSegment?.segment?.id, true)
     }
 
+    val nextUpBackground by animateColorAsState(
+        if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "next up background",
+    )
     Box(
-        modifier
-            .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
+        modifier.background(nextUpBackground),
     ) {
         // "Next up": the video shrinks towards the top left and the next episode goes in a column to
         // its right, both inside the picture area. Tuning values, local so Live Edit picks up changes
@@ -444,7 +451,11 @@ fun PlaybackPageContent(
                 ?.let { it.width / it.height }
                 ?: 0f
         val nextUpVideoHeight = nextUpVideoWidth / maxOf(videoAspect, pictureWidth / screenHeightDp)
-        val nextUpProgress by animateFloatAsState(if (state.nextUp == null) 0f else 1f)
+        val nextUpProgress by animateFloatAsState(
+            if (state.nextUp == null) 0f else 1f,
+            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+            label = "next up video",
+        )
         Box(
             modifier =
                 Modifier
@@ -852,7 +863,8 @@ fun PlaybackPageContent(
         }
         AnimatedVisibility(
             state.nextUp != null,
-            enter = fadeIn(),
+            // Its parts come in one after another on their own (nextUpEntrance)
+            enter = EnterTransition.None,
             exit = fadeOut(),
             modifier =
                 Modifier

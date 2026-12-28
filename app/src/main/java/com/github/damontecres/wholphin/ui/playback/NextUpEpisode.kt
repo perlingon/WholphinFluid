@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,7 +37,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Card
 import androidx.tv.material3.Icon
@@ -76,6 +80,36 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
+
+// The way in, after the video has started to shrink: the headline and picture come from the side,
+// then the details and the buttons rise into place. Times in ms from when the video starts to move
+private const val HEADLINE_DELAY = 250
+private const val DETAILS_DELAY = 300
+private const val BUTTONS_DELAY = 350
+private const val ENTRANCE_DURATION = 250
+private val HEADLINE_SHIFT = 24.dp
+private val RISE = 12.dp
+
+/** Fades in while moving the short way from [fromX]/[fromY] to its place */
+@Composable
+private fun Modifier.nextUpEntrance(
+    delayMillis: Int,
+    fromX: Dp = 0.dp,
+    fromY: Dp = 0.dp,
+): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(ENTRANCE_DURATION, delayMillis, LinearOutSlowInEasing))
+    }
+    return graphicsLayer {
+        val left = 1f - progress.value
+        alpha = progress.value
+        // No offscreen layer, which would clip the focused card while it fades in
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        translationX = fromX.toPx() * left
+        translationY = fromY.toPx() * left
+    }
+}
 
 /**
  * The next up episode during playback: a column beside the shrunk video
@@ -107,6 +141,7 @@ fun NextUpEpisode(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.nextUpEntrance(HEADLINE_DELAY, fromX = HEADLINE_SHIFT),
         )
         NextUpCard(
             imageUrl = imageUrl,
@@ -116,6 +151,7 @@ fun NextUpEpisode(
             interactionSource = interactionSource,
             modifier =
                 Modifier
+                    .nextUpEntrance(HEADLINE_DELAY, fromX = HEADLINE_SHIFT)
                     .padding(top = Spacing.lg)
                     .fillMaxWidth()
                     .aspectRatio(aspectRatio.coerceAtLeast(AspectRatios.MIN))
@@ -127,16 +163,16 @@ fun NextUpEpisode(
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = Spacing.lg),
+            modifier = Modifier.nextUpEntrance(DETAILS_DELAY, fromY = RISE).padding(top = Spacing.lg),
         )
         runtime?.let {
-            RuntimeAndEnd(it, Modifier.padding(top = Spacing.sm))
+            RuntimeAndEnd(it, Modifier.nextUpEntrance(DETAILS_DELAY, fromY = RISE).padding(top = Spacing.sm))
         }
         // Only while the next episode starts on its own
         if (timeLeft != null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                modifier = Modifier.padding(top = Spacing.lg),
+                modifier = Modifier.nextUpEntrance(BUTTONS_DELAY, fromY = RISE).padding(top = Spacing.lg),
             ) {
                 NextUpButton(R.string.stop, R.drawable.baseline_stop_24, onStop)
                 if (isEpisode) {
@@ -226,11 +262,15 @@ fun BreakQuestion(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.nextUpEntrance(HEADLINE_DELAY, fromX = HEADLINE_SHIFT),
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = Spacing.lg, bottom = Spacing.md),
+            modifier =
+                Modifier
+                    .nextUpEntrance(DETAILS_DELAY, fromY = RISE)
+                    .padding(top = Spacing.lg, bottom = Spacing.md),
         ) {
             AsyncImage(
                 model = imageUrl,
@@ -255,24 +295,26 @@ fun BreakQuestion(
                 runtime?.let { RuntimeAndEnd(it) }
             }
         }
-        BreakAnswer(
-            text = R.string.continue_string,
-            icon = R.drawable.baseline_play_arrow_24,
-            onClick = onContinue,
-            modifier = Modifier.focusRequester(focusRequester),
-        )
-        if (isEpisode) {
+        Column(modifier = Modifier.nextUpEntrance(BUTTONS_DELAY, fromY = RISE)) {
             BreakAnswer(
-                text = R.string.one_more_episode,
-                icon = R.drawable.baseline_skip_next_24,
-                onClick = onOneMore,
+                text = R.string.continue_string,
+                icon = R.drawable.baseline_play_arrow_24,
+                onClick = onContinue,
+                modifier = Modifier.focusRequester(focusRequester),
+            )
+            if (isEpisode) {
+                BreakAnswer(
+                    text = R.string.one_more_episode,
+                    icon = R.drawable.baseline_skip_next_24,
+                    onClick = onOneMore,
+                )
+            }
+            BreakAnswer(
+                text = R.string.stop,
+                icon = R.drawable.baseline_stop_24,
+                onClick = onStop,
             )
         }
-        BreakAnswer(
-            text = R.string.stop,
-            icon = R.drawable.baseline_stop_24,
-            onClick = onStop,
-        )
     }
 }
 
