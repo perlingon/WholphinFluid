@@ -239,18 +239,6 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it) 1 else 0 },
             )
 
-        /** The playlist that is the user's watchlist (by name): the screensaver saves to it */
-        val WatchlistPlaylist =
-            AppStringPreference<AppPreferences>(
-                title = R.string.watchlist_playlist,
-                defaultValue = "",
-                getter = { it.homePagePreferences.watchlistPlaylist },
-                setter = { prefs, value ->
-                    prefs.updateHomePagePreferences { watchlistPlaylist = value.trim() }
-                },
-                summary = null,
-            )
-
         val PlayThemeMusic =
             AppChoicePreference<AppPreferences, ThemeSongVolume>(
                 title = R.string.play_theme_music,
