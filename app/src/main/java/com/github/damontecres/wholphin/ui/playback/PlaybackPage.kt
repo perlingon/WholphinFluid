@@ -915,6 +915,12 @@ fun PlaybackPageContent(
                         countdownTotal =
                             preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds.seconds,
                         runtime = it.data.runTimeTicks?.ticks,
+                        isEpisode = it.type == BaseItemKind.EPISODE,
+                        onOneMore = {
+                            controllerViewState.hideControls()
+                            viewModel.playOneMore()
+                        },
+                        onStop = { viewModel.navigationManager.goBack() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

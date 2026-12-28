@@ -1412,6 +1412,6 @@
     <string name="direct_play">Direct</string>
     <string name="direct_stream">Direct Stream</string>
     <string name="need_a_break">Do you need a break?</string>
-    <string name="one_more_episode">One more episode</string>
+    <string name="one_more_episode">1 more episode</string>
     <string name="stop">Stop</string>
 </resources>

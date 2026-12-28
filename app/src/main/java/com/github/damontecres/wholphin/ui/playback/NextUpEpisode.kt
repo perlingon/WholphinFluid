@@ -88,10 +88,14 @@ fun NextUpEpisode(
     modifier: Modifier = Modifier,
     aspectRatio: Float = AspectRatios.WIDE,
     runtime: Duration? = null,
+    isEpisode: Boolean = true,
+    onOneMore: () -> Unit = {},
+    onStop: () -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+    // Back to the thumbnail when a cancelled countdown takes the buttons under it away
+    LaunchedEffect(timeLeft == null) { focusRequester.tryRequestFocus() }
     Column(
         modifier = modifier,
     ) {
@@ -125,6 +129,43 @@ fun NextUpEpisode(
         runtime?.let {
             RuntimeAndEnd(it, Modifier.padding(top = Spacing.sm))
         }
+        // Only while the next episode starts on its own
+        if (timeLeft != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.padding(top = Spacing.lg),
+            ) {
+                NextUpButton(R.string.stop, R.drawable.baseline_stop_24, onStop)
+                if (isEpisode) {
+                    NextUpButton(R.string.one_more_episode, R.drawable.baseline_skip_next_24, onOneMore)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextUpButton(
+    @StringRes text: Int,
+    @DrawableRes icon: Int,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        // Narrow sides so both fit side by side in the column
+        contentPadding = PaddingValues(horizontal = Spacing.sm + Spacing.xs, vertical = Spacing.xs),
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(text),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = Spacing.xs),
+        )
     }
 }
 

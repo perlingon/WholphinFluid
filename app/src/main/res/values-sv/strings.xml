@@ -1073,6 +1073,6 @@
     <string name="direct_play">Direkt</string>
     <string name="direct_stream">Direktström</string>
     <string name="need_a_break">Behöver du en paus?</string>
-    <string name="one_more_episode">Ett avsnitt till</string>
+    <string name="one_more_episode">1 avsnitt till</string>
     <string name="stop">Stoppa</string>
 </resources>
