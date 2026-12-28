@@ -130,6 +130,7 @@ fun DiscoverFrontPage(
                 title = text.title,
                 logoImageUrl = text.logoUrl,
                 showLogo = showLogo,
+                logoMaxWidth = HeaderUtils.detailLogoMaxWidth,
                 logoMaxHeight = HeaderUtils.detailLogoMaxHeight,
                 modifier = Modifier.fillMaxWidth(),
             )

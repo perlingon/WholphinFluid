@@ -34,6 +34,7 @@ fun MovieDetailsHeader(
             TitleOrLogo(
                 item = movie,
                 showLogo = preferences.appPreferences.interfacePreferences.showLogos,
+                logoMaxWidth = HeaderUtils.detailLogoMaxWidth,
                 logoMaxHeight = HeaderUtils.detailLogoMaxHeight,
                 modifier =
                     Modifier

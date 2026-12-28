@@ -508,7 +508,7 @@ fun MovieDetailsContent(
                                         maxLines = if (headerHeight > headerMaxHeight) 2 else 3,
                                     )
                                 }
-                                Spacer(Modifier.height(Spacing.lg))
+                                Spacer(Modifier.height(Spacing.sm))
                                 // As on the series page: once watched part way, the picture of the
                                 // chapter it stopped in before the play button
                                 Row(
