@@ -69,13 +69,20 @@ import kotlin.math.tan
 internal fun grainTile(
     contrast: Float,
     clumping: Float,
+    size: Int = GRAIN_TILE_SIZE,
+    clumpSize: Int = GRAIN_CLUMP_SIZE,
+    clumpBoost: Float = GRAIN_CLUMP_BOOST,
 ): ImageBitmap =
     synchronized(grainTiles) {
-        grainTiles.getOrPut(contrast to clumping) { makeGrainTile(contrast, clumping) }
+        val side = size.coerceIn(64, 2048)
+        val clump = clumpSize.coerceIn(1, side)
+        grainTiles.getOrPut(listOf(contrast, clumping, side, clump, clumpBoost)) {
+            makeGrainTile(contrast, clumping, side, clump, clumpBoost)
+        }
     }
 
 // Tiles already generated, so each is only ever made once
-private val grainTiles = HashMap<Pair<Float, Float>, ImageBitmap>()
+private val grainTiles = HashMap<List<Any>, ImageBitmap>()
 
 // Large enough that the repeat is not noticeable on screen
 internal const val GRAIN_TILE_SIZE = 1024
@@ -83,26 +90,31 @@ internal const val GRAIN_TILE_SIZE = 1024
 // Size, in grains, of the uneven patches that clumping adds
 private const val GRAIN_CLUMP_SIZE = 4
 
+// The smooth reading flattens the coarse layer, so it is boosted to keep its weight
+private const val GRAIN_CLUMP_BOOST = 1.6f
+
 private fun makeGrainTile(
     contrast: Float,
     clumping: Float,
+    size: Int,
+    clumpSize: Int,
+    clumpBoost: Float,
 ): ImageBitmap {
-    val size = GRAIN_TILE_SIZE
     val random = java.util.Random(7)
     val spread = 127f * contrast.coerceIn(0f, 1f) / 2f
     val clump = clumping.coerceIn(0f, 1f)
 
     // A coarser layer of noise, read smoothly, gives patches where the grain runs lighter or
     // darker and makes neighbouring grains vary in size
-    val coarseSize = size / GRAIN_CLUMP_SIZE
+    val coarseSize = (size / clumpSize).coerceAtLeast(1)
     val coarse = FloatArray(coarseSize * coarseSize) { random.nextGaussian().toFloat() }
 
     fun coarseAt(
         x: Int,
         y: Int,
     ): Float {
-        val u = x.toFloat() / GRAIN_CLUMP_SIZE
-        val v = y.toFloat() / GRAIN_CLUMP_SIZE
+        val u = x.toFloat() / clumpSize
+        val v = y.toFloat() / clumpSize
         val x0 = u.toInt() % coarseSize
         val y0 = v.toInt() % coarseSize
         val x1 = (x0 + 1) % coarseSize
@@ -117,8 +129,7 @@ private fun makeGrainTile(
     val pixels =
         IntArray(size * size) { index ->
             val fine = random.nextGaussian().toFloat()
-            // The smooth reading flattens the coarse layer, so it is boosted to keep its weight
-            val mixed = fine * (1f - clump) + coarseAt(index % size, index / size) * 1.6f * clump
+            val mixed = fine * (1f - clump) + coarseAt(index % size, index / size) * clumpBoost * clump
             val grey = (128 + mixed * spread).toInt().coerceIn(0, 255)
             (0xFF shl 24) or (grey shl 16) or (grey shl 8) or grey
         }

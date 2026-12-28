@@ -47,14 +47,18 @@ import coil3.request.bitmapConfig
 import com.github.damontecres.wholphin.services.BackdropLayer
 import com.github.damontecres.wholphin.services.BackdropMask
 import com.github.damontecres.wholphin.services.ExtractedColors
+import com.github.damontecres.wholphin.ui.nav.BackdropLayouts
+import com.github.damontecres.wholphin.ui.nav.BackdropLook
+import com.github.damontecres.wholphin.ui.nav.BackdropLooks
 import com.github.damontecres.wholphin.ui.nav.PageMask
 import com.github.damontecres.wholphin.ui.nav.drawGlowBackground
 import com.github.damontecres.wholphin.ui.nav.drawPageMask
 import com.github.damontecres.wholphin.ui.nav.drawServerLayers
 import com.github.damontecres.wholphin.ui.nav.glowColor
 import com.github.damontecres.wholphin.ui.nav.loadServerLayers
+import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
-import com.github.damontecres.wholphin.ui.theme.LocalFluidTheme
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -176,8 +180,10 @@ internal fun rememberMiddleScene(backdrop: MiddleBackdrop?): MiddleSceneState {
     val screenAspect = configuration.screenWidthDp.toFloat() / configuration.screenHeightDp.coerceAtLeast(1)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val baseColor = MaterialTheme.colorScheme.background
-    val themeGlow = LocalFluidTheme.current.glow
+    // The screensaver's own theme, glow and edge tint in the recipe (client.looks)
+    val look = (rememberBackdropRecipe()?.looks ?: BackdropLooks()).of(BackdropLayouts.SCREENSAVER)
+    val appTheme = LocalTheme.current
+    val baseColor = look.baseColor(appTheme, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.background)
     // Where the picture lies: the screensaver's layout in the backdrop recipe (as tall as the
     // screen, in the middle, in today's recipe)
     val layout = FluidLayout.screensaverLayout()
@@ -187,7 +193,7 @@ internal fun rememberMiddleScene(backdrop: MiddleBackdrop?): MiddleSceneState {
     // The picture is 16:9
     val pictureHeight = pictureWidth * screenAspect / PICTURE_ASPECT
     val pageMask = layout.mask
-    LaunchedEffect(backdrop, screenAspect, layoutDirection, baseColor, themeGlow, pictureWidth, pictureTop, pageMask) {
+    LaunchedEffect(backdrop, screenAspect, layoutDirection, baseColor, appTheme, look, pictureWidth, pictureTop, pageMask) {
         state.failed = false
         if (backdrop == null) {
             state.shown = null
@@ -202,7 +208,7 @@ internal fun rememberMiddleScene(backdrop: MiddleBackdrop?): MiddleSceneState {
                     val image = ImageBitmap(size.width.toInt(), size.height.toInt())
                     val scope = CanvasDrawScope()
                     scope.draw(density, layoutDirection, GraphicsCanvas(image), size) {
-                        drawBehindMiddle(backdrop, left, pictureWidth, pictureTop, baseColor, themeGlow)
+                        drawBehindMiddle(backdrop, left, pictureWidth, pictureTop, baseColor, look, look.theme(appTheme).glow)
                     }
                     // The logo lies on both the background and the picture, so its contrast is
                     // measured on the two together
@@ -231,29 +237,37 @@ private fun DrawScope.drawBehindMiddle(
     pictureWidth: Float,
     pictureTop: Float,
     baseColor: Color,
+    look: BackdropLook,
     themeGlow: Float,
 ) {
-    fun glow(color: Color) = glowColor(color.takeOrElse { Color.Transparent }, themeGlow)
+    fun glow(
+        color: Color,
+        scale: Float,
+    ) = glowColor(color.takeOrElse { Color.Transparent }, themeGlow, look.glow, scale)
     drawGlowBackground(
         baseColor = baseColor,
-        glowPrimary = glow(backdrop.colors.primary),
-        glowSecondary = glow(backdrop.colors.secondary),
-        glowTertiary = glow(backdrop.colors.tertiary),
+        glowPrimary = glow(backdrop.colors.primary, look.glow.primaryScale),
+        glowSecondary = glow(backdrop.colors.secondary, look.glow.secondaryScale),
+        glowTertiary = glow(backdrop.colors.tertiary, look.glow.tertiaryScale),
         isRtl = layoutDirection == LayoutDirection.Rtl,
+        spec = look.glow,
     )
     val right = left + pictureWidth
     backdrop.mask.picture?.let { drawServerLayers(backdrop.layers, it, left, right, pictureTop) }
 
     // A side that is one flat colour goes on to the screen's edge in that colour. Behind the picture
     // it is whole this far in from the edge, and gone at the reach (shares of the screen's width)
-    val solid = 0.05f
-    val reach = 0.35f
-    backdrop.mask.solidLeft?.let { color ->
+    val solid = look.edgeTint.solid.coerceAtLeast(0f)
+    val reach = look.edgeTint.reach.coerceAtLeast(solid + 0.001f)
+    val tint = look.edgeTint.opacity.coerceIn(0f, 1f)
+    backdrop.mask.solidLeft?.takeIf { tint > 0f }?.let { edge ->
+        val color = edge.copy(alpha = edge.alpha * tint)
         val full = (left + solid).coerceIn(0f, 0.998f)
         val gone = (left + reach).coerceIn(full + 0.001f, 1f)
         drawRect(Brush.horizontalGradient(0f to color, full to color, gone to color.copy(alpha = 0f)))
     }
-    backdrop.mask.solidRight?.let { color ->
+    backdrop.mask.solidRight?.takeIf { tint > 0f }?.let { edge ->
+        val color = edge.copy(alpha = edge.alpha * tint)
         val full = (right - solid).coerceIn(0.002f, 1f)
         val gone = (right - reach).coerceIn(0f, full - 0.001f)
         drawRect(Brush.horizontalGradient(gone to color.copy(alpha = 0f), full to color, 1f to color))

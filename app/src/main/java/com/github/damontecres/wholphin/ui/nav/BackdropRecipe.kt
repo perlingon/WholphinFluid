@@ -57,9 +57,6 @@ internal data class BackdropRecipe(
     val flatEdgeTolerance: Float,
     val flatEdgeDarkLevel: Float,
     val flatEdgeDarkTolerance: Float,
-    val edgeTint: Float?,
-    val edgeTintSolid: Float?,
-    val edgeTintReach: Float?,
     // Where the sharp image lies on each kind of page (client.layouts), see BackdropLayout
     val layouts: BackdropLayouts = BackdropLayouts.DEFAULT,
     // client.layouts as written, so pages and fields it leaves out can be filled in from the
@@ -70,18 +67,18 @@ internal data class BackdropRecipe(
     val backgrounds: Map<String, BackdropRecipe> = emptyMap(),
     // client.vignettes, null in a recipe from before there were lists of them
     val vignettes: BackdropVignettes? = null,
+    // Themes, glow, edge tint and grain, per layout (see BackdropLook)
+    val looks: BackdropLooks = BackdropLooks(),
 ) {
     /**
      * The recipe for the background of the layout named [layout] (see BackdropLayouts.nameOf): with
      * its own width, picture, smooth and layers when the recipe has them for it, else this one.
-     * What is not about the tiles (the layouts, the edge tint, the vignettes) always comes from this recipe
+     * What is not about the tiles (the layouts, the looks, the vignettes) always comes from this recipe
      */
     fun forLayout(layout: String?): BackdropRecipe {
         val own = layout?.let { backgrounds[it] } ?: return this
         return own.copy(
-            edgeTint = edgeTint,
-            edgeTintSolid = edgeTintSolid,
-            edgeTintReach = edgeTintReach,
+            looks = looks,
             layouts = layouts,
             layoutsJson = layoutsJson,
             backgrounds = emptyMap(),
@@ -107,9 +104,7 @@ internal data class BackdropRecipe(
             this
         } else {
             copy(
-                edgeTint = edgeTint ?: base.edgeTint,
-                edgeTintSolid = edgeTintSolid ?: base.edgeTintSolid,
-                edgeTintReach = edgeTintReach ?: base.edgeTintReach,
+                looks = looks.over(base.looks),
                 layouts = BackdropLayouts.parse(layoutsJson, base.layouts),
                 // The server's lists as a whole, so a layout it gives no list has the general one
                 vignettes = vignettes ?: base.vignettes,
@@ -241,7 +236,6 @@ internal data class BackdropRecipe(
                             )
                         }
                 }
-            val tint = file.client?.edgeTint
             val layoutsJson = (root["client"] as? JsonObject)?.get("layouts") as? JsonObject
             return BackdropRecipe(
                 version = file.recipe,
@@ -264,9 +258,7 @@ internal data class BackdropRecipe(
                 flatEdgeTolerance = file.flatEdge.tolerance,
                 flatEdgeDarkLevel = file.flatEdge.darkLevel,
                 flatEdgeDarkTolerance = file.flatEdge.darkTolerance,
-                edgeTint = tint?.opacity,
-                edgeTintSolid = tint?.solid,
-                edgeTintReach = tint?.reach,
+                looks = BackdropLooks.parse(root),
                 layouts = BackdropLayouts.parse(layoutsJson),
                 layoutsJson = layoutsJson,
                 backgrounds = backgroundsOf(root),
@@ -435,7 +427,6 @@ private data class RecipeFile(
     @kotlinx.serialization.SerialName("flat_edge")
     val flatEdge: FlatEdgeJson = FlatEdgeJson(),
     val layers: List<LayerJson> = emptyList(),
-    val client: ClientJson? = null,
 )
 
 @Serializable
@@ -470,19 +461,6 @@ private data class FadeJson(
     val centre: List<Float> = emptyList(),
     val size: List<Float> = emptyList(),
     val stops: List<List<Float>> = emptyList(),
-)
-
-@Serializable
-private data class ClientJson(
-    @kotlinx.serialization.SerialName("edge_tint")
-    val edgeTint: EdgeTintJson? = null,
-)
-
-@Serializable
-private data class EdgeTintJson(
-    val opacity: Float? = null,
-    val solid: Float? = null,
-    val reach: Float? = null,
 )
 
 @Serializable
