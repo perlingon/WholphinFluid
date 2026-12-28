@@ -1077,7 +1077,7 @@
     <string name="stop">Stoppa</string>
     <string name="last_episode_of_series">Seriens sista avsnitt</string>
     <string name="last_episode_of_season">Sista avsnittet för säsongen</string>
-    <string name="season_begins">Säsong %1$d börjar</string>
+    <string name="season_begins">Dags för säsong %1$d</string>
     <plurals name="only_episodes_left">
         <item quantity="one">Bara %1$d avsnitt kvar i denna säsong</item>
         <item quantity="other">Bara %1$d avsnitt kvar i denna säsong</item>

@@ -103,7 +103,7 @@ fun NextUpEpisode(
         modifier = modifier,
     ) {
         Text(
-            text = "$headline...",
+            text = headline,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -311,8 +311,9 @@ private fun BreakAnswer(
 /**
  * Heading above the next episode, about what is left, with the same counting as the episode row:
  * "Only 3 episodes left this season", "Last episode of the season", "Last episode of the series",
- * "Season 3 begins". Otherwise, and while the series isn't loaded, "Next Up". The newest season of
- * a running show may still grow, so nothing is counted there.
+ * "Time for season 3". Otherwise, and while the series isn't loaded, "Next Up". All but the new
+ * season one end in "...". The newest season of a running show may still grow, so nothing is
+ * counted there.
  */
 @Composable
 fun nextUpHeadline(
@@ -324,7 +325,7 @@ fun nextUpHeadline(
     val index = seriesEpisodes.indexOfFirst { it.id == next.id }
     val season = next.data.parentIndexNumber
     // Season 0 holds the specials, which aren't counted
-    if (index < 0 || season == null || season == 0) return stringResource(R.string.next_up)
+    if (index < 0 || season == null || season == 0) return stringResource(R.string.next_up) + "..."
     val previousSeason = seriesEpisodes.getOrNull(index - 1)?.data?.parentIndexNumber
     val left = seriesEpisodes.drop(index).count { it.data.parentIndexNumber == season }
     val isLatestSeason = seriesEpisodes.none { (it.data.parentIndexNumber ?: 0) > season }
@@ -332,7 +333,7 @@ fun nextUpHeadline(
     val mayGrow = !ended && isLatestSeason
     return when {
         ended && isLatestSeason && left == 1 -> {
-            stringResource(R.string.last_episode_of_series)
+            stringResource(R.string.last_episode_of_series) + "..."
         }
 
         previousSeason != null && previousSeason in 1..<season && next.data.indexNumber == 1 -> {
@@ -340,19 +341,19 @@ fun nextUpHeadline(
         }
 
         mayGrow -> {
-            stringResource(R.string.next_up)
+            stringResource(R.string.next_up) + "..."
         }
 
         left == 1 -> {
-            stringResource(R.string.last_episode_of_season)
+            stringResource(R.string.last_episode_of_season) + "..."
         }
 
         left <= fewLeft -> {
-            pluralStringResource(R.plurals.only_episodes_left, left, left)
+            pluralStringResource(R.plurals.only_episodes_left, left, left) + "..."
         }
 
         else -> {
-            stringResource(R.string.next_up)
+            stringResource(R.string.next_up) + "..."
         }
     }
 }
@@ -471,7 +472,7 @@ private fun NextUpEpisodePreview() {
                 LocalClock provides Clock(),
             ) {
                 NextUpEpisode(
-                    headline = "Next Up",
+                    headline = "Next Up...",
                     title = "Episode Title",
                     imageUrl = "",
                     onClick = {},

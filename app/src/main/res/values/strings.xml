@@ -1416,7 +1416,7 @@
     <string name="stop">Stop</string>
     <string name="last_episode_of_series">Last episode of the series</string>
     <string name="last_episode_of_season">Last episode of the season</string>
-    <string name="season_begins">Season %1$d begins</string>
+    <string name="season_begins">Time for season %1$d</string>
     <plurals name="only_episodes_left">
         <item quantity="one">Only %1$d episode left this season</item>
         <item quantity="other">Only %1$d episodes left this season</item>
