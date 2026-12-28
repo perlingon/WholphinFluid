@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.unit.dp
 import com.github.damontecres.wholphin.data.filter.DiscoverFilter
 import com.github.damontecres.wholphin.data.filter.DiscoverFilterBy
 import com.github.damontecres.wholphin.data.filter.DiscoverSort
@@ -24,6 +23,8 @@ import com.github.damontecres.wholphin.data.filter.FilterValueOption
 import com.github.damontecres.wholphin.ui.components.DiscoverFilterByButton
 import com.github.damontecres.wholphin.ui.components.DiscoverSortByButton
 import com.github.damontecres.wholphin.ui.components.GridTitle
+import com.github.damontecres.wholphin.ui.detail.gridInsetEnd
+import com.github.damontecres.wholphin.ui.detail.gridInsetStart
 import com.github.damontecres.wholphin.ui.theme.Spacing
 
 @Composable
@@ -56,14 +57,15 @@ fun DiscoverGridHeader(
             if (showTitle) {
                 GridTitle(title)
             }
-            val endPadding =
-                16.dp // + if (sortAndDirection.sort == DiscoverSort.ALPHABETICAL) 24.dp else 0.dp
+            // In line with the grid's cards
+            val startPadding = gridInsetStart().coerceAtLeast(Spacing.md)
+            val endPadding = gridInsetEnd().coerceAtLeast(Spacing.md)
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
-                        .padding(start = Spacing.md, end = endPadding)
+                        .padding(start = startPadding, end = endPadding)
                         .focusRestorer()
                         .fillMaxWidth(),
             ) {

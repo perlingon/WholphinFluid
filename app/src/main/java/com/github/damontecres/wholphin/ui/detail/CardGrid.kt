@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,6 +57,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,9 +71,11 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.nav.LocalPageMargins
 import com.github.damontecres.wholphin.ui.playback.isBackwardButton
 import com.github.damontecres.wholphin.ui.playback.isForwardButton
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -96,6 +101,23 @@ data class GridItemDetails<T : CardGridItem>(
     val widthPx: Int,
     val mod: Modifier,
 )
+
+/**
+ * How far in from the page's left edge a grid and its buttons start: level with the screen's left
+ * margin, which grows on screens wider than 16:9, so a grid doesn't fill their whole width
+ */
+@Composable
+fun gridInsetStart(): Dp {
+    val pageMargin = LocalPageMargins.current.calculateStartPadding(LocalLayoutDirection.current)
+    return (FluidLayout.leftMargin() - pageMargin).coerceAtLeast(0.dp)
+}
+
+/** [gridInsetStart] for the right side, the same distance from the screen's edge */
+@Composable
+fun gridInsetEnd(): Dp {
+    val pageMargin = LocalPageMargins.current.calculateEndPadding(LocalLayoutDirection.current)
+    return (FluidLayout.leftMargin() - pageMargin).coerceAtLeast(0.dp)
+}
 
 /**
  * Shows a vertical grid of [CardGridItem]s
@@ -246,11 +268,15 @@ fun <T : CardGridItem> CardGrid(
         }
     } else {
         var longPressing by remember { mutableStateOf(false) }
+        val insetStart = gridInsetStart()
+        // The column for the A–Z buttons is part of the right margin
+        val insetEnd = (gridInsetEnd() - letterColumnWidth).coerceAtLeast(0.dp)
         Row(
 //        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier =
                 modifier
                     .fillMaxSize()
+                    .padding(start = insetStart, end = insetEnd)
                     .onKeyEvent {
                         if (DEBUG) Timber.d("onKeyEvent: ${it.nativeKeyEvent}")
                         if (useBackToJump && it.key == Key.Back && it.nativeKeyEvent.isLongPress) {
@@ -452,7 +478,7 @@ fun <T : CardGridItem> CardGrid(
                     modifier =
                         Modifier
                             .align(Alignment.CenterVertically)
-                            .padding(start = Spacing.md),
+                            .padding(start = letterGap),
                     // Add end padding to push away from edge
                     letterClicked = jumpToLetter,
                 )
@@ -460,8 +486,7 @@ fun <T : CardGridItem> CardGrid(
                 // Spacer ensures card sizes do not change if the alphabet buttons are not shown
                 Spacer(
                     Modifier
-                        .padding(start = Spacing.md)
-                        .width(letterHorizontalPadding * 2 + letterButtonSize),
+                        .width(letterColumnWidth),
                 )
             }
         }
@@ -470,6 +495,8 @@ fun <T : CardGridItem> CardGrid(
 
 private val letterHorizontalPadding = 2.dp
 private val letterButtonSize = 14.dp
+private val letterGap = Spacing.sm
+private val letterColumnWidth = letterGap + letterHorizontalPadding * 2 + letterButtonSize
 
 @Composable
 fun JumpButtons(

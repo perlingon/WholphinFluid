@@ -42,6 +42,8 @@ import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.detail.GridItemDetails
+import com.github.damontecres.wholphin.ui.detail.gridInsetEnd
+import com.github.damontecres.wholphin.ui.detail.gridInsetStart
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.main.HomePageHeader
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -334,15 +336,16 @@ fun CollectionFolderHeader(
             if (showTitle) {
                 GridTitle(title)
             }
-            val endPadding =
-                16.dp + if (sortAndDirection.sort == ItemSortBy.SORT_NAME) 24.dp else 0.dp
+            // In line with the grid's cards
+            val startPadding = gridInsetStart().coerceAtLeast(Spacing.md)
+            val endPadding = gridInsetEnd().coerceAtLeast(Spacing.md)
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
-                        .padding(start = Spacing.md, end = endPadding)
+                        .padding(start = startPadding, end = endPadding)
                         .fillMaxWidth(),
             ) {
                 Row(
