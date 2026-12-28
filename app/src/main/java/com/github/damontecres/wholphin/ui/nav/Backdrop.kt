@@ -39,12 +39,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
@@ -92,7 +89,6 @@ import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -481,7 +477,7 @@ fun Backdrop(
             // only the fallback
             // A layout with mirror tiles of its own (backgrounds in the recipe) bakes with those
             val fullRecipe = rememberBackdropRecipe()
-            val shownLayout = fullRecipe?.layouts?.nameOf(BackdropSize.current())
+            val shownLayout = (fullRecipe?.layouts ?: BackdropLayouts.DEFAULT).nameOf(BackdropSize.current())
             val recipe = fullRecipe?.forLayout(shownLayout)
             val recipePicture = recipe?.picture ?: RecipePicture()
             val tiles =
@@ -527,87 +523,21 @@ fun Backdrop(
             fun imageRightShare(place: BackdropPlace) = imageLeftShare(place) + place.width / vw
 
             fun imageTopShare(place: BackdropPlace) = place.top / vh
-            // Vignettes over the background and the sharp image: clear at the centre, darkening
-            // outwards. Each one has:
-            // - centerX, centerY: the centre as a share of the screen (0f, 0f is the top-left
-            //   corner, 1f, 0f the top-right)
-            // - radius: as a share of the screen's diagonal (1 reaches the opposite corner).
-            //   With a widthToHeight other than 1 this is the vertical radius
-            // - widthToHeight: the shape. 1 = a circle, 2 = twice as wide as tall, 0.5 = twice as
-            //   tall as wide
-            // - stops: "position to darkness", where position is the share of the way from the
-            //   centre to the radius and darkness is how black it gets there (0f = untouched,
-            //   1f = black)
-            // They are drawn in order, each on top of the one before
+            // Vignettes over the background and the sharp image: black growing outwards from a
+            // centre, so the clock, tabs and text stay readable. From the recipe (client.vignettes):
+            // this layout's own list, else the general one
             // Switch for all the vignettes at once: true = on, false = off
             val showVignettes = true
-            // Side shade, so the clock and tabs stay readable: darkest at its centre on the top
-            // edge, fading out downwards. A wide, flat ellipse, so it spans the whole top.
-            val sideShade =
-                Vignette(
-                    centerX = 0.7f,
-                    centerY = 0.2f,
-                    radius = 0.68f,
-                    widthToHeight = 1f,
-                    stops =
-                        listOf(
-                            0f to 0f,
-                            0.27f to 0f,
-                            0.65f to 0.5f,
-                            1f to 0.7f,
-                        ),
-                    blendMode = BlendMode.Overlay,
-                )
-            val vignettes =
-                if (showVignettes) {
-                    if (enableTopScrim) listOf(sideShade) else emptyList()
-                } else {
-                    emptyList()
-                }
+            val allVignettes = fullRecipe?.vignettes ?: BackdropVignettes.DEFAULT
 
-            // Draws the vignette for a screen of the given size. origin is where the area being
-            // drawn into sits on that screen, so a smaller layer (the sharp image) gets the part
-            // of the vignette that falls on it
-            fun DrawScope.vignette(
-                screen: Size,
-                origin: Offset,
-                mode: BlendMode,
-                // Used instead of every vignette's own blend mode, see the sharp image below
-                force: BlendMode? = null,
-            ) {
-                val diagonal = sqrt(screen.width * screen.width + screen.height * screen.height)
-                vignettes.forEach { vignette ->
-                    val centerX = if (isRtl) 1f - vignette.centerX else vignette.centerX
-                    val center =
-                        Offset(
-                            screen.width * centerX - origin.x,
-                            screen.height * vignette.centerY - origin.y,
-                        )
-                    val stretch = vignette.widthToHeight.coerceAtLeast(0.01f)
-                    // Stretch a circle sideways into an ellipse. The rectangle is sized so that,
-                    // once stretched, it still covers the whole area
-                    scale(scaleX = stretch, scaleY = 1f, pivot = center) {
-                        val left = center.x - center.x / stretch
-                        val right = center.x + (size.width - center.x) / stretch
-                        drawRect(
-                            brush =
-                                Brush.radialGradient(
-                                    colorStops =
-                                        vignette.stops
-                                            .map { (position, darkness) ->
-                                                position to Color.Black.copy(alpha = darkness)
-                                            }.toTypedArray(),
-                                    center = center,
-                                    radius = diagonal * vignette.radius,
-                                ),
-                            topLeft = Offset(left, 0f),
-                            size = Size(right - left, size.height),
-                            blendMode = force ?: if (vignette.blendMode == BlendMode.SrcOver) mode else vignette.blendMode,
-                        )
-                    }
-                }
-            }
-            val drawVignette: DrawScope.() -> Unit = { vignette(size, Offset.Zero, BlendMode.SrcOver) }
+            fun vignettesOf(layout: String?) = if (showVignettes && enableTopScrim) allVignettes.of(layout) else emptyList()
+
+            val vignettes = vignettesOf(shownLayout)
+
+            fun painterOf(list: List<BackdropVignette>): DrawScope.() -> Unit =
+                { list.forEach { drawVignette(it, size, Offset.Zero, isRtl) } }
+
+            val drawVignettes = painterOf(vignettes)
             val screenWidthPx = constraints.maxWidth.toFloat()
             val screenHeightPx = constraints.maxHeight.toFloat()
             // What is on screen right now. It trails behind the backdrop that has been asked for:
@@ -719,6 +649,7 @@ fun Backdrop(
                     glows: Boolean,
                     mask: BackdropMask?,
                     place: BackdropPlace = imagePlace,
+                    overlay: List<BackdropVignette> = vignettes,
                 ): List<Any?> =
                     listOf(
                         imageUrl,
@@ -742,7 +673,7 @@ fun Backdrop(
                             imageRightShare(place),
                             imageTopShare(place),
                         ),
-                        vignettes,
+                        overlay,
                         bakeSmooth,
                         groupSmooth,
                         groupLayers,
@@ -760,6 +691,7 @@ fun Backdrop(
                     glows: Boolean,
                     mask: BackdropMask?,
                     place: BackdropPlace = imagePlace,
+                    overlay: List<BackdropVignette> = vignettes,
                 ): ImageBitmap? =
                     bakeBackdropBackground(
                         context = context,
@@ -782,7 +714,7 @@ fun Backdrop(
                         imageRight = imageRightShare(place),
                         imageTop = imageTopShare(place),
                         drawBackground = if (glows) glowPainter(primary, secondary, tertiary) else drawPlain,
-                        drawOverlay = drawVignette,
+                        drawOverlay = painterOf(overlay),
                         groupSmoothRadius = (bakeWidth * groupSmooth).roundToInt(),
                         groupLayers = groupLayers,
                         groupOpacity = groupOpacity,
@@ -992,6 +924,8 @@ fun Backdrop(
                                 BackdropSize.WIDE -> widePlace
                                 BackdropSize.SERIES -> seriesPlace
                             }
+                        // Each layout may have vignettes of its own
+                        val overlay = vignettesOf((fullRecipe?.layouts ?: BackdropLayouts.DEFAULT).nameOf(imageSize))
                         val colors = if (dynamicColors) prebakeColors(imageUrl) else ExtractedColors.DEFAULT
                         if (colors != null) {
                             val glows =
@@ -1002,10 +936,10 @@ fun Backdrop(
                             val tertiary = targetGlow(colors.tertiary)
                             val mask = findMask?.invoke(imageUrl, imageSize)
                             mask?.let { masksByImage.put(imageUrl, it) }
-                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place)
+                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay)
                             val baked =
                                 bakedBackgrounds.load(key)
-                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, place)?.also {
+                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, place, overlay)?.also {
                                         bakedBackgrounds.put(key, it)
                                     }
                             // Text and logo colours for this backdrop are worked out now too
@@ -1100,7 +1034,7 @@ fun Backdrop(
                 }
             } else {
                 // Not baked: only the live glows (drawn above) and the vignettes. The tiles need baking
-                Box(modifier = Modifier.fillMaxSize().drawBehind(drawVignette))
+                Box(modifier = Modifier.fillMaxSize().drawBehind(drawVignettes))
             }
             // The darkening that comes over the background while the backdrop changes. It sits under
             // the sharp image, so the image itself is not darkened
@@ -1183,8 +1117,7 @@ fun Backdrop(
                             translationY = -imageAway.value * size.height * imageAwayLiftShare.value
                         }.drawWithContent {
                             val start = if (isRtl) size.width else 0f
-                            drawContent()
-                            // The same vignette as on the background, continued over the image
+                            // The same vignettes as on the background, continued over the image
                             val vignetteScreen = Size(screenWidthPx, screenHeightPx)
                             val vignetteOrigin =
                                 Offset(
@@ -1196,26 +1129,16 @@ fun Backdrop(
                                     imageTopMargin.toPx(),
                                 )
                             if (sharpMask == null) {
-                                // Darkens the empty parts of the box too; the fades below cut them away
-                                vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop)
-                            } else if (vignettes.isNotEmpty()) {
-                                // The picture is already see-through where it fades, and Overlay
-                                // would paint those parts dark, showing the box as a rectangle.
-                                // So the same result is put together without touching the alpha:
-                                // Overlay with black turns a colour c into max(0, 2c - 1). The
-                                // picture keeps its share outside the vignette, and a copy with
-                                // those colours adds the share inside it. Made for one vignette
-                                // that uses Overlay, as sideShade does
-                                vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop, force = BlendMode.DstOut)
-                                val shaded =
-                                    Paint().apply {
-                                        blendMode = BlendMode.Plus
-                                        colorFilter = ColorFilter.colorMatrix(OverlayBlack)
-                                    }
-                                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), shaded)
                                 drawContent()
-                                vignette(vignetteScreen, vignetteOrigin, BlendMode.SrcAtop, force = BlendMode.DstIn)
-                                drawContext.canvas.restore()
+                                // Darkens the empty parts of the box too; the fades below cut them away
+                                vignettes.forEach { vignette ->
+                                    val mode =
+                                        if (vignette.blendMode == BlendMode.SrcOver) BlendMode.SrcAtop else vignette.blendMode
+                                    drawVignette(vignette, vignetteScreen, vignetteOrigin, isRtl, mode)
+                                }
+                            } else {
+                                // The picture is already see-through where it fades
+                                drawContentWithVignettes(vignettes, vignetteScreen, vignetteOrigin, isRtl)
                             }
 
                             // The image's mask, written like CSS gradient stops: each line is
@@ -1593,27 +1516,6 @@ internal fun DrawScope.drawGlowBackground(
             ),
     )
 }
-
-// What BlendMode.Overlay with black does to a colour: c becomes 2c - 1, never below 0
-private val OverlayBlack =
-    ColorMatrix().apply {
-        setToScale(2f, 2f, 2f, 1f)
-        for (row in 0..2) this[row, 4] = -255f
-    }
-
-/**
- * One vignette: see the list of them in [Backdrop] for what the values mean
- */
-private data class Vignette(
-    val centerX: Float,
-    val centerY: Float,
-    val radius: Float,
-    val widthToHeight: Float,
-    val stops: List<Pair<Float, Float>>,
-    // How it blends with what is under it. SrcOver is normal; on the sharp image a normal
-    // vignette only darkens the image itself
-    val blendMode: BlendMode = BlendMode.SrcOver,
-)
 
 /**
  * Asks the backdrop to go black at once and fade the new one in over the black, for a short while:

@@ -68,11 +68,13 @@ internal data class BackdropRecipe(
     // Layouts with mirror tiles of their own (`backgrounds` in the recipe), by their names in
     // client.layouts: the whole recipe with that layout's fields laid over it
     val backgrounds: Map<String, BackdropRecipe> = emptyMap(),
+    // client.vignettes, null in a recipe from before there were lists of them
+    val vignettes: BackdropVignettes? = null,
 ) {
     /**
      * The recipe for the background of the layout named [layout] (see BackdropLayouts.nameOf): with
      * its own width, picture, smooth and layers when the recipe has them for it, else this one.
-     * What is not about the tiles (the layouts, the edge tint) always comes from this recipe
+     * What is not about the tiles (the layouts, the edge tint, the vignettes) always comes from this recipe
      */
     fun forLayout(layout: String?): BackdropRecipe {
         val own = layout?.let { backgrounds[it] } ?: return this
@@ -83,6 +85,7 @@ internal data class BackdropRecipe(
             layouts = layouts,
             layoutsJson = layoutsJson,
             backgrounds = emptyMap(),
+            vignettes = vignettes,
         )
     }
 
@@ -108,6 +111,8 @@ internal data class BackdropRecipe(
                 edgeTintSolid = edgeTintSolid ?: base.edgeTintSolid,
                 edgeTintReach = edgeTintReach ?: base.edgeTintReach,
                 layouts = BackdropLayouts.parse(layoutsJson, base.layouts),
+                // The server's lists as a whole, so a layout it gives no list has the general one
+                vignettes = vignettes ?: base.vignettes,
             )
         }
 
@@ -265,6 +270,7 @@ internal data class BackdropRecipe(
                 layouts = BackdropLayouts.parse(layoutsJson),
                 layoutsJson = layoutsJson,
                 backgrounds = backgroundsOf(root),
+                vignettes = BackdropVignettes.parse((root["client"] as? JsonObject)?.get("vignettes")),
             )
         }
 

@@ -28,18 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RadialGradientShader
-import androidx.compose.ui.graphics.Shader
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -56,11 +54,14 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.ScreensaverService
-import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
+import com.github.damontecres.wholphin.ui.nav.BackdropLayouts
+import com.github.damontecres.wholphin.ui.nav.BackdropVignettes
 import com.github.damontecres.wholphin.ui.nav.FilmGrain
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
+import com.github.damontecres.wholphin.ui.nav.drawVignette
+import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -237,25 +238,12 @@ fun AppScreensaverContent(
             }
         }
 
-        val largeRadialGradient =
-            remember {
-                object : ShaderBrush() {
-                    override fun createShader(size: Size): Shader {
-                        val biggerDimension = maxOf(size.height, size.width)
-                        return RadialGradientShader(
-                            colors = listOf(Color.Transparent, AppColors.TransparentBlack25),
-                            center = size.center,
-                            radius = biggerDimension / 1.5f,
-                            colorStops = listOf(0f, 0.85f),
-                        )
-                    }
-                }
-            }
+        // The recipe's vignettes for the screensaver, over the picture
+        val vignettes =
+            (rememberBackdropRecipe()?.vignettes ?: BackdropVignettes.DEFAULT).of(BackdropLayouts.SCREENSAVER)
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(
-                brush = largeRadialGradient,
-                blendMode = BlendMode.Multiply,
-            )
+            vignettes.forEach { drawVignette(it, size, Offset.Zero, isRtl) }
             if (showClock) {
                 // Add scrim to make clock more readable
                 drawRect(
