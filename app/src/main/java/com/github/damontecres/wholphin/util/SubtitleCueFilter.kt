@@ -24,16 +24,59 @@ import androidx.media3.common.util.UnstableApi
  * - drops embedded font sizes (SSA/ASS `Fontsize`, which ExoPlayer turns into a fractional cue text
  *   size), so the font size setting applies just as it does for SRT
  * - lays out positioned text cues like SRT, see [mergePositionedLines]
+ *
+ * With or without removing anything, text cues that would be drawn on top of each other are
+ * stacked, see [stackOverlapping]
  */
 @OptIn(UnstableApi::class)
 fun List<Cue>.stripEmbeddedFormatting(
     colors: Boolean,
     styles: Boolean,
 ): List<Cue> {
-    if (!colors && !styles) return this
+    if (!colors && !styles) return stackOverlapping()
     val stripped = map { it.stripEmbeddedFormatting(colors, styles) }
-    return if (styles) stripped.mergePositionedLines() else stripped
+    return (if (styles) stripped.mergePositionedLines() else stripped).stackOverlapping()
 }
+
+/**
+ * Joins text cues that have exactly the same placement into one cue, a line each, since media3
+ * draws every cue on its own and they would end up on top of each other.
+ *
+ * This happens with SubRip files converted from positioned SSA/ASS: each line of a subtitle is its
+ * own entry with only an `{\an}` tag left, so all lines with the same tag share one position.
+ * Lines keep the order of the file, and a repeated text is shown once.
+ */
+@OptIn(UnstableApi::class)
+private fun List<Cue>.stackOverlapping(): List<Cue> {
+    if (size < 2) return this
+    return groupBy { cue -> cue.placement() ?: cue }
+        .values
+        .map { cues ->
+            if (cues.size == 1) {
+                cues.first()
+            } else {
+                val text = SpannableStringBuilder()
+                cues.distinctBy { it.text.toString() }.forEachIndexed { index, cue ->
+                    if (index > 0) text.append('\n')
+                    text.append(cue.text)
+                }
+                cues
+                    .first()
+                    .buildUpon()
+                    .setText(text)
+                    .build()
+            }
+        }
+}
+
+/** Everything that decides where a text cue is drawn, or null for image cues */
+@OptIn(UnstableApi::class)
+private fun Cue.placement(): List<Any?>? =
+    if (bitmap != null || text == null) {
+        null
+    } else {
+        listOf(line, lineType, lineAnchor, position, positionAnchor, size, textAlignment, verticalType)
+    }
 
 @OptIn(UnstableApi::class)
 private fun Cue.stripEmbeddedFormatting(
