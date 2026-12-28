@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -514,7 +515,11 @@ fun PlaybackOverlay(
                     .widthIn(max = pictureMaxWidth)
                     .fillMaxWidth(),
         ) {
-            PausedEndsAt(player = player, modifier = Modifier.fillMaxWidth())
+            PausedEndsAt(
+                player = player,
+                episodesLeft = pausedEpisodesLeft(item, seriesEpisodes, seriesEnded),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         // Top
@@ -753,10 +758,36 @@ private class SlideDirection(
     var down: Boolean = true
 }
 
-/** When playback would end if it was resumed now */
+/**
+ * How much is left of the playing episode's season, counted like the episode row's headline: the
+ * episodes after this one, and nothing for the newest season of a running show, which may still grow
+ */
+@Composable
+private fun pausedEpisodesLeft(
+    item: BaseItem?,
+    seriesEpisodes: List<BaseItem>,
+    seriesEnded: Boolean?,
+): String? {
+    val index = seriesEpisodes.indexOfFirst { it.id == item?.id }
+    val season = item?.data?.parentIndexNumber
+    // Season 0 holds the specials, which aren't counted
+    if (index < 0 || season == null || season == 0) return null
+    val left = seriesEpisodes.drop(index + 1).count { it.data.parentIndexNumber == season }
+    val isLatestSeason = seriesEpisodes.none { (it.data.parentIndexNumber ?: 0) > season }
+    val ended = seriesEnded == true
+    return when {
+        !ended && isLatestSeason -> null
+        ended && isLatestSeason && left == 0 -> stringResource(R.string.last_episode_of_series)
+        left == 0 -> stringResource(R.string.last_episode_of_season)
+        else -> pluralStringResource(R.plurals.episodes_left_in_season, left, left)
+    }
+}
+
+/** When playback would end if it was resumed now, followed by [episodesLeft] */
 @Composable
 private fun PausedEndsAt(
     player: Player,
+    episodesLeft: String?,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -778,7 +809,7 @@ private fun PausedEndsAt(
     endTime?.let {
         Box(modifier = modifier, contentAlignment = Alignment.BottomEnd) {
             Text(
-                text = stringResource(R.string.ends_at, it),
+                text = listOfNotNull(stringResource(R.string.paused_ends_at, it), episodesLeft).joinToString(" - "),
                 fontSize = 18.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
