@@ -55,9 +55,7 @@ import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.UserSwitchListener
 import com.github.damontecres.wholphin.services.WatchLaterService
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.services.tvprovider.TvProviderSchedulerService
-import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -86,7 +84,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import timber.log.Timber
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -101,10 +98,6 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var userPreferencesService: UserPreferencesService
-
-    @AuthOkHttpClient
-    @Inject
-    lateinit var okHttpClient: OkHttpClient
 
     @Inject
     lateinit var navigationManager: NavigationManager
@@ -263,12 +256,6 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         userPreferences?.let { userPreferences ->
                             val appPreferences = userPreferences.appPreferences
-                            CoilConfig(
-                                prefs = appPreferences,
-                                okHttpClient = okHttpClient,
-                                debugLogging = false,
-                                enableCache = true,
-                            )
                             LaunchedEffect(appPreferences.debugLogging) {
                                 DebugLogTree.INSTANCE.enabled = appPreferences.debugLogging
                             }

@@ -6,10 +6,21 @@ import android.os.StrictMode
 import android.util.Log
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
+import androidx.datastore.core.DataStore
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.MemoryTrimmer
+import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
+import com.github.damontecres.wholphin.ui.newAppImageLoader
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.acra.ACRA
 import org.acra.ReportField
 import org.acra.config.dialog
@@ -24,7 +35,8 @@ import javax.inject.Inject
 @HiltAndroidApp
 class WholphinApplication :
     Application(),
-    Configuration.Provider {
+    Configuration.Provider,
+    SingletonImageLoader.Factory {
     init {
         instance = this
 
@@ -115,6 +127,22 @@ class WholphinApplication :
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject
+    lateinit var preferencesDataStore: DataStore<AppPreferences>
+
+    @AuthOkHttpClient
+    @Inject
+    lateinit var imageOkHttpClient: Lazy<OkHttpClient>
+
+    // Called by Coil once, on first use. The preferences are normally already in memory then, so
+    // reading them does not hold up the caller
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        newAppImageLoader(
+            context = context,
+            prefs = runBlocking { preferencesDataStore.data.first() },
+            okHttpClient = { imageOkHttpClient.get() },
+        )
 
     override val workManagerConfiguration: Configuration
         get() =

@@ -26,8 +26,6 @@ import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.ScreensaverService
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
-import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.components.AppScreensaverContent
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
@@ -35,7 +33,6 @@ import com.github.damontecres.wholphin.ui.theme.highlightFromPreference
 import com.github.damontecres.wholphin.ui.util.ProvideLocalClock
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
-import okhttp3.OkHttpClient
 import timber.log.Timber
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -52,10 +49,6 @@ class WholphinDreamService :
 
     @Inject
     lateinit var preferencesDataStore: DataStore<AppPreferences>
-
-    @AuthOkHttpClient
-    @Inject
-    lateinit var okHttpClient: OkHttpClient
 
     private val lifecycleRegistry = LifecycleRegistry(this)
 
@@ -99,12 +92,6 @@ class WholphinDreamService :
                             preferencesDataStore.data.collectLatest { prefs = it }
                         }
                         prefs?.let { prefs ->
-                            CoilConfig(
-                                prefs = prefs,
-                                okHttpClient = okHttpClient,
-                                debugLogging = false,
-                                enableCache = true,
-                            )
                             WholphinTheme(
                                 appThemeColors = prefs.interfacePreferences.appThemeColors,
                                 highlight = highlightFromPreference(prefs.interfacePreferences.highlightColor),
