@@ -331,13 +331,29 @@ fun nextUpHeadline(
     val ended = seriesEnded == true
     val mayGrow = !ended && isLatestSeason
     return when {
-        ended && isLatestSeason && left == 1 -> stringResource(R.string.last_episode_of_series)
-        previousSeason != null && previousSeason in 1..<season && next.data.indexNumber == 1 ->
+        ended && isLatestSeason && left == 1 -> {
+            stringResource(R.string.last_episode_of_series)
+        }
+
+        previousSeason != null && previousSeason in 1..<season && next.data.indexNumber == 1 -> {
             stringResource(R.string.season_begins, season)
-        mayGrow -> stringResource(R.string.next_up)
-        left == 1 -> stringResource(R.string.last_episode_of_season)
-        left <= fewLeft -> pluralStringResource(R.plurals.only_episodes_left, left, left)
-        else -> stringResource(R.string.next_up)
+        }
+
+        mayGrow -> {
+            stringResource(R.string.next_up)
+        }
+
+        left == 1 -> {
+            stringResource(R.string.last_episode_of_season)
+        }
+
+        left <= fewLeft -> {
+            pluralStringResource(R.plurals.only_episodes_left, left, left)
+        }
+
+        else -> {
+            stringResource(R.string.next_up)
+        }
     }
 }
 
