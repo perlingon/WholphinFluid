@@ -256,7 +256,7 @@
   },
 
   "client": {
-    "comment": "Drawn by the client, because it depends on the theme or the page. Bottom to top: base colour, glows, edge colours, the layers above, the finished picture, vignette, grain. Lengths are shares of the screen's width, the vignette's radius of its diagonal",
+    "comment": "Drawn by the client, because it depends on the theme or the page. Bottom to top: base colour, glows, edge colours, the layers above, the finished picture, vignettes, grain. Lengths are shares of the screen's width, a vignette's radius of its diagonal",
     "layouts": {
       "comment": "Where the picture lies on each kind of page, as rules from FluidLayout in the app. home: a row of the home page that is in focus, library: other rows and the library pages, series: a show's own page, detail: a film's own page, screensaver: in the middle of the screen (placement center, so without right), and moved by the decision's offset. placement, fade and shift: which mask the picture gets, as they are asked for in POST /mask; fade is edge when the picture reaches the edge of the screen and gap when there is room beside it. center with none is the picture as it is. width: height is a share of the screen's height, kept within min and max, shares of its width. right: the gap to the right edge, base + extra x the width beyond 16:9, kept within min and max, shares of the screen's width; below 0 is outside the screen. top: a share of its height. mask: fades every picture on that page alike, on top of its own mask; see-through until gone, untouched from whole, in from that side (left, right, top, bottom) in shares of the picture, whole 0 is off. The background is moved and scaled along with it",
       "home": {
@@ -303,15 +303,33 @@
       "tertiary": { "at": [1, 0], "opacity": 0.35 }
     },
     "edge_tint": { "opacity": 1.0, "solid": 0.05, "reach": 0.35 },
-    "vignette": {
-      "centre": [0.7, 0.2],
-      "radius": 0.68,
-      "blend": "overlay",
-      "stops": [
-        { "name": "Centre", "at": 0, "darkness": 0 },
-        { "name": "Clear area", "at": 0.27, "darkness": 0 },
-        { "name": "Falloff", "at": 0.65, "darkness": 0.5 },
-        { "name": "Edge", "at": 1, "darkness": 0.7 }
+    "vignettes": {
+      "comment": "Darken the screen away from a centre, on top of the picture and drawn in order, the last on top. general: for every layout that has no list of its own here, by the names in client.layouts. A list of its own replaces the general one. They are placed on the screen, so they stay put when the picture moves",
+      "general": [
+        {
+          "name": "Top right",
+          "centre": [0.7, 0.2],
+          "radius": 0.68,
+          "blend": "overlay",
+          "stops": [
+            { "name": "Centre", "at": 0, "darkness": 0 },
+            { "name": "Clear area", "at": 0.27, "darkness": 0 },
+            { "name": "Falloff", "at": 0.65, "darkness": 0.5 },
+            { "name": "Edge", "at": 1, "darkness": 0.7 }
+          ]
+        }
+      ],
+      "screensaver": [
+        {
+          "name": "All around",
+          "centre": [0.5, 0.5],
+          "radius": 0.58,
+          "blend": "multiply",
+          "stops": [
+            { "name": "Centre", "at": 0, "darkness": 0 },
+            { "name": "Edge", "at": 0.85, "darkness": 0.25 }
+          ]
+        }
       ]
     },
     "grain": {
