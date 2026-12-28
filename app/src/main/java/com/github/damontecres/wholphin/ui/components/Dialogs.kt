@@ -286,7 +286,9 @@ fun DialogPopupContent(
         )
         val scope = rememberCoroutineScope()
         val listState = rememberLazyListState()
-        val focusRequesters = remember { List(dialogItems.size) { FocusRequester() } }
+        // Keyed on the size: items can be added while the dialog is open, e.g. when a setting
+        // loads after the first frame
+        val focusRequesters = remember(dialogItems.size) { List(dialogItems.size) { FocusRequester() } }
         LazyColumn(
             state = listState,
             modifier = Modifier,
