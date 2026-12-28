@@ -716,6 +716,7 @@
 
     <string name="next_up_playback_end">At the end of playback</string>
     <string name="next_up_outro">During end credits/outro</string>
+    <string name="next_up_credits_delay">Delay after the credits start</string>
     <string name="next_up_never">Never</string>
     <string-array name="show_next_up_when_options">
         <item>@string/next_up_playback_end</item>
@@ -1410,4 +1411,14 @@
     <string name="allow_install_apps">Allow Phin to install apps</string>
     <string name="direct_play">Direct</string>
     <string name="direct_stream">Direct Stream</string>
+    <string name="need_a_break">Do you need a break?</string>
+    <string name="one_more_episode">1 more episode</string>
+    <string name="stop">Stop</string>
+    <string name="last_episode_of_series">Last episode of the series</string>
+    <string name="last_episode_of_season">Last episode of the season</string>
+    <string name="season_begins">Time for season %1$d</string>
+    <plurals name="only_episodes_left">
+        <item quantity="one">Only %1$d episode left this season</item>
+        <item quantity="other">Only %1$d episodes left this season</item>
+    </plurals>
 </resources>

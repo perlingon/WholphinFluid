@@ -324,6 +324,20 @@ sealed interface AppPreference<Pref, T> {
                 },
             )
 
+        val NextUpCreditsDelay =
+            AppSliderPreference<AppPreferences>(
+                title = R.string.next_up_credits_delay,
+                defaultValue = 5,
+                min = 0,
+                max = 60,
+                interval = 5,
+                getter = { it.playbackPreferences.nextUpCreditsDelay },
+                setter = { prefs, value ->
+                    prefs.updatePlaybackPreferences { nextUpCreditsDelaySeconds = value }
+                },
+                summarizer = { value -> value?.let { "${it}s" } ?: "" },
+            )
+
         val PassOutProtection =
             AppSliderPreference<AppPreferences>(
                 title = R.string.pass_out_protection,
@@ -1375,6 +1389,13 @@ val basicPreferences =
                     AppPreference.AutoPlayNextDelay,
                     AppPreference.PassOutProtection,
                 ),
+            conditionalPreferences =
+                listOf(
+                    ConditionalPreferences(
+                        { it.playbackPreferences.showNextUpWhen == ShowNextUpWhen.DURING_CREDITS },
+                        listOf(AppPreference.NextUpCreditsDelay),
+                    ),
+                ),
         ),
         PreferenceGroup(
             title = R.string.about,
@@ -1723,3 +1744,12 @@ class AppSliderPreference<Pref>(
             ?: summary?.let { context.getString(it) }
             ?: value?.toString()
 }
+
+/** Seconds into the credits before "next up" shows; 0 is a valid choice, so unset is the default */
+val PlaybackPreferences.nextUpCreditsDelay: Long
+    get() =
+        if (hasNextUpCreditsDelaySeconds()) {
+            nextUpCreditsDelaySeconds
+        } else {
+            AppPreference.NextUpCreditsDelay.defaultValue
+        }

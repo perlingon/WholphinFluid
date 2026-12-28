@@ -110,6 +110,7 @@ import com.github.damontecres.wholphin.util.stripEmbeddedFormatting
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.extensions.ticks
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicReference
@@ -432,6 +433,8 @@ fun PlaybackPageContent(
         // its right, both inside the picture area. Tuning values, local so Live Edit picks up changes
         val nextUpMargin = Spacing.xxl + Spacing.sm // Around the video and the column, e.g. 48, 56, 64 dp
         val nextUpGap = Spacing.xxl // Between the video and the column, e.g. 32, 48 dp
+        // Lower than the column, so the video's top lines up with the thumbnail's, e.g. 0, 32, 48, 64 dp
+        val nextUpVideoDrop = Spacing.xxl
         val nextUpColumnWidth = pictureWidth * .275f // e.g. .25f (narrower, larger video), .3f
         val nextUpVideoWidth = pictureWidth - nextUpMargin * 2 - nextUpGap - nextUpColumnWidth
         // As tall as the video is at that width, so its top edge lines up with the column
@@ -448,7 +451,7 @@ fun PlaybackPageContent(
                     .align(Alignment.TopStart)
                     .padding(
                         start = lerp(0.dp, pictureSideInset + nextUpMargin, nextUpProgress),
-                        top = lerp(0.dp, nextUpMargin, nextUpProgress),
+                        top = lerp(0.dp, nextUpMargin + nextUpVideoDrop, nextUpProgress),
                     ).size(
                         width = lerp(screenWidthDp, nextUpVideoWidth, nextUpProgress),
                         height = lerp(screenHeightDp, nextUpVideoHeight, nextUpProgress),
@@ -850,6 +853,7 @@ fun PlaybackPageContent(
                     .width(nextUpColumnWidth),
         ) {
             state.nextUp?.let {
+                val askForBreak = remember { viewModel.shouldAskForBreak() }
                 var autoPlayEnabled by remember { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }
                 var timeLeft by remember {
                     mutableLongStateOf(
@@ -875,25 +879,54 @@ fun PlaybackPageContent(
                         }
                     }
                 }
-                NextUpEpisode(
-                    title =
-                        listOfNotNull(
-                            it.data.seasonEpisode,
-                            it.name,
-                        ).joinToString(" - "),
-                    imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
-                    aspectRatio = it.aspectRatio ?: AspectRatios.WIDE,
-                    onClick = {
-                        viewModel.reportInteraction()
-                        controllerViewState.hideControls()
-                        viewModel.playNextUp()
-                    },
-                    timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
-                    countdownTotal =
-                        preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds.seconds,
-                    runtime = it.data.runTimeTicks?.ticks,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val episodeTitle =
+                    listOfNotNull(
+                        it.data.seasonEpisode,
+                        it.name,
+                    ).joinToString(" - ")
+                if (askForBreak) {
+                    BreakQuestion(
+                        title = episodeTitle,
+                        imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
+                        runtime = it.data.runTimeTicks?.ticks,
+                        isEpisode = it.type == BaseItemKind.EPISODE,
+                        onContinue = {
+                            viewModel.reportInteraction()
+                            controllerViewState.hideControls()
+                            viewModel.playNextUp()
+                        },
+                        onOneMore = {
+                            controllerViewState.hideControls()
+                            viewModel.playOneMore()
+                        },
+                        onStop = { viewModel.navigationManager.goBack() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    NextUpEpisode(
+                        headline = nextUpHeadline(it, state.seriesEpisodes, state.seriesEnded),
+                        title =
+                        episodeTitle,
+                        imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
+                        aspectRatio = it.aspectRatio ?: AspectRatios.WIDE,
+                        onClick = {
+                            viewModel.reportInteraction()
+                            controllerViewState.hideControls()
+                            viewModel.playNextUp()
+                        },
+                        timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
+                        countdownTotal =
+                            preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds.seconds,
+                        runtime = it.data.runTimeTicks?.ticks,
+                        isEpisode = it.type == BaseItemKind.EPISODE,
+                        onOneMore = {
+                            controllerViewState.hideControls()
+                            viewModel.playOneMore()
+                        },
+                        onStop = { viewModel.navigationManager.goBack() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

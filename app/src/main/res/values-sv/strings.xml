@@ -364,6 +364,7 @@
     <string name="nav_drawer_switch_on_focus_summary_off">Klicka för att växla sida</string>
     <string name="next_up_playback_end">Vid slutet av uppspelningen</string>
     <string name="next_up_outro">Under eftertexter/slutsekvens</string>
+    <string name="next_up_credits_delay">Fördröjning efter att eftertexterna börjat</string>
     <string name="pixel_format">Pixelformat</string>
     <string name="pin_too_short">PIN måste vara minst 4 tecken</string>
     <string name="overwrite_server_settings">Skriv över inställningar på servern?</string>
@@ -1071,4 +1072,14 @@
     <string name="no_trailer_app">Ingen app hittades för att spela upp den här trailern</string>
     <string name="direct_play">Direkt</string>
     <string name="direct_stream">Direktström</string>
+    <string name="need_a_break">Behöver du en paus?</string>
+    <string name="one_more_episode">1 avsnitt till</string>
+    <string name="stop">Stoppa</string>
+    <string name="last_episode_of_series">Seriens sista avsnitt</string>
+    <string name="last_episode_of_season">Sista avsnittet för säsongen</string>
+    <string name="season_begins">Dags för säsong %1$d</string>
+    <plurals name="only_episodes_left">
+        <item quantity="one">Bara %1$d avsnitt kvar i denna säsong</item>
+        <item quantity="other">Bara %1$d avsnitt kvar i denna säsong</item>
+    </plurals>
 </resources>
