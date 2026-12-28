@@ -1,10 +1,8 @@
 package com.github.damontecres.wholphin.ui
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import android.content.Context
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
-import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
@@ -16,7 +14,6 @@ import coil3.network.cachecontrol.CacheControlCacheStrategy
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.Options
 import coil3.request.crossfade
-import coil3.util.DebugLogger
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.ui.nav.BakedBackgrounds
@@ -24,14 +21,18 @@ import okhttp3.OkHttpClient
 import timber.log.Timber
 import kotlin.time.ExperimentalTime
 
-@Composable
-fun CoilConfig(
+/**
+ * The app's image loader. [com.github.damontecres.wholphin.WholphinApplication] builds it when
+ * Coil is first used, whoever that is (a screen, the screensaver, a memory trim), so nothing has
+ * to set it up beforehand
+ */
+@OptIn(ExperimentalTime::class, ExperimentalCoilApi::class)
+fun newAppImageLoader(
+    context: Context,
     prefs: AppPreferences,
-    okHttpClient: OkHttpClient,
-    debugLogging: Boolean,
-    enableCache: Boolean = true,
-) {
-    val diskCacheSizeBytes =
+    okHttpClient: () -> OkHttpClient,
+): ImageLoader {
+    val totalDiskBytes =
         prefs.advancedPreferences.imageDiskCacheSizeBytes.let {
             if (it < AppPreference.ImageDiskCacheSize.min * AppPreference.MEGA_BIT) {
                 AppPreference.ImageDiskCacheSize.defaultValue * AppPreference.MEGA_BIT
@@ -41,75 +42,30 @@ fun CoilConfig(
         }
     // The setting is the total for images on disk: saved backdrop backgrounds get their share
     // and the image cache gets the rest
-    val backdropBytes = (diskCacheSizeBytes * BakedBackgrounds.DISK_SHARE).toLong()
+    val backdropBytes = (totalDiskBytes * BakedBackgrounds.DISK_SHARE).toLong()
     BakedBackgrounds.diskBytes = backdropBytes
-    CoilConfig(
-        diskCacheSizeBytes = diskCacheSizeBytes - backdropBytes,
-        okHttpClient = okHttpClient,
-        debugLogging = debugLogging,
-        enableCache = enableCache,
-    )
-}
-
-/**
- * Configure Coil image loading
- */
-@OptIn(ExperimentalTime::class, ExperimentalCoilApi::class)
-@Composable
-fun CoilConfig(
-    diskCacheSizeBytes: Long,
-    okHttpClient: OkHttpClient,
-    debugLogging: Boolean,
-    enableCache: Boolean = true,
-) {
-    val client =
-        remember(okHttpClient, debugLogging) {
-            if (debugLogging) {
-                okHttpClient
-                    .newBuilder()
-                    .addInterceptor {
-                        val start = System.currentTimeMillis()
-                        val req = it.request()
-                        val res = it.proceed(req)
-                        val time = System.currentTimeMillis() - start
-                        Timber.v("${time}ms - ${req.url}")
-                        res
-                    }.build()
-            } else {
-                okHttpClient
-            }
-        }
-    setSingletonImageLoaderFactory { ctx ->
-        Timber.i("Image diskCacheSizeBytes=$diskCacheSizeBytes")
-        ImageLoader
-            .Builder(ctx)
-            .apply {
-                if (enableCache) {
-                    memoryCache(MemoryCache.Builder().maxSizePercent(ctx).build())
-                    diskCache(
-                        DiskCache
-                            .Builder()
-                            .directory(ctx.cacheDir.resolve("coil3_image_cache"))
-                            .maxSizeBytes(diskCacheSizeBytes)
-                            .build(),
-                    )
-                } else {
-                    memoryCache(null)
-                    diskCache(null)
-                }
-            }.crossfade(false)
-            .logger(if (debugLogging) DebugLogger() else null)
-            .components {
-                add(
-                    OkHttpNetworkFetcherFactory(
-                        cacheStrategy = { WholphinCacheStrategy(CacheControlCacheStrategy()) },
-                        callFactory = { client },
-                        // Disable connectivity checker which may be unreliable for VPNs and/or some versions of Android
-                        connectivityChecker = { ConnectivityChecker { true } },
-                    ),
-                )
-            }.build()
-    }
+    val diskCacheSizeBytes = totalDiskBytes - backdropBytes
+    Timber.i("Image diskCacheSizeBytes=$diskCacheSizeBytes")
+    return ImageLoader
+        .Builder(context)
+        .memoryCache(MemoryCache.Builder().maxSizePercent(context).build())
+        .diskCache(
+            DiskCache
+                .Builder()
+                .directory(context.cacheDir.resolve("coil3_image_cache"))
+                .maxSizeBytes(diskCacheSizeBytes)
+                .build(),
+        ).crossfade(false)
+        .components {
+            add(
+                OkHttpNetworkFetcherFactory(
+                    cacheStrategy = { WholphinCacheStrategy(CacheControlCacheStrategy()) },
+                    callFactory = { okHttpClient() },
+                    // Disable connectivity checker which may be unreliable for VPNs and/or some versions of Android
+                    connectivityChecker = { ConnectivityChecker { true } },
+                ),
+            )
+        }.build()
 }
 
 /**
