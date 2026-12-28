@@ -17,6 +17,8 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.detail.CardGrid
+import com.github.damontecres.wholphin.ui.detail.gridColumns
+import com.github.damontecres.wholphin.ui.detail.gridSpacing
 import com.github.damontecres.wholphin.ui.playback.scale
 import com.github.damontecres.wholphin.ui.util.ScrollToTopBringIntoViewSpec
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -73,11 +75,10 @@ fun CollectionMixedGrid(
                         modifier = mod,
                     )
                 },
-                columns = cardViewOptions.columns,
-                spacing = cardViewOptions.spacing.dp,
+                columns = gridColumns(cardViewOptions.aspectRatio.ratio),
                 bringIntoViewSpec =
                     remember(cardViewOptions, density) {
-                        val spacingPx = with(density) { cardViewOptions.spacing.dp.toPx() }
+                        val spacingPx = with(density) { gridSpacing.toPx() }
                         if (cardViewOptions.showDetails) {
                             ScrollToTopBringIntoViewSpec(spacingPx)
                         } else {

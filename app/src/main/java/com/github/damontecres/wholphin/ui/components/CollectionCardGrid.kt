@@ -47,6 +47,9 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.OneTimeLaunchedEffect
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
+import com.github.damontecres.wholphin.ui.detail.gridInsetEnd
+import com.github.damontecres.wholphin.ui.detail.gridInsetStart
+import com.github.damontecres.wholphin.ui.detail.gridSpacing
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -382,7 +385,9 @@ fun CollectionCardGrid(
                 card.big -> emojiColumns
                 else -> columns
             }
-    val spacing = 16.dp
+    val spacing = gridSpacing
+    val insetStart = gridInsetStart()
+    val insetEnd = gridInsetEnd()
     // Extra space between the emoji collections and the rest (on top of the normal row spacing)
     val groupGap = Spacing.md
     val density = LocalDensity.current
@@ -423,7 +428,7 @@ fun CollectionCardGrid(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = Spacing.section, vertical = Spacing.md),
+                                .padding(start = insetStart, top = Spacing.md, end = insetEnd, bottom = Spacing.md),
                     )
                 }
                 val emojiGroup = remember(state.collections) { state.collections.filter { it.isEmoji } }
@@ -448,9 +453,9 @@ fun CollectionCardGrid(
                 // Measured grid width, used to give the wider emoji cards the same height as the others
                 var gridWidthPx by remember { mutableIntStateOf(0) }
                 val emojiAspectRatio =
-                    remember(gridWidthPx) {
+                    remember(gridWidthPx, insetStart, insetEnd) {
                         val gapPx = with(density) { spacing.toPx() }
-                        val paddingPx = with(density) { (2 * Spacing.md).toPx() }
+                        val paddingPx = with(density) { (insetStart + insetEnd).toPx() }
                         val slotPx = (gridWidthPx - paddingPx - (gridSlots - 1) * gapPx) / gridSlots
                         val slotsPerCard = gridSlots / columns
                         val slotsPerEmojiCard = gridSlots / emojiColumns
@@ -500,7 +505,8 @@ fun CollectionCardGrid(
                         columns = GridCells.Fixed(gridSlots),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
-                        contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
+                        contentPadding =
+                            PaddingValues(start = insetStart, top = Spacing.md, end = insetEnd, bottom = Spacing.md),
                         modifier =
                             Modifier
                                 .weight(1f)

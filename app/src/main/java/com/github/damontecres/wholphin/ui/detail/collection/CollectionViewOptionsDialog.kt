@@ -35,13 +35,11 @@ import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppSwitchPreference
 import com.github.damontecres.wholphin.ui.components.ViewOptions
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsAspectRatio
-import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsColumns
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsContentScale
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsDetailHeader
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsImageType
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsReset
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsShowTitles
-import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsSpacing
 import com.github.damontecres.wholphin.ui.preferences.ComposablePreference
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -159,8 +157,6 @@ data class CollectionViewOptions(
                 ViewOptionsAspectRatio,
                 ViewOptionsDetailHeader,
                 ViewOptionsShowTitles,
-                ViewOptionsColumns,
-                ViewOptionsSpacing,
                 ViewOptionsContentScale,
                 ViewOptionsReset,
             )

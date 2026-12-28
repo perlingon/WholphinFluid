@@ -10,10 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,8 +42,8 @@ import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.components.ContextMenuProvider
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.GenreCardGrid
-import com.github.damontecres.wholphin.ui.components.GridTitle
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.components.ScrollAwayGridTitle
 import com.github.damontecres.wholphin.ui.components.StudioCardGrid
 import com.github.damontecres.wholphin.ui.components.rememberContextMenu
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -241,12 +243,21 @@ fun HomeRowGrid(
     val contextMenu = rememberContextMenu(preferences, viewModel)
     val gridFocusRequester = remember { FocusRequester() }
     val viewOptions = destination.config.viewOptions
+    val columns = gridColumns(viewOptions.aspectRatio.ratio)
+    // The genre and studio grids don't report their position, so they keep the title
+    var showTitle by rememberSaveable {
+        mutableStateOf(
+            destination.config is HomeRowConfig.Genres ||
+                destination.config is HomeRowConfig.Studios ||
+                destination.initialPosition < columns,
+        )
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier,
     ) {
-        GridTitle(destination.title.getString())
+        ScrollAwayGridTitle(destination.title.getString(), showTitle)
 
         when (val st = state.loading) {
             is HomeRowLoadingState.Error -> {
@@ -299,7 +310,8 @@ fun HomeRowGrid(
                             showLetterButtons = false,
                             modifier = Modifier.fillMaxSize(),
                             initialPosition = destination.initialPosition,
-                            positionCallback = { columns, newPosition ->
+                            positionCallback = { _, newPosition ->
+                                showTitle = newPosition < columns
                             },
                             cardContent = { (item, index, onClick, onLongClick, widthPx, mod) ->
                                 GridCard(
@@ -314,8 +326,7 @@ fun HomeRowGrid(
                                     modifier = mod,
                                 )
                             },
-                            columns = if (viewOptions.aspectRatio.ratio > 1f) 4 else 6,
-                            spacing = viewOptions.spacing.dp,
+                            columns = columns,
                             bringIntoViewSpec = LocalBringIntoViewSpec.current,
                         )
                     }

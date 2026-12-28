@@ -29,6 +29,7 @@ import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.cards.GenreCard
 import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
+import com.github.damontecres.wholphin.ui.detail.gridSpacing
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -272,7 +273,7 @@ fun GenreCardGrid(
         ),
 ) {
     val columns = 4
-    val spacing = 16.dp
+    val spacing = gridSpacing
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val cardWidthPx =
@@ -332,7 +333,6 @@ fun GenreCardGrid(
                     positionCallback = { columns, position ->
                     },
                     columns = columns,
-                    spacing = spacing,
                     cardContent = { (item, index, onClick, onLongClick, widthPx, mod) ->
                         GenreCard(
                             genre = item,

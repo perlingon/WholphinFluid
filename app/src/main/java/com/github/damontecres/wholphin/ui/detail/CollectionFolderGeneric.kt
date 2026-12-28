@@ -31,6 +31,7 @@ fun CollectionFolderGeneric(
     filter: CollectionFolderFilter = CollectionFolderFilter(),
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     sortOptions: List<ItemSortBy> = VideoSortOptions,
+    showLetterButtons: Boolean = true,
     preferencesViewModel: PreferencesViewModel = hiltViewModel(),
 ) {
     var showHeader by rememberSaveable { mutableStateOf(true) }
@@ -59,5 +60,6 @@ fun CollectionFolderGeneric(
         defaultViewOptions = viewOptions,
         playEnabled = playEnabled,
         filterOptions = filterOptions,
+        showLetterButtons = showLetterButtons,
     )
 }

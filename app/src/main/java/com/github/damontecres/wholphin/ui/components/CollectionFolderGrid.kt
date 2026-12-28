@@ -42,6 +42,10 @@ import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.detail.GridItemDetails
+import com.github.damontecres.wholphin.ui.detail.gridColumns
+import com.github.damontecres.wholphin.ui.detail.gridInsetEnd
+import com.github.damontecres.wholphin.ui.detail.gridInsetStart
+import com.github.damontecres.wholphin.ui.detail.gridSpacing
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.main.HomePageHeader
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -67,6 +71,8 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
     cardContent: @Composable CollectionFolderViewScope.(GridItemDetails<BaseItem>) -> Unit,
     modifier: Modifier = Modifier,
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
+    // The A–Z column to the right, only ever shown when sorted by name
+    showLetterButtons: Boolean = true,
 ) {
     Box(modifier = modifier) {
         Column(
@@ -94,18 +100,17 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
                 letterPosition = letterPosition,
                 gridFocusRequester = gridFocusRequester,
                 showJumpButtons = false, // TODO add preference
-                showLetterButtons = sortAndDirection.sort == ItemSortBy.SORT_NAME,
+                showLetterButtons = showLetterButtons && sortAndDirection.sort == ItemSortBy.SORT_NAME,
                 modifier = Modifier.fillMaxSize(),
                 initialPosition = initialPosition,
                 positionCallback = positionCallback,
                 cardContent = { details ->
                     cardContent.invoke(this@CollectionFolderGrid, details)
                 },
-                columns = viewOptions.columns,
-                spacing = viewOptions.spacing.dp,
+                columns = gridColumns(viewOptions.aspectRatio.ratio),
                 bringIntoViewSpec =
                     remember(viewOptions, density) {
-                        val spacingPx = with(density) { viewOptions.spacing.dp.toPx() }
+                        val spacingPx = with(density) { gridSpacing.toPx() }
                         if (viewOptions.showDetails) {
                             ScrollToTopBringIntoViewSpec(spacingPx)
                         } else {
@@ -267,6 +272,26 @@ fun GridTitle(
     modifier = modifier.fillMaxWidth(),
 )
 
+/**
+ * The title above a "view more" grid. As on the Discover grid, it is only shown while the focus is
+ * on the first row, leaving the whole page to the cards further down
+ */
+@Composable
+fun ScrollAwayGridTitle(
+    title: String,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible,
+        enter = expandVertically(),
+        exit = shrinkVertically(),
+        modifier = modifier,
+    ) {
+        GridTitle(title)
+    }
+}
+
 data class GridClickActions(
     val onClickItem: (Int, BaseItem) -> Unit,
     val onLongClickItem: ((Int, BaseItem) -> Unit)? = null,
@@ -312,15 +337,16 @@ fun CollectionFolderHeader(
             if (showTitle) {
                 GridTitle(title)
             }
-            val endPadding =
-                16.dp + if (sortAndDirection.sort == ItemSortBy.SORT_NAME) 24.dp else 0.dp
+            // In line with the grid's cards
+            val startPadding = gridInsetStart().coerceAtLeast(Spacing.md)
+            val endPadding = gridInsetEnd().coerceAtLeast(Spacing.md)
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
-                        .padding(start = Spacing.md, end = endPadding)
+                        .padding(start = startPadding, end = endPadding)
                         .fillMaxWidth(),
             ) {
                 Row(
