@@ -50,6 +50,7 @@ class AppPreferencesSerializer
                                 passOutProtectionMs =
                                     AppPreference.PassOutProtection.defaultValue.hours.inWholeMilliseconds
                                 showNextUpWhen = AppPreference.ShowNextUpTiming.defaultValue
+                                nextUpCreditsDelaySeconds = AppPreference.NextUpCreditsDelay.defaultValue
                                 playerBackend = AppPreference.PlayerBackendPref.defaultValue
                                 refreshRateSwitching =
                                     AppPreference.RefreshRateSwitching.defaultValue

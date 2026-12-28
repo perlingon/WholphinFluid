@@ -364,6 +364,7 @@
     <string name="nav_drawer_switch_on_focus_summary_off">Klicka för att växla sida</string>
     <string name="next_up_playback_end">Vid slutet av uppspelningen</string>
     <string name="next_up_outro">Under eftertexter/slutsekvens</string>
+    <string name="next_up_credits_delay">Fördröjning efter att eftertexterna börjat</string>
     <string name="pixel_format">Pixelformat</string>
     <string name="pin_too_short">PIN måste vara minst 4 tecken</string>
     <string name="overwrite_server_settings">Skriv över inställningar på servern?</string>

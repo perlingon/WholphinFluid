@@ -46,6 +46,7 @@ import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.SubtitlePreferences
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
+import com.github.damontecres.wholphin.preferences.nextUpCreditsDelay
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
@@ -1342,12 +1343,26 @@ class PlaybackViewModel
                                 if (currentSegment.type == MediaSegmentType.OUTRO &&
                                     prefs.showNextUpWhen == ShowNextUpWhen.DURING_CREDITS &&
                                     state.hasNext &&
-                                    outroShownSegments.add(currentSegment.id)
+                                    currentSegment.id !in outroShownSegments
                                 ) {
-                                    val nextItem = state.nextItem()
-                                    if (nextItem is PlaylistItem.Media) {
-                                        Timber.v("Setting next up during outro to ${nextItem?.id}")
-                                        _state.update { it.copy(nextUp = nextItem.item) }
+                                    // Wait a bit into the credits. Read on every check, so a changed
+                                    // setting applies at once. A very short outro still counts
+                                    val delayTicks =
+                                        preferences.appPreferences.playbackPreferences.nextUpCreditsDelay
+                                            .seconds
+                                            .inWholeTicks
+                                    val showAt =
+                                        minOf(
+                                            currentSegment.startTicks + delayTicks,
+                                            currentSegment.endTicks - 1.seconds.inWholeTicks,
+                                        )
+                                    if (currentTicks >= showAt) {
+                                        outroShownSegments.add(currentSegment.id)
+                                        val nextItem = state.nextItem()
+                                        if (nextItem is PlaylistItem.Media) {
+                                            Timber.v("Setting next up during outro to ${nextItem.id}")
+                                            _state.update { it.copy(nextUp = nextItem.item) }
+                                        }
                                     }
                                 } else {
                                     val behavior =

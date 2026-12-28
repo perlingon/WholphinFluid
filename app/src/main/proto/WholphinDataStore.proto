@@ -97,6 +97,8 @@ message PlaybackPreferences {
   bool cinema_mode = 25;
   DpadSeekMode dpad_seek_mode = 26;
   PlayerBufferSize player_buffer_size = 27;
+  // Optional so that an unset value can mean the default while 0 means no delay
+  optional int64 next_up_credits_delay_seconds = 28;
 }
 
 enum PlayerBufferSize {
