@@ -19,8 +19,12 @@
 -keep class androidx.media3.ui.CanvasSubtitleOutput {
   private final java.util.List painters;
 }
+# Every field looked up by name must be listed, or R8 renames it and the override silently does nothing
 -keep class androidx.media3.ui.SubtitlePainter {
-  private final float outlineWidth;
+  private float outlineWidth;
+  private float shadowRadius;
+  private float shadowOffset;
+  private float spacingMult;
 }
 
 # Keep external/native functions
