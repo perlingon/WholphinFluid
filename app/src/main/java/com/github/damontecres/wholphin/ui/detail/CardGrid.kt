@@ -87,6 +87,9 @@ import kotlin.math.ceil
 
 private const val DEBUG = false
 
+// Added to the grid's own spacing, between cards both ways
+private val extraCardSpacing = 8.dp
+
 interface CardGridItem {
     val gridId: String
     val playable: Boolean
@@ -267,6 +270,7 @@ fun <T : CardGridItem> CardGrid(
             )
         }
     } else {
+        val cardSpacing = spacing + extraCardSpacing
         var longPressing by remember { mutableStateOf(false) }
         val insetStart = gridInsetStart()
         // The column for the A–Z buttons is part of the right margin
@@ -345,8 +349,8 @@ fun <T : CardGridItem> CardGrid(
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                        verticalArrangement = Arrangement.spacedBy(spacing),
+                        horizontalArrangement = Arrangement.spacedBy(cardSpacing),
+                        verticalArrangement = Arrangement.spacedBy(cardSpacing),
                         state = gridState,
                         contentPadding = PaddingValues(vertical = Spacing.md),
                         modifier =
@@ -362,7 +366,7 @@ fun <T : CardGridItem> CardGrid(
                                     }
                                 }.onLayoutRectChanged(0, 0) {
                                     val width = it.width
-                                    val spacingPx = with(density) { spacing.toPx() }
+                                    val spacingPx = with(density) { cardSpacing.toPx() }
                                     val cardWidth =
                                         ceil((width - (spacingPx * (columns - 1))) / columns)
                                     cardWidthPx = cardWidth.toInt()
