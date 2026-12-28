@@ -816,7 +816,7 @@ private fun PausedEndsAt(
     endTime?.let {
         Box(modifier = modifier, contentAlignment = Alignment.BottomEnd) {
             Text(
-                text = listOfNotNull(stringResource(R.string.paused_ends_at, it), episodesLeft).joinToString(" - "),
+                text = listOfNotNull(stringResource(R.string.ends_at, it), episodesLeft).joinToString(" - "),
                 fontSize = 18.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,

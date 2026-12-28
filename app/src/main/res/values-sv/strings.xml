@@ -1082,7 +1082,6 @@
         <item quantity="one">Bara %1$d avsnitt kvar i denna säsong</item>
         <item quantity="other">Bara %1$d avsnitt kvar i denna säsong</item>
     </plurals>
-    <string name="paused_ends_at">Slutar vid %1$s</string>
     <plurals name="episodes_left_in_season">
         <item quantity="one">%1$d avsnitt kvar i denna säsong</item>
         <item quantity="other">%1$d avsnitt kvar i denna säsong</item>
