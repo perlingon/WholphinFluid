@@ -226,7 +226,10 @@ fun Backdrop(
             // tallest the image may get; anything beyond this is cropped
             val heightMax = vh * 1.8f
 
-            val imageWidth = FluidLayout.backdropImageWidth()
+            // Where the image lies on this page: from the layouts in the backdrop recipe (see
+            // FluidLayout.backdropPlace)
+            val imagePlace = FluidLayout.backdropPlace()
+            val imageWidth = imagePlace.width
             // When the width changes (the movie page has a wider image than the carousels), the
             // sharp image grows or shrinks to it smoothly. Drawn scaled, so nothing is laid out or
             // loaded again on the way. Tuning value, kept local so Live Edit picks it up
@@ -237,8 +240,12 @@ fun Backdrop(
                     animationSpec = tween(imageResizeDuration, easing = FastOutSlowInEasing),
                     label = "backdrop_image_width",
                 )
-            // The image stops short of the screen's right edge by the right margin (see FluidLayout)
-            val imageEdgeMargin = FluidLayout.rightMargin()
+            // The image stops short of the screen's right edge by the right margin, and starts
+            // this far down from the top (see FluidLayout.backdropPlace)
+            val imageEdgeMargin = imagePlace.right
+            val imageTopMargin = imagePlace.top
+            // The page's own fade over the image, from its layout. Off in today's recipe
+            val pageMask = FluidLayout.backdropPageMask()
             val imageHeight = (imageWidth / imageAspect).coerceAtMost(heightMax)
             // The tiles: copies of the backdrop image, usually blurred, that make up the baked
             // background on top of the colour glows. They are drawn in order, each one blending
@@ -510,10 +517,13 @@ fun Backdrop(
             val flatEdgeTintSolid = recipe?.edgeTintSolid ?: 0.05f
             val flatEdgeTintReach = recipe?.edgeTintReach ?: 0.35f
 
-            // Where the image's edges sit across the screen, as shares of its width
-            fun imageLeftShare(width: Dp) = if (isRtl) imageEdgeMargin / vw else 1f - (imageEdgeMargin + width) / vw
+            // Where the image's edges sit across the screen, as shares of its width, and its top
+            // down the screen, as a share of its height
+            fun imageLeftShare(place: BackdropPlace) = if (isRtl) place.right / vw else 1f - (place.right + place.width) / vw
 
-            fun imageRightShare(width: Dp) = imageLeftShare(width) + width / vw
+            fun imageRightShare(place: BackdropPlace) = imageLeftShare(place) + place.width / vw
+
+            fun imageTopShare(place: BackdropPlace) = place.top / vh
             // Vignettes over the background and the sharp image: clear at the centre, darkening
             // outwards. Each one has:
             // - centerX, centerY: the centre as a share of the screen (0f, 0f is the top-left
@@ -705,7 +715,7 @@ fun Backdrop(
                     tertiary: Color,
                     glows: Boolean,
                     mask: BackdropMask?,
-                    width: Dp = imageWidth,
+                    place: BackdropPlace = imagePlace,
                 ): List<Any?> =
                     listOf(
                         imageUrl,
@@ -723,8 +733,9 @@ fun Backdrop(
                             flatEdgeTint,
                             flatEdgeTintSolid,
                             flatEdgeTintReach,
-                            imageLeftShare(width),
-                            imageRightShare(width),
+                            imageLeftShare(place),
+                            imageRightShare(place),
+                            imageTopShare(place),
                         ),
                         vignettes,
                         bakeSmooth,
@@ -743,7 +754,7 @@ fun Backdrop(
                     tertiary: Color,
                     glows: Boolean,
                     mask: BackdropMask?,
-                    width: Dp = imageWidth,
+                    place: BackdropPlace = imagePlace,
                 ): ImageBitmap? =
                     bakeBackdropBackground(
                         context = context,
@@ -762,8 +773,9 @@ fun Backdrop(
                         flatEdgeTint = flatEdgeTint,
                         flatEdgeTintSolid = flatEdgeTintSolid,
                         flatEdgeTintReach = flatEdgeTintReach,
-                        imageLeft = imageLeftShare(width),
-                        imageRight = imageRightShare(width),
+                        imageLeft = imageLeftShare(place),
+                        imageRight = imageRightShare(place),
+                        imageTop = imageTopShare(place),
                         drawBackground = if (glows) glowPainter(primary, secondary, tertiary) else drawPlain,
                         drawOverlay = drawVignette,
                         groupSmoothRadius = (bakeWidth * groupSmooth).roundToInt(),
@@ -960,15 +972,17 @@ fun Backdrop(
                         backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR ||
                             backdropStyle == BackdropStyle.UNRECOGNIZED
                     // Not always the size on screen now: the row below may show a larger image
-                    val usualWidth = FluidLayout.backdropImageWidth(wide = false, small = false)
-                    val smallWidth = FluidLayout.backdropImageWidth(wide = false, small = true)
-                    val wideWidth = FluidLayout.backdropImageWidth(wide = true, small = false)
+                    val usualPlace = FluidLayout.backdropPlace(BackdropSize.USUAL)
+                    val smallPlace = FluidLayout.backdropPlace(BackdropSize.SMALL)
+                    val widePlace = FluidLayout.backdropPlace(BackdropSize.WIDE)
+                    val seriesPlace = FluidLayout.backdropPlace(BackdropSize.SERIES)
                     val prebake: suspend (String, BackdropSize) -> Unit = { imageUrl, imageSize ->
-                        val width =
+                        val place =
                             when (imageSize) {
-                                BackdropSize.USUAL -> usualWidth
-                                BackdropSize.SMALL -> smallWidth
-                                BackdropSize.WIDE -> wideWidth
+                                BackdropSize.USUAL -> usualPlace
+                                BackdropSize.SMALL -> smallPlace
+                                BackdropSize.WIDE -> widePlace
+                                BackdropSize.SERIES -> seriesPlace
                             }
                         val colors = if (dynamicColors) prebakeColors(imageUrl) else ExtractedColors.DEFAULT
                         if (colors != null) {
@@ -980,10 +994,10 @@ fun Backdrop(
                             val tertiary = targetGlow(colors.tertiary)
                             val mask = findMask?.invoke(imageUrl)
                             mask?.let { masksByImage.put(imageUrl, it) }
-                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, width)
+                            val key = bakeKeyFor(imageUrl, primary, secondary, tertiary, glows, mask, place)
                             val baked =
                                 bakedBackgrounds.load(key)
-                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, width)?.also {
+                                    ?: bakeFor(imageUrl, primary, secondary, tertiary, glows, mask, place)?.also {
                                         bakedBackgrounds.put(key, it)
                                     }
                             // Text and logo colours for this backdrop are worked out now too
@@ -1038,7 +1052,7 @@ fun Backdrop(
                                 transformOrigin =
                                     TransformOrigin(
                                         if (isRtl) imageEdgeMargin / vw else 1f - imageEdgeMargin / vw,
-                                        0f,
+                                        imageTopMargin / vh,
                                     )
                             }
                         Image(
@@ -1146,7 +1160,7 @@ fun Backdrop(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = -imageEdgeMargin)
+                        .offset(x = -imageEdgeMargin, y = imageTopMargin)
                         .size(imageWidth, imageHeight)
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
@@ -1171,7 +1185,7 @@ fun Backdrop(
                                     } else {
                                         screenWidthPx - size.width - imageEdgeMargin.toPx()
                                     },
-                                    0f,
+                                    imageTopMargin.toPx(),
                                 )
                             if (sharpMask == null) {
                                 // Darkens the empty parts of the box too; the fades below cut them away
@@ -1394,6 +1408,9 @@ fun Backdrop(
                                     )
                                 }
                             }
+                            // The page's own fade from its layout in the recipe, on top of the
+                            // image's own mask (off in today's recipe)
+                            drawPageMask(pageMask, Rect(Offset.Zero, size))
                             // Development switch, see BackdropDebug. Drawn after the masks so
                             // they cannot fade it
                             if (BackdropDebug.showFlatEdges) {

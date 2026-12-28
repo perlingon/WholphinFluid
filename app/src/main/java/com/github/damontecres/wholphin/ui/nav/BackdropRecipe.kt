@@ -60,6 +60,11 @@ internal data class BackdropRecipe(
     val edgeTint: Float?,
     val edgeTintSolid: Float?,
     val edgeTintReach: Float?,
+    // Where the sharp image lies on each kind of page (client.layouts), see BackdropLayout
+    val layouts: BackdropLayouts = BackdropLayouts.DEFAULT,
+    // client.layouts as written, so pages and fields it leaves out can be filled in from the
+    // bundled recipe (see over)
+    val layoutsJson: JsonObject? = null,
 ) {
     data class GroupFade(
         val centerX: Float,
@@ -68,6 +73,23 @@ internal data class BackdropRecipe(
         val height: Float,
         val stops: List<Pair<Float, Float>>,
     )
+
+    /**
+     * This recipe with what it leaves out taken from [base], the copy bundled with the app. So a
+     * server with an older recipe (or a fork without a server at all) still gets every value the
+     * bundled recipe has, and the values in the code only when neither has them
+     */
+    fun over(base: BackdropRecipe?): BackdropRecipe =
+        if (base == null) {
+            this
+        } else {
+            copy(
+                edgeTint = edgeTint ?: base.edgeTint,
+                edgeTintSolid = edgeTintSolid ?: base.edgeTintSolid,
+                edgeTintReach = edgeTintReach ?: base.edgeTintReach,
+                layouts = BackdropLayouts.parse(layoutsJson, base.layouts),
+            )
+        }
 
     companion object {
         private const val ASSET = "backdrop/background.json"
@@ -87,6 +109,10 @@ internal data class BackdropRecipe(
         @Volatile
         private var bundledFailed = false
 
+        // The server's recipe filled in from the bundled one, for the server recipe it was made from
+        @Volatile
+        private var merged: Pair<BackdropRecipe, BackdropRecipe>? = null
+
         fun get(context: Context): BackdropRecipe? {
             if (!savedRead) {
                 savedRead = true
@@ -97,7 +123,15 @@ internal data class BackdropRecipe(
                     Timber.w(e, "Could not read the saved backdrop recipe")
                 }
             }
-            fromServer?.let { return it }
+            val base = bundledRecipe(context)
+            val server = fromServer ?: return base
+            merged?.let { (from, result) -> if (from === server) return result }
+            return server.over(base).also { merged = server to it }
+        }
+
+        // The copy in assets: the fallback for everything the server's recipe leaves out, and
+        // the whole recipe without a server
+        private fun bundledRecipe(context: Context): BackdropRecipe? {
             bundled?.let { return it }
             if (bundledFailed) return null
             return try {
@@ -179,6 +213,7 @@ internal data class BackdropRecipe(
                         }
                 }
             val tint = file.client?.edgeTint
+            val layoutsJson = (root["client"] as? JsonObject)?.get("layouts") as? JsonObject
             return BackdropRecipe(
                 version = file.recipe,
                 width = file.width,
@@ -203,6 +238,8 @@ internal data class BackdropRecipe(
                 edgeTint = tint?.opacity,
                 edgeTintSolid = tint?.solid,
                 edgeTintReach = tint?.reach,
+                layouts = BackdropLayouts.parse(layoutsJson),
+                layoutsJson = layoutsJson,
             )
         }
 

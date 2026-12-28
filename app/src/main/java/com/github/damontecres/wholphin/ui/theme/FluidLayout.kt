@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.theme
 
+import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -9,7 +10,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.damontecres.wholphin.ui.nav.BackdropLayout
+import com.github.damontecres.wholphin.ui.nav.BackdropLayouts
+import com.github.damontecres.wholphin.ui.nav.BackdropPlace
+import com.github.damontecres.wholphin.ui.nav.BackdropRecipe
+import com.github.damontecres.wholphin.ui.nav.BackdropSize
 import com.github.damontecres.wholphin.ui.nav.CollapsedDrawerItemWidth
+import com.github.damontecres.wholphin.ui.nav.MaskRequest
+import com.github.damontecres.wholphin.ui.nav.PageMask
+import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
 
 /**
  * Set to give headlines and rows a fixed indent instead of the screen's left margin, such as in a
@@ -67,25 +76,65 @@ object FluidLayout {
     }
 
     /**
-     * Gap between the backdrop image and the right edge of the screen, worked out the same way
+     * Gap between the backdrop image and the right edge of the screen on the page being shown (see
+     * [backdropPlace])
      */
     @Composable
-    fun rightMargin(): Dp = rightMargin(LocalConfiguration.current)
+    fun rightMargin(size: BackdropSize = BackdropSize.current()): Dp = backdropPlace(size).right
+
+    private fun layouts(context: Context): BackdropLayouts =
+        BackdropRecipe.get(context.applicationContext)?.layouts ?: BackdropLayouts.DEFAULT
+
+    /** The finished pictures to ask the server for on the page of [size], best first */
+    internal fun maskRequests(
+        context: Context,
+        size: BackdropSize,
+    ): List<MaskRequest> {
+        val configuration = context.resources.configuration
+        return layouts(context).of(size).maskRequests(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+    }
+
+    /** The same for the screensaver; empty when it shows the original picture */
+    internal fun screensaverMaskRequests(context: Context): List<MaskRequest> {
+        val configuration = context.resources.configuration
+        return layouts(context).screensaver.maskRequests(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+    }
+
+    /** Where the screensaver's picture lies, before the server's offset moves it */
+    internal fun screensaverPlace(context: Context): BackdropPlace {
+        val configuration = context.resources.configuration
+        return layouts(context).screensaver.place(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+    }
+
+    /** The screensaver's layout (placement center), see [BackdropLayouts.screensaver] */
+    @Composable
+    internal fun screensaverLayout(): BackdropLayout = (rememberBackdropRecipe()?.layouts ?: BackdropLayouts.DEFAULT).screensaver
 
     /**
-     * Whether there is a gap between the backdrop image and the right edge of the screen, for code
-     * outside of composition. Without one the image reaches the edge or goes past it
+     * Where the sharp backdrop image lies on the page of [size]: from the layouts in the backdrop
+     * recipe (the server's, else the copy bundled with the app), else today's values in
+     * [BackdropLayout]
      */
-    fun hasRightMargin(configuration: Configuration): Boolean = rightMargin(configuration) > 0.dp
-
-    private fun rightMargin(configuration: Configuration): Dp {
-        val vw = configuration.screenWidthDp.dp
-        val rightShare = 0.2f
-        val rightMin = vw * -0.6f
-        val rightMax = vw * 0.33f
-        val pushRight = vw * 0.04f
-        return (extraWidth(configuration) * rightShare - pushRight).coerceIn(rightMin, rightMax)
+    @Composable
+    internal fun backdropPlace(size: BackdropSize = BackdropSize.current()): BackdropPlace {
+        val configuration = LocalConfiguration.current
+        val layouts = rememberBackdropRecipe()?.layouts ?: BackdropLayouts.DEFAULT
+        return layouts.of(size).place(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
     }
+
+    /** The same as [backdropPlace], outside of composition */
+    internal fun backdropPlace(
+        context: Context,
+        size: BackdropSize,
+    ): BackdropPlace {
+        val configuration = context.resources.configuration
+        return layouts(context).of(size).place(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+    }
+
+    /** The page's own fade over the image, from its layout (see [BackdropLayout.mask]) */
+    @Composable
+    internal fun backdropPageMask(size: BackdropSize = BackdropSize.current()): PageMask =
+        (rememberBackdropRecipe()?.layouts ?: BackdropLayouts.DEFAULT).of(size).mask
 
     /**
      * How far headlines are indented within a page. Pages already start just clear of the nav
@@ -111,9 +160,8 @@ object FluidLayout {
     /** True while a card of the home page's current row has focus (see backdropImageWidth) */
     var smallBackdrop by mutableStateOf(false)
 
-    // Tuning value: the current row's backdrop image as a share of the usual width. In Figma
-    // (Startsida boards, 2026-12-25) it is 674 dp of 734 on 16:9 and 688 of 734 on 21:9
-    private const val SMALL_BACKDROP_SHARE = 0.93f
+    /** True while a series page is shown (see backdropImageWidth) */
+    var seriesBackdrop by mutableStateOf(false)
 
     // Where a screen sits between 16:9 and 21:9: 0 = 16:9 (or narrower), 1 = 21:9 (or wider).
     // Rules that change with the screen's shape blend between their 16:9 and 21:9 values with this
@@ -136,33 +184,12 @@ object FluidLayout {
     fun headerExtraHeight(): Dp = 32.dp * (1f - wideShare())
 
     /**
-     * Width of the sharp backdrop image: clamp(min, target, max), with the target tied to the
-     * screen's height and min/max shares of the screen width. The home page's current row shows a
-     * smaller image.
-     *
-     * The movie page keeps its own rule (a wider image, see [wide]). The carousels follow Figma:
-     * the image is about the same size in dp on 16:9 and 21:9 (734 dp, about 1.36 x the height),
-     * so on 16:9 it takes a larger share of the width than before (was 576 dp, now up to 78 %)
+     * Width of the sharp backdrop image on the page of [size] (see [backdropPlace]). The movie page
+     * has a wider image and the home page's current row a smaller one. The carousels follow Figma:
+     * the image is about the same size in dp on 16:9 and 21:9 (734 dp, about 1.36 x the height)
      */
     @Composable
-    fun backdropImageWidth(
-        wide: Boolean = wideBackdrop,
-        small: Boolean = smallBackdrop,
-    ): Dp {
-        val configuration = LocalConfiguration.current
-        val vw = configuration.screenWidthDp.dp
-        val vh = configuration.screenHeightDp.dp
-        val widthMin = vw * 0.3f
-        if (wide) {
-            // The movie page allows a wider image than the rest of the app
-            return (vh * 1.6f).coerceIn(widthMin, vw * 0.72f)
-        }
-        // Tuning values: target as a share of the screen's height, and the cap as a share of its width
-        val carouselHeightShare = 1.36f
-        val carouselWidthMax = 0.78f
-        val width = (vh * carouselHeightShare).coerceIn(widthMin, vw * carouselWidthMax)
-        return if (small) width * SMALL_BACKDROP_SHARE else width
-    }
+    fun backdropImageWidth(size: BackdropSize = BackdropSize.current()): Dp = backdropPlace(size).width
 
     /**
      * Height of the sharp backdrop image: its width at 16:9, as drawn in Backdrop
@@ -186,9 +213,10 @@ object FluidLayout {
         val reachIntoImage = 0.15f
         val widthMin = vw * 0.3f
         val widthMax = vw * 0.45f
-        // Always the carousels' image width, so the text is as wide on the movie page as there
-        val imageWidth = backdropImageWidth(wide = false, small = false)
-        val imageStart = vw - rightMargin() - imageWidth
+        // Always the library's image, so the text is as wide on the movie page as there
+        val library = backdropPlace(BackdropSize.USUAL)
+        val imageWidth = library.width
+        val imageStart = vw - library.right - imageWidth
         val target = imageStart + imageWidth * reachIntoImage - leftMargin()
         return target.coerceIn(widthMin, widthMax)
     }

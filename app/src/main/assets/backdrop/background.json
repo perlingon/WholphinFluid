@@ -237,24 +237,40 @@
   "client": {
     "comment": "Drawn by the client, because it depends on the theme or the page. Bottom to top: base colour, glows, edge colours, the layers above, the finished picture, vignette, grain. Lengths are shares of the screen's width, the vignette's radius of its diagonal",
     "layouts": {
-      "comment": "Where the picture lies on each kind of page, as rules from FluidLayout in the app. width: height is a share of the screen's height, kept within min and max, shares of its width. right: the gap to the right edge, base + extra x the width beyond 16:9, kept within min and max, shares of the screen's width; below 0 is outside the screen. top: a share of its height. mask: fades every picture on that page alike, on top of its own mask; see-through until gone, untouched from whole, in from that side (left, right, top, bottom) in shares of the picture, whole 0 is off. The background is moved and scaled along with it",
+      "comment": "Where the picture lies on each kind of page, as rules from FluidLayout in the app. home: a row of the home page that is in focus, library: other rows and the library pages, series: a show's own page, detail: a film's own page, screensaver: in the middle of the screen (placement center, so without right), and moved by the decision's offset. placement, fade and shift: which mask the picture gets, as they are asked for in POST /mask; fade is edge when the picture reaches the edge of the screen and gap when there is room beside it. center with none is the picture as it is. width: height is a share of the screen's height, kept within min and max, shares of its width. right: the gap to the right edge, base + extra x the width beyond 16:9, kept within min and max, shares of the screen's width; below 0 is outside the screen. top: a share of its height. mask: fades every picture on that page alike, on top of its own mask; see-through until gone, untouched from whole, in from that side (left, right, top, bottom) in shares of the picture, whole 0 is off. The background is moved and scaled along with it",
       "home": {
+        "placement": "right", "fade": { "edge": "left,bottom", "gap": "left,right,bottom" }, "shift": "auto",
         "width": { "min": 0.28, "height": 1.265, "max": 0.725 },
-        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0 },
+        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0.33 },
         "top": 0,
         "mask": { "left": { "gone": 0, "whole": 0 }, "bottom": { "gone": 0, "whole": 0 } }
       },
       "library": {
+        "placement": "right", "fade": { "edge": "left,bottom", "gap": "left,right,bottom" }, "shift": "auto",
         "width": { "min": 0.3, "height": 1.36, "max": 0.78 },
-        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0 },
+        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0.33 },
+        "top": 0,
+        "mask": { "left": { "gone": 0, "whole": 0 }, "bottom": { "gone": 0, "whole": 0 } }
+      },
+      "series": {
+        "placement": "right", "fade": { "edge": "left,bottom", "gap": "left,right,bottom" }, "shift": "auto",
+        "width": { "min": 0.3, "height": 1.36, "max": 0.78 },
+        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0.33 },
         "top": 0,
         "mask": { "left": { "gone": 0, "whole": 0 }, "bottom": { "gone": 0, "whole": 0 } }
       },
       "detail": {
+        "placement": "right", "fade": { "edge": "left,bottom", "gap": "left,right,bottom" }, "shift": "auto",
         "width": { "min": 0.3, "height": 1.6, "max": 0.72 },
-        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0 },
+        "right": { "min": -0.6, "extra": 0.2, "base": -0.04, "max": 0.33 },
         "top": 0,
         "mask": { "left": { "gone": 0, "whole": 0 }, "bottom": { "gone": 0, "whole": 0 } }
+      },
+      "screensaver": {
+        "placement": "center", "fade": { "edge": "none", "gap": "left,right" }, "shift": "auto",
+        "width": { "min": 0, "height": 1.7778, "max": 1 },
+        "top": 0,
+        "mask": { "left": { "gone": 0, "whole": 0 }, "right": { "gone": 0, "whole": 0 }, "bottom": { "gone": 0, "whole": 0 } }
       }
     },
     "glow": {

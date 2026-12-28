@@ -143,6 +143,12 @@ fun ApplicationContent(
             (current as? Destination.MediaItem)?.type == BaseItemKind.MOVIE ||
                 (current as? Destination.DiscoveredItem)?.item?.type == SeerrItemType.MOVIE
         LaunchedEffect(wideBackdrop) { FluidLayout.wideBackdrop = wideBackdrop }
+        // The series page has a layout of its own in the backdrop recipe (see BackdropLayouts),
+        // the Discover series page too
+        val seriesBackdrop =
+            (current as? Destination.MediaItem)?.type == BaseItemKind.SERIES ||
+                (current as? Destination.DiscoveredItem)?.item?.type == SeerrItemType.TV
+        LaunchedEffect(seriesBackdrop) { FluidLayout.seriesBackdrop = seriesBackdrop }
         // Opening a series or movie page swaps its backdrop in straight away, except from the carousels
         // (the home page and the libraries), where the usual crossfade stays
         val previous = backStack.getOrNull(backStack.indexOf(current) - 1)
