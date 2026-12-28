@@ -103,7 +103,7 @@ private fun FavoritesGroupedGrid(
 ) {
     // Gap between one type's cards and the next type's heading
     val groupGap = Spacing.lg
-    val spacing = Spacing.md
+    val spacing = gridSpacing
 
     // The types that have favourites, in display order, with what's loaded for each
     val groups =
@@ -119,10 +119,10 @@ private fun FavoritesGroupedGrid(
         providers.mapValues { (type, provider) ->
             key(type) { rememberContextMenu(preferences, provider) }
         }
-    // Each type keeps its own number of columns, so the grid is split into enough slots for all of them
+    // Wide and tall types have different numbers of columns, so the grid is split into enough slots for all of them
     val gridSlots =
-        remember(groups.map { it.second.columns }) {
-            groups.fold(1) { slots, group -> lcm(slots, group.second.columns.coerceAtLeast(1)) }
+        remember(groups.map { it.second.aspectRatio }) {
+            groups.fold(1) { slots, group -> lcm(slots, gridColumns(group.second.aspectRatio.ratio)) }
         }
 
     val focusRequester = remember { FocusRequester() }
@@ -132,7 +132,8 @@ private fun FavoritesGroupedGrid(
         columns = GridCells.Fixed(gridSlots),
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalArrangement = Arrangement.spacedBy(spacing),
-        contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.md),
+        contentPadding =
+            PaddingValues(start = gridInsetStart(), top = Spacing.md, end = gridInsetEnd(), bottom = Spacing.md),
         modifier =
             modifier
                 .fillMaxSize()
@@ -151,7 +152,7 @@ private fun FavoritesGroupedGrid(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            val span = gridSlots / viewOptions.columns.coerceAtLeast(1)
+            val span = gridSlots / gridColumns(viewOptions.aspectRatio.ratio)
             items(
                 groupItems.size,
                 key = { "${type}_$it" },

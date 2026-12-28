@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,6 +31,7 @@ import com.github.damontecres.wholphin.services.withFavorite
 import com.github.damontecres.wholphin.services.withPlayed
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.detail.CardGrid
+import com.github.damontecres.wholphin.ui.detail.gridColumns
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -222,7 +222,7 @@ fun ItemGrid(
                 focusRequester.tryRequestFocus()
             }
 
-            val columns = destination.viewOptions.columns
+            val columns = gridColumns(destination.viewOptions.aspectRatio.ratio)
             var showTitle by rememberSaveable { mutableStateOf(destination.initialPosition < columns) }
             Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -246,7 +246,6 @@ fun ItemGrid(
                     showJumpButtons = false,
                     showLetterButtons = false,
                     initialPosition = destination.initialPosition,
-                    spacing = destination.viewOptions.spacing.dp,
                     cardContent = @Composable { (item, index, onClick, onLongClick, widthPx, mod) ->
                         GridCard(
                             item = item,

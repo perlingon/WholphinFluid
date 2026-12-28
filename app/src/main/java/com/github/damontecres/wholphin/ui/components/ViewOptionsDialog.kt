@@ -294,8 +294,6 @@ data class ViewOptions(
                 ViewOptionsDetailHeader,
                 ViewOptionsBackdrop,
                 ViewOptionsShowTitles,
-                ViewOptionsColumns,
-                ViewOptionsSpacing,
                 ViewOptionsContentScale,
                 ViewOptionsReset,
             )

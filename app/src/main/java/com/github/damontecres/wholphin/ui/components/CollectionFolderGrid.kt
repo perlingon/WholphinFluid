@@ -42,8 +42,10 @@ import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.detail.GridItemDetails
+import com.github.damontecres.wholphin.ui.detail.gridColumns
 import com.github.damontecres.wholphin.ui.detail.gridInsetEnd
 import com.github.damontecres.wholphin.ui.detail.gridInsetStart
+import com.github.damontecres.wholphin.ui.detail.gridSpacing
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.main.HomePageHeader
 import com.github.damontecres.wholphin.ui.theme.Spacing
@@ -105,11 +107,10 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
                 cardContent = { details ->
                     cardContent.invoke(this@CollectionFolderGrid, details)
                 },
-                columns = viewOptions.columns,
-                spacing = viewOptions.spacing.dp,
+                columns = gridColumns(viewOptions.aspectRatio.ratio),
                 bringIntoViewSpec =
                     remember(viewOptions, density) {
-                        val spacingPx = with(density) { viewOptions.spacing.dp.toPx() }
+                        val spacingPx = with(density) { gridSpacing.toPx() }
                         if (viewOptions.showDetails) {
                             ScrollToTopBringIntoViewSpec(spacingPx)
                         } else {

@@ -243,7 +243,7 @@ fun HomeRowGrid(
     val contextMenu = rememberContextMenu(preferences, viewModel)
     val gridFocusRequester = remember { FocusRequester() }
     val viewOptions = destination.config.viewOptions
-    val columns = if (viewOptions.aspectRatio.ratio > 1f) 4 else 6
+    val columns = gridColumns(viewOptions.aspectRatio.ratio)
     // The genre and studio grids don't report their position, so they keep the title
     var showTitle by rememberSaveable {
         mutableStateOf(

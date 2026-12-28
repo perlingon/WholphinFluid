@@ -87,8 +87,12 @@ import kotlin.math.ceil
 
 private const val DEBUG = false
 
-// Added to the grid's own spacing, between cards both ways
-private val extraCardSpacing = Spacing.sm
+// The rules every grid follows: how many cards in a row, the space between them (both ways) and, in
+// gridInsetStart and gridInsetEnd, the side margins. The cards' size follows from these
+val gridSpacing = Spacing.lg
+
+/** Cards per row: 4 wide (16:9) cards, 6 posters or squares */
+fun gridColumns(aspectRatio: Float): Int = if (aspectRatio > 1f) 4 else 6
 
 interface CardGridItem {
     val gridId: String
@@ -141,7 +145,6 @@ fun <T : CardGridItem> CardGrid(
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
     cardContent: @Composable (GridItemDetails<T>) -> Unit,
     columns: Int = 6,
-    spacing: Dp = 16.dp,
     bringIntoViewSpec: BringIntoViewSpec = LocalBringIntoViewSpec.current,
 ) {
     val startPosition =
@@ -270,7 +273,6 @@ fun <T : CardGridItem> CardGrid(
             )
         }
     } else {
-        val cardSpacing = spacing + extraCardSpacing
         var longPressing by remember { mutableStateOf(false) }
         val insetStart = gridInsetStart()
         // The column for the A–Z buttons is part of the right margin
@@ -349,8 +351,8 @@ fun <T : CardGridItem> CardGrid(
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
-                        horizontalArrangement = Arrangement.spacedBy(cardSpacing),
-                        verticalArrangement = Arrangement.spacedBy(cardSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(gridSpacing),
                         state = gridState,
                         contentPadding = PaddingValues(vertical = Spacing.md),
                         modifier =
@@ -366,7 +368,7 @@ fun <T : CardGridItem> CardGrid(
                                     }
                                 }.onLayoutRectChanged(0, 0) {
                                     val width = it.width
-                                    val spacingPx = with(density) { cardSpacing.toPx() }
+                                    val spacingPx = with(density) { gridSpacing.toPx() }
                                     val cardWidth =
                                         ceil((width - (spacingPx * (columns - 1))) / columns)
                                     cardWidthPx = cardWidth.toInt()
