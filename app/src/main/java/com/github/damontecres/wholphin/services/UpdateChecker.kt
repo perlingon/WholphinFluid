@@ -429,6 +429,24 @@ data class Release(
             )
                 // Remove the last line for full changelog since it's just a link
                 .replace(Regex("\\*\\*Full Changelog\\*\\*.*"), "")
+
+    /**
+     * The changelog lines the development build writes into the release body, newest first.
+     *
+     * Only those merged after [buildTime] (seconds since epoch) are returned. Null if the body has
+     * no such lines at all, e.g. a release that wasn't made by that workflow.
+     */
+    fun changesSince(buildTime: Long): List<String>? {
+        val changes = body?.let { CHANGE_REGEX.findAll(it).toList() }
+        if (changes.isNullOrEmpty()) return null
+        return changes
+            .filter { it.groupValues[2].toLong() > buildTime }
+            .map { it.groupValues[1] }
+    }
+
+    private companion object {
+        val CHANGE_REGEX = Regex("^- (.+?) <!-- change:(\\d{1,18}) -->\\s*$", RegexOption.MULTILINE)
+    }
 }
 
 interface DownloadCallback {
