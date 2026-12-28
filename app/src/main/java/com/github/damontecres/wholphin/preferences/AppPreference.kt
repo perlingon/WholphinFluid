@@ -863,6 +863,14 @@ sealed interface AppPreference<Pref, T> {
                 summary = R.string.customize_home_summary,
             )
 
+        /** The watchlist on or off for the signed-in account, stored in WatchlistStore */
+        val Watchlist =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.watchlist_row,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
         val SwitchAccount =
             AppClickablePreference<AppPreferences>(
                 title = R.string.switch_account,
@@ -1340,6 +1348,7 @@ val basicPreferences =
                     AppPreference.SwitchAccount,
                     AppPreference.ProtectProfilePreference,
                     AppPreference.CustomizeHome,
+                    AppPreference.Watchlist,
                     AppPreference.UserPinnedNavDrawerItems,
                     AppPreference.UserInterfaceLanguage,
                     AppPreference.UserProfileSettings,

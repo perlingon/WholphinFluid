@@ -30,8 +30,6 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 fun HomeSettingsGlobal(
     preferences: AppPreferences,
     onPreferenceChange: (AppPreferences) -> Unit,
-    watchlistPlaylist: String,
-    onClickWatchlist: () -> Unit,
     onClickResize: (Int) -> Unit,
     onClickViewNextUp: () -> Unit,
     modifier: Modifier = Modifier,
@@ -97,15 +95,6 @@ fun HomeSettingsGlobal(
                         onPreferenceChange.invoke(newPrefs)
                     },
                     onNavigate = {},
-                    modifier = Modifier,
-                )
-            }
-            item {
-                HomeSettingsListItem(
-                    selected = false,
-                    headlineText = stringResource(R.string.watchlist_playlist),
-                    supportingContent = { Text(text = watchlistPlaylist.ifBlank { stringResource(R.string.watchlist_off) }) },
-                    onClick = onClickWatchlist,
                     modifier = Modifier,
                 )
             }

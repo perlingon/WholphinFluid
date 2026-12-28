@@ -30,6 +30,7 @@ import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UpdateChecker
+import com.github.damontecres.wholphin.services.WatchlistStore
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.setup.ServerVersionSupported
@@ -67,6 +68,7 @@ class PreferencesViewModel
         private val setupNavigationManager: SetupNavigationManager,
         private val musicService: MusicService,
         private val deviceProfileService: DeviceProfileService,
+        val watchlistStore: WatchlistStore,
     ) : ViewModel() {
         /**
          * Go to the list of users of the current server, to switch to another account
