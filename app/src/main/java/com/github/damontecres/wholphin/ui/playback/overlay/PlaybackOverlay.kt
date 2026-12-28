@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -83,6 +85,7 @@ import com.github.damontecres.wholphin.ui.components.CornerLogo
 import com.github.damontecres.wholphin.ui.components.LogoLanguage
 import com.github.damontecres.wholphin.ui.components.SlideFadeVisibility
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
+import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
@@ -92,11 +95,15 @@ import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.TrickplayInfoDto
+import java.time.LocalTime
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The overlay during playback showing controls, seek preview image, debug info, etc
@@ -496,6 +503,20 @@ fun PlaybackOverlay(
             }
         }
 
+        // "Ends at" in the bottom end corner while paused, as far from the edges as the clock
+        AnimatedVisibility(
+            visible = !showDebugInfo && showPlay && !controllerViewState.controlsVisible,
+            enter = fadeIn(showFade),
+            exit = fadeOut(hideFade),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = pictureMaxWidth)
+                    .fillMaxWidth(),
+        ) {
+            PausedEndsAt(player = player, modifier = Modifier.fillMaxWidth())
+        }
+
         // Top
         // Title in the top end corner while the controls show
         val showTitle = !showDebugInfo && controllerViewState.controlsVisible
@@ -731,3 +752,39 @@ private class SlideDirection(
 ) {
     var down: Boolean = true
 }
+
+/** When playback would end if it was resumed now */
+@Composable
+private fun PausedEndsAt(
+    player: Player,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var endTime by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(player) {
+        while (isActive) {
+            val duration = player.duration
+            val position = player.currentPosition
+            endTime =
+                if (duration > 0 && position >= 0) {
+                    val remaining = (duration - position).div(player.playbackParameters.speed).toLong()
+                    formatTime(context, LocalTime.now().plusSeconds(remaining.milliseconds.inWholeSeconds))
+                } else {
+                    null
+                }
+            delay(1.seconds)
+        }
+    }
+    endTime?.let {
+        Box(modifier = modifier, contentAlignment = Alignment.BottomEnd) {
+            Text(
+                text = stringResource(R.string.ends_at, it),
+                fontSize = 18.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(vertical = Spacing.md, horizontal = Spacing.lg),
+            )
+        }
+    }
+}
+
