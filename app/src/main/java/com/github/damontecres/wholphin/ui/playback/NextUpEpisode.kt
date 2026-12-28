@@ -1,12 +1,17 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
@@ -23,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -34,6 +41,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +61,7 @@ import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.cards.cardFocusBorder
+import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.dot
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
@@ -114,28 +123,144 @@ fun NextUpEpisode(
             modifier = Modifier.padding(top = Spacing.lg),
         )
         runtime?.let {
-            val context = LocalContext.current
-            val resources = LocalResources.current
-            val now by LocalClock.current.now
-            val text =
-                remember(now, runtime) {
-                    buildAnnotatedString {
-                        append(resources.formatDuration(runtime))
-                        dot()
-                        val endsAt = now.plus(runtime.toJavaDuration())
-                        val endTimeStr = formatTime(context, endsAt)
-                        append(resources.getString(R.string.ends_at, endTimeStr))
-                    }
-                }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = Spacing.sm),
+            RuntimeAndEnd(it, Modifier.padding(top = Spacing.sm))
+        }
+    }
+}
+
+@Composable
+private fun RuntimeAndEnd(
+    runtime: Duration,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val now by LocalClock.current.now
+    val text =
+        remember(now, runtime) {
+            buildAnnotatedString {
+                append(resources.formatDuration(runtime))
+                dot()
+                val endsAt = now.plus(runtime.toJavaDuration())
+                val endTimeStr = formatTime(context, endsAt)
+                append(resources.getString(R.string.ends_at, endTimeStr))
+            }
+        }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Takes the place of the next up column after a long time without a button press. Nothing plays
+ * until one of the answers is picked.
+ */
+@Composable
+fun BreakQuestion(
+    title: String,
+    imageUrl: String?,
+    runtime: Duration?,
+    isEpisode: Boolean,
+    onContinue: () -> Unit,
+    onOneMore: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val thumbnailWidth = 96.dp // e.g. 80, 96, 112 dp
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+    Column(
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.need_a_break),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = Spacing.lg, bottom = Spacing.md),
+        ) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .width(thumbnailWidth)
+                        .aspectRatio(AspectRatios.WIDE)
+                        .clip(RoundedCornerShape(8.dp)),
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                runtime?.let { RuntimeAndEnd(it) }
+            }
+        }
+        BreakAnswer(
+            text = R.string.continue_string,
+            icon = R.drawable.baseline_play_arrow_24,
+            onClick = onContinue,
+            modifier = Modifier.focusRequester(focusRequester),
+        )
+        if (isEpisode) {
+            BreakAnswer(
+                text = R.string.one_more_episode,
+                icon = R.drawable.baseline_skip_next_24,
+                onClick = onOneMore,
             )
         }
+        BreakAnswer(
+            text = R.string.stop,
+            icon = R.drawable.baseline_stop_24,
+            onClick = onStop,
+        )
+    }
+}
+
+@Composable
+private fun BreakAnswer(
+    @StringRes text: Int,
+    @DrawableRes icon: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
+        modifier =
+            modifier
+                .padding(top = Spacing.sm)
+                .fillMaxWidth(),
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(text),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .padding(start = Spacing.sm)
+                    .weight(1f),
+        )
     }
 }
 

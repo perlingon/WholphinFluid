@@ -110,6 +110,7 @@ import com.github.damontecres.wholphin.util.stripEmbeddedFormatting
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.extensions.ticks
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicReference
@@ -850,6 +851,7 @@ fun PlaybackPageContent(
                     .width(nextUpColumnWidth),
         ) {
             state.nextUp?.let {
+                val askForBreak = remember { viewModel.shouldAskForBreak() }
                 var autoPlayEnabled by remember { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }
                 var timeLeft by remember {
                     mutableLongStateOf(
@@ -875,25 +877,47 @@ fun PlaybackPageContent(
                         }
                     }
                 }
-                NextUpEpisode(
-                    title =
-                        listOfNotNull(
-                            it.data.seasonEpisode,
-                            it.name,
-                        ).joinToString(" - "),
-                    imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
-                    aspectRatio = it.aspectRatio ?: AspectRatios.WIDE,
-                    onClick = {
-                        viewModel.reportInteraction()
-                        controllerViewState.hideControls()
-                        viewModel.playNextUp()
-                    },
-                    timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
-                    countdownTotal =
-                        preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds.seconds,
-                    runtime = it.data.runTimeTicks?.ticks,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val episodeTitle =
+                    listOfNotNull(
+                        it.data.seasonEpisode,
+                        it.name,
+                    ).joinToString(" - ")
+                if (askForBreak) {
+                    BreakQuestion(
+                        title = episodeTitle,
+                        imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
+                        runtime = it.data.runTimeTicks?.ticks,
+                        isEpisode = it.type == BaseItemKind.EPISODE,
+                        onContinue = {
+                            viewModel.reportInteraction()
+                            controllerViewState.hideControls()
+                            viewModel.playNextUp()
+                        },
+                        onOneMore = {
+                            controllerViewState.hideControls()
+                            viewModel.playOneMore()
+                        },
+                        onStop = { viewModel.navigationManager.goBack() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    NextUpEpisode(
+                        title =
+                        episodeTitle,
+                        imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
+                        aspectRatio = it.aspectRatio ?: AspectRatios.WIDE,
+                        onClick = {
+                            viewModel.reportInteraction()
+                            controllerViewState.hideControls()
+                            viewModel.playNextUp()
+                        },
+                        timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
+                        countdownTotal =
+                            preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds.seconds,
+                        runtime = it.data.runTimeTicks?.ticks,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
