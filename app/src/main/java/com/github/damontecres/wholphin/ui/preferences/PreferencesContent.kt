@@ -76,6 +76,7 @@ import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.ScrollableDialog
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
+import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.nav.bakedBackgrounds
 import com.github.damontecres.wholphin.ui.playOnClickSound
@@ -663,6 +664,19 @@ fun PreferencesContent(
                                         onClick = { viewModel.switchAccount() },
                                         modifier = focusModifier,
                                         onLongClick = null,
+                                        interactionSource = interactionSource,
+                                    )
+                                }
+
+                                AppPreference.Watchlist -> {
+                                    val watchlistOn by viewModel.watchlistStore.enabledFlow.collectAsState(false)
+                                    SwitchPreference(
+                                        title = stringResource(pref.title),
+                                        value = watchlistOn,
+                                        onClick = {
+                                            scope.launchIO { viewModel.watchlistStore.setEnabled(!watchlistOn) }
+                                        },
+                                        modifier = focusModifier,
                                         interactionSource = interactionSource,
                                     )
                                 }

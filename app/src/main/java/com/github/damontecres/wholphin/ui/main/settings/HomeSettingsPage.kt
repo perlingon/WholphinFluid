@@ -68,7 +68,6 @@ fun HomeSettingsPage(
     var showConfirmDialog by remember { mutableStateOf<ShowConfirm?>(null) }
     var searchForDialog by remember { mutableStateOf<BaseItemKind?>(null) }
     var showRemovedNextUpDialog by remember { mutableStateOf(false) }
-    var showWatchlistDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
 
     val state by viewModel.state.collectAsState()
@@ -294,12 +293,8 @@ fun HomeSettingsPage(
                                         AppPreferences.getDefaultInstance(),
                                     )
 
-                                val watchlistOn by viewModel.watchlistStore.enabledFlow.collectAsState(false)
-
                                 HomeSettingsGlobal(
                                     preferences = preferences,
-                                    watchlistPlaylist = if (watchlistOn) stringResource(R.string.watchlist_likes_short) else "",
-                                    onClickWatchlist = { showWatchlistDialog = true },
                                     onPreferenceChange = { newPrefs ->
                                         scope.launchIO {
                                             viewModel.preferencesDataStore.updateData { newPrefs }
@@ -404,36 +399,6 @@ fun HomeSettingsPage(
                 searchForDialog = null
                 addRow { viewModel.addRow(searchType, it) }
             },
-        )
-    }
-    if (showWatchlistDialog) {
-        val watchlistOn by viewModel.watchlistStore.enabledFlow.collectAsState(false)
-        DialogPopup(
-            showDialog = true,
-            title = stringResource(R.string.watchlist_playlist),
-            dialogItems =
-                buildList {
-                    add(
-                        DialogItem(
-                            text = R.string.watchlist_likes,
-                            iconStringRes = R.string.fa_heart,
-                            dismissOnClick = true,
-                        ) {
-                            scope.launchIO { viewModel.watchlistStore.setEnabled(true) }
-                        },
-                    )
-                    // Always present, since the dialog's focus requesters are sized by the first item count
-                    add(
-                        DialogItem(
-                            text = R.string.watchlist_off,
-                            iconStringRes = R.string.fa_circle_xmark,
-                            dismissOnClick = true,
-                        ) {
-                            scope.launchIO { viewModel.watchlistStore.setEnabled(false) }
-                        }.copy(enabled = watchlistOn),
-                    )
-                },
-            onDismissRequest = { showWatchlistDialog = false },
         )
     }
     if (showRemovedNextUpDialog) {
