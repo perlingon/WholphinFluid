@@ -937,7 +937,7 @@ fun SeriesDetailsContent(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(top = HeaderUtils.detailTopPadding, bottom = Spacing.lg),
+                                            .padding(top = HeaderUtils.detailTopPadding, bottom = Spacing.sm),
                                 )
                                 if (nextUp != null) {
                                     SeriesContinueBlock(
@@ -982,7 +982,7 @@ fun SeriesDetailsContent(
                             if (insightCards.isNotEmpty()) {
                                 // The insight headings start this far from the top of the screen,
                                 // as in the design (the row adds 8 dp of its own above the cards)
-                                val insightsTop = 400.dp
+                                val insightsTop = 372.dp
                                 Spacer(
                                     Modifier.height(
                                         (insightsTop - Spacing.sm - firstScreenTopHeight).coerceAtLeast(Spacing.md),
@@ -1483,6 +1483,7 @@ fun SeriesDetailsHeader(
             TitleOrLogo(
                 item = series,
                 showLogo = showLogo,
+                logoMaxWidth = HeaderUtils.detailLogoMaxWidth,
                 logoMaxHeight = HeaderUtils.detailLogoMaxHeight,
                 modifier =
                     Modifier

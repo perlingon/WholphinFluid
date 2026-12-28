@@ -15,7 +15,8 @@ object HeaderUtils {
     // Movie and series pages: the logo a little closer to the top, and a little lower than
     // elsewhere (tuning values)
     val detailTopPadding = 48.dp
-    val detailLogoMaxHeight = 72.dp
+    val detailLogoMaxWidth = 240.dp
+    val detailLogoMaxHeight = 60.dp
     val bottomPadding = 32.dp
 
     // Left indent of the title and details on every page; follows the screen's shape
