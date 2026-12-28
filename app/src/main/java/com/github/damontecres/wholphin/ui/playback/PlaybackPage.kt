@@ -17,15 +17,15 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.children
@@ -71,7 +72,6 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.mpv.MpvPlayer
@@ -428,13 +428,31 @@ fun PlaybackPageContent(
         modifier
             .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
     ) {
-        val playerSize by animateFloatAsState(if (state.nextUp == null) 1f else .6f)
+        // "Next up": the video shrinks towards the top left and the next episode goes in a column to
+        // its right, both inside the picture area. Tuning values, local so Live Edit picks up changes
+        val nextUpMargin = Spacing.xxl + Spacing.sm // Around the video and the column, e.g. 48, 56, 64 dp
+        val nextUpGap = Spacing.xxl // Between the video and the column, e.g. 32, 48 dp
+        val nextUpColumnWidth = pictureWidth * .275f // e.g. .25f (narrower, larger video), .3f
+        val nextUpVideoWidth = pictureWidth - nextUpMargin * 2 - nextUpGap - nextUpColumnWidth
+        // As tall as the video is at that width, so its top edge lines up with the column
+        val videoAspect =
+            presentationState.videoSizeDp
+                ?.takeIf { it.width > 0f && it.height > 0f }
+                ?.let { it.width / it.height }
+                ?: 0f
+        val nextUpVideoHeight = nextUpVideoWidth / maxOf(videoAspect, pictureWidth / screenHeightDp)
+        val nextUpProgress by animateFloatAsState(if (state.nextUp == null) 0f else 1f)
         Box(
             modifier =
                 Modifier
-                    .fillMaxSize(playerSize)
-                    .align(Alignment.TopCenter)
-                    .onKeyEvent(keyHandler::onKeyEvent)
+                    .align(Alignment.TopStart)
+                    .padding(
+                        start = lerp(0.dp, pictureSideInset + nextUpMargin, nextUpProgress),
+                        top = lerp(0.dp, nextUpMargin, nextUpProgress),
+                    ).size(
+                        width = lerp(screenWidthDp, nextUpVideoWidth, nextUpProgress),
+                        height = lerp(screenHeightDp, nextUpVideoHeight, nextUpProgress),
+                    ).onKeyEvent(keyHandler::onKeyEvent)
                     .focusRequester(focusRequester)
                     .focusable(),
         ) {
@@ -823,9 +841,13 @@ fun PlaybackPageContent(
         }
         AnimatedVisibility(
             state.nextUp != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter),
+                    .align(Alignment.TopEnd)
+                    .padding(top = nextUpMargin, end = pictureSideInset + nextUpMargin)
+                    .width(nextUpColumnWidth),
         ) {
             state.nextUp?.let {
                 var autoPlayEnabled by remember { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }
@@ -859,7 +881,6 @@ fun PlaybackPageContent(
                             it.data.seasonEpisode,
                             it.name,
                         ).joinToString(" - "),
-                    description = it.data.overview,
                     imageUrl = LocalImageUrlService.current.rememberImageUrl(it),
                     aspectRatio = it.aspectRatio ?: AspectRatios.WIDE,
                     onClick = {
@@ -868,19 +889,10 @@ fun PlaybackPageContent(
                         viewModel.playNextUp()
                     },
                     timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
+                    countdownTotal =
+                        preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds.seconds,
                     runtime = it.data.runTimeTicks?.ticks,
-                    modifier =
-                        Modifier
-                            .padding(Spacing.sm)
-//                                    .height(128.dp)
-                            .fillMaxHeight(1 - playerSize)
-                            .widthIn(max = pictureWidth)
-                            .fillMaxWidth(.66f)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
-                                shape = RoundedCornerShape(8.dp),
-                            ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
