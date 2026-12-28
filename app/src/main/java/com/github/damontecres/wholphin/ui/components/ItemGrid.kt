@@ -1,16 +1,20 @@
 package com.github.damontecres.wholphin.ui.components
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -34,6 +38,7 @@ import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.theme.Spacing
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -217,8 +222,13 @@ fun ItemGrid(
                 focusRequester.tryRequestFocus()
             }
 
-            Column(modifier = modifier) {
-                GridTitle(destination.title.getString())
+            val columns = destination.viewOptions.columns
+            var showTitle by rememberSaveable { mutableStateOf(destination.initialPosition < columns) }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = modifier,
+            ) {
+                ScrollAwayGridTitle(destination.title.getString(), showTitle)
 
                 CardGrid(
                     pager = st.data,
@@ -244,10 +254,18 @@ fun ItemGrid(
                             onLongClick = onLongClick,
                             fillWidth = widthPx,
                             modifier = mod,
+                            // Posters fill their card, as on the Discover grid
+                            imageContentScale =
+                                if (destination.viewOptions.aspectRatio.ratio < 1f) {
+                                    ContentScale.FillBounds
+                                } else {
+                                    ContentScale.Fit
+                                },
                             imageAspectRatio = destination.viewOptions.aspectRatio.ratio,
                         )
                     },
-                    columns = destination.viewOptions.columns,
+                    columns = columns,
+                    positionCallback = { _, index -> showTitle = index < columns },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

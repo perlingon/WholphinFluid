@@ -313,6 +313,8 @@ fun DestinationContent(
                     },
                 sortOptions = rememberSortOptions(destination.collectionType),
                 modifier = modifier,
+                // No A–Z column, as on the Discover grid
+                showLetterButtons = false,
             )
         }
 

@@ -67,6 +67,8 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
     cardContent: @Composable CollectionFolderViewScope.(GridItemDetails<BaseItem>) -> Unit,
     modifier: Modifier = Modifier,
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
+    // The A–Z column to the right, only ever shown when sorted by name
+    showLetterButtons: Boolean = true,
 ) {
     Box(modifier = modifier) {
         Column(
@@ -94,7 +96,7 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
                 letterPosition = letterPosition,
                 gridFocusRequester = gridFocusRequester,
                 showJumpButtons = false, // TODO add preference
-                showLetterButtons = sortAndDirection.sort == ItemSortBy.SORT_NAME,
+                showLetterButtons = showLetterButtons && sortAndDirection.sort == ItemSortBy.SORT_NAME,
                 modifier = Modifier.fillMaxSize(),
                 initialPosition = initialPosition,
                 positionCallback = positionCallback,
@@ -266,6 +268,26 @@ fun GridTitle(
     overflow = TextOverflow.Ellipsis,
     modifier = modifier.fillMaxWidth(),
 )
+
+/**
+ * The title above a "view more" grid. As on the Discover grid, it is only shown while the focus is
+ * on the first row, leaving the whole page to the cards further down
+ */
+@Composable
+fun ScrollAwayGridTitle(
+    title: String,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible,
+        enter = expandVertically(),
+        exit = shrinkVertically(),
+        modifier = modifier,
+    ) {
+        GridTitle(title)
+    }
+}
 
 data class GridClickActions(
     val onClickItem: (Int, BaseItem) -> Unit,

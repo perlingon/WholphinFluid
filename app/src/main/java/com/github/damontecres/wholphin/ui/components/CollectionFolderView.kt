@@ -761,6 +761,7 @@ fun CollectionFolderView(
     useSeriesForPrimary: Boolean = true,
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     focusRequesterOnEmpty: FocusRequester? = null,
+    showLetterButtons: Boolean = true,
 ) = CollectionFolderView(
     preferences,
     itemId.toServerString(),
@@ -778,6 +779,7 @@ fun CollectionFolderView(
     useSeriesForPrimary = useSeriesForPrimary,
     filterOptions = filterOptions,
     focusRequesterOnEmpty = focusRequesterOnEmpty,
+    showLetterButtons = showLetterButtons,
 )
 
 @Composable
@@ -835,6 +837,7 @@ fun CollectionFolderView(
     useSeriesForPrimary: Boolean = true,
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     focusRequesterOnEmpty: FocusRequester? = null,
+    showLetterButtons: Boolean = true,
     viewModel: CollectionFolderViewModel =
         hiltViewModel<CollectionFolderViewModel, CollectionFolderViewModel.Factory>(
             key = viewModelKey,
@@ -878,6 +881,7 @@ fun CollectionFolderView(
         },
         filterOptions = filterOptions,
         focusRequesterOnEmpty = focusRequesterOnEmpty,
+        showLetterButtons = showLetterButtons,
     )
 }
 
@@ -928,6 +932,7 @@ fun CollectionFolderViewContent(
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     focusRequesterOnEmpty: FocusRequester? = null,
+    showLetterButtons: Boolean = true,
     gridCardContent: @Composable CollectionFolderViewScope.(
         GridItemDetails<BaseItem>,
     ) -> Unit = { (item, index, onClick, onLongClick, widthPx, mod) ->
@@ -1152,6 +1157,7 @@ fun CollectionFolderViewContent(
                                         onClickPlay = gridActions.onClickPlayRemoteButton!!,
                                         focusedItem = focusedItem,
                                         cardContent = gridCardContent,
+                                        showLetterButtons = showLetterButtons,
                                     )
                                 } else {
                                     scope.CollectionFolderList(
