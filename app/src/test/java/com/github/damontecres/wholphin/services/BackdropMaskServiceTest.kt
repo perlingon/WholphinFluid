@@ -2,7 +2,9 @@ package com.github.damontecres.wholphin.services
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackdropMaskServiceTest {
@@ -38,5 +40,12 @@ class BackdropMaskServiceTest {
         assertNull(BackdropMaskService.parseColor("102030"))
         assertNull(BackdropMaskService.parseColor("#10203g"))
         assertNull(BackdropMaskService.parseColor(null))
+    }
+
+    @Test
+    fun `a flat edge or a fill layer counts as flat edged`() {
+        assertTrue(BackdropMaskService.isFlatEdged(listOf("bottom"), listOf("tiles")))
+        assertTrue(BackdropMaskService.isFlatEdged(emptyList(), listOf("fill")))
+        assertFalse(BackdropMaskService.isFlatEdged(emptyList(), listOf("tiles")))
     }
 }

@@ -65,6 +65,11 @@ data class BackdropMask(
     /** Only for a picture in the middle: the sides that are one flat colour, to be carried on to the screen's edge */
     val solidLeft: Color? = null,
     val solidRight: Color? = null,
+    /**
+     * An edge of the picture is one flat colour, or it stands on one (the vignettes are then
+     * fainter, see forFlatEdge). Null when the server made no background, so it is not known
+     */
+    val flatEdge: Boolean? = null,
     private val baseUrl: HttpUrl,
 ) {
     /** A background layer, by its name in [layers] */
@@ -120,6 +125,8 @@ private data class RectAnswer(
 private data class BackgroundAnswer(
     val layers: List<LayerAnswer> = emptyList(),
     val picture: RectAnswer? = null,
+    // The flat edges' colours, by side (left, right, bottom)
+    val edges: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -437,6 +444,10 @@ class BackdropMaskService
                                     offset = found.offset.coerceIn(-0.5f, 0.5f),
                                     solidLeft = parseColor(found.solid["left"]),
                                     solidRight = parseColor(found.solid["right"]),
+                                    flatEdge =
+                                        found.background?.let { background ->
+                                            isFlatEdged(background.edges.keys, background.layers.map { it.name })
+                                        },
                                     baseUrl =
                                         maskUrl
                                             .newBuilder()
@@ -505,6 +516,15 @@ class BackdropMaskService
                 if (!PLAIN.matches(tag) || !ID.matches(itemId)) return null
                 return itemId.replace("-", "") to tag
             }
+
+            /**
+             * Whether the server found a flat edge ([edges], the sides of `background.edges`) or
+             * put the picture on one colour (the layer named fill)
+             */
+            internal fun isFlatEdged(
+                edges: Collection<String>,
+                layers: List<String>,
+            ): Boolean = edges.isNotEmpty() || "fill" in layers
 
             /** A colour written as #rrggbb, or null for anything else */
             internal fun parseColor(hex: String?): Color? =

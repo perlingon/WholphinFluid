@@ -160,6 +160,8 @@ internal class MiddleScene(
     val height: Float = 1f,
     // The layout's own fade over the picture
     val mask: PageMask = PageMask(),
+    // The picture has a flat edge or stands on one colour, for the vignettes
+    val flatEdge: Boolean = false,
 )
 
 internal class MiddleSceneState {
@@ -217,7 +219,17 @@ internal fun rememberMiddleScene(backdrop: MiddleBackdrop?): MiddleSceneState {
                         drawMiddlePicture(backdrop.picture, left, pictureWidth, pictureTop, pictureHeight, pageMask)
                     }
                     CornerLogo.measureScreen(backdrop.url, screen)
-                    MiddleScene(backdrop.url, backdrop.picture, image, left, pictureWidth, pictureTop, pictureHeight, pageMask)
+                    MiddleScene(
+                        url = backdrop.url,
+                        picture = backdrop.picture,
+                        background = image,
+                        left = left,
+                        width = pictureWidth,
+                        top = pictureTop,
+                        height = pictureHeight,
+                        mask = pageMask,
+                        flatEdge = backdrop.mask.flatEdge == true,
+                    )
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {

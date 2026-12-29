@@ -543,7 +543,6 @@ fun Backdrop(
             fun painterOf(list: List<BackdropVignette>): DrawScope.() -> Unit =
                 { list.forEach { drawVignette(it, size, Offset.Zero, isRtl) } }
 
-            val drawVignettes = painterOf(vignettes)
             val screenWidthPx = constraints.maxWidth.toFloat()
             val screenHeightPx = constraints.maxHeight.toFloat()
             // What is on screen right now. It trails behind the backdrop that has been asked for:
@@ -667,7 +666,7 @@ fun Backdrop(
                         // Saved backgrounds are kept apart per recipe version and per layout
                         listOf(recipe?.version, shownLayout),
                         // The tiles are made from the image as the finished version shows it
-                        mask?.let { listOf(it.version, it.mirror, it.shift, it.layers.map { layer -> layer.name }) },
+                        mask?.let { listOf(it.version, it.mirror, it.shift, it.layers.map { layer -> layer.name }, it.flatEdge) },
                         listOf(primary, secondary, tertiary, of.baseColor(appTheme, highlight, appBackgroundColor)),
                         of.glow,
                         listOf(glows, isRtl, bakeWidth, bakeHeight),
@@ -731,7 +730,7 @@ fun Backdrop(
                             } else {
                                 { drawRect(color = base) }
                             },
-                        drawOverlay = painterOf(overlay),
+                        drawOverlay = { flatEdge -> painterOf(overlay.forFlatEdge(flatEdge)).invoke(this) },
                         groupSmoothRadius = (bakeWidth * groupSmooth).roundToInt(),
                         groupLayers = groupLayers,
                         groupOpacity = groupOpacity,
@@ -769,6 +768,19 @@ fun Backdrop(
                     backdrop.mask?.let { masksByImage.put(backdrop.imageUrl, it) }
                     // Already made for this backdrop
                     bakedBackgrounds.load(bakeKey)?.let {
+                        // Not looked at by a bake this time, and the sharp image's vignettes need it
+                        if (backdrop.mask?.flatEdge == null) {
+                            backdrop.imageUrl?.let { url ->
+                                hasFlatEdge(
+                                    context,
+                                    url,
+                                    flatEdgeStrip / 1920f,
+                                    flatEdgeTolerance,
+                                    flatEdgeDarkLevel,
+                                    flatEdgeDarkTolerance,
+                                )
+                            }
+                        }
                         bakedImageWidths[it] = imageWidth
                         value = backdrop.imageUrl to it
                         return@produceState
@@ -1054,7 +1066,21 @@ fun Backdrop(
                 }
             } else {
                 // Not baked: only the live glows (drawn above) and the vignettes. The tiles need baking
-                Box(modifier = Modifier.fillMaxSize().drawBehind(drawVignettes))
+                val context = LocalContext.current
+                val flatEdge by produceState(false, backdrop.imageUrl, backdrop.mask) {
+                    value = backdrop.mask?.flatEdge
+                        ?: backdrop.imageUrl?.let { url ->
+                            hasFlatEdge(
+                                context,
+                                url,
+                                flatEdgeStrip / 1920f,
+                                flatEdgeTolerance,
+                                flatEdgeDarkLevel,
+                                flatEdgeDarkTolerance,
+                            )
+                        } ?: false
+                }
+                Box(modifier = Modifier.fillMaxSize().drawBehind(painterOf(vignettes.forFlatEdge(flatEdge))))
             }
             // The darkening that comes over the background while the backdrop changes. It sits under
             // the sharp image, so the image itself is not darkened
@@ -1091,6 +1117,9 @@ fun Backdrop(
             // width does not load it again
             val maskedWidth = (ceil(screenWidthPx * 0.8f / 100f) * 100).toInt()
             val sharpSource = sharpMask?.imageUrl(maskedWidth) ?: sharpOriginal
+            // Fainter vignettes over an image with a flat edge, like those on its background
+            val sharpFlatEdge = sharpMask?.flatEdge ?: (sharpOriginal?.let { flatOnDevice.get(it) } == true)
+            val sharpVignettes = vignettes.forFlatEdge(sharpFlatEdge)
             // A finished picture carries its own mask and any other gets the fades below, so one
             // kind never crossfades from the other: the old one would show with hard edges
             val loadedIsMasked = remember { BooleanArray(1) }
@@ -1151,14 +1180,14 @@ fun Backdrop(
                             if (sharpMask == null) {
                                 drawContent()
                                 // Darkens the empty parts of the box too; the fades below cut them away
-                                vignettes.forEach { vignette ->
+                                sharpVignettes.forEach { vignette ->
                                     val mode =
                                         if (vignette.blendMode == BlendMode.SrcOver) BlendMode.SrcAtop else vignette.blendMode
                                     drawVignette(vignette, vignetteScreen, vignetteOrigin, isRtl, mode)
                                 }
                             } else {
                                 // The picture is already see-through where it fades
-                                drawContentWithVignettes(vignettes, vignetteScreen, vignetteOrigin, isRtl)
+                                drawContentWithVignettes(sharpVignettes, vignetteScreen, vignetteOrigin, isRtl)
                             }
 
                             // The image's mask, written like CSS gradient stops: each line is
