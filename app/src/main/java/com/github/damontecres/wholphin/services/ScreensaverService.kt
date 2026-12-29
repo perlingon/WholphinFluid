@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.services.hilt.DefaultCoroutineScope
 import com.github.damontecres.wholphin.ui.components.MiddleBackdrop
 import com.github.damontecres.wholphin.ui.components.ScreensaverItem
 import com.github.damontecres.wholphin.ui.formatDate
+import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
@@ -329,12 +330,17 @@ class ScreensaverService
             }.flowOn(WholphinDispatchers.Default).cancellable()
 
         /**
-         * What a wide screen shows instead of the plain backdrop: the server's version of it for the
-         * middle of the screen, with everything it needs loaded. Null when there is none
+         * What a wide screen shows instead of the plain backdrop: the picture in the middle of the
+         * screen with everything it needs loaded, the server's finished version when it has one.
+         * Null when the plain backdrop is to be shown
          */
         private suspend fun loadMiddleBackdrop(backdropUrl: String): MiddleBackdrop? {
-            val mask = backdropMaskService.forMiddleOfScreen(backdropUrl) ?: return null
-            return MiddleBackdrop.load(context, mask, backdropService.extractColorsFromBackdrop(backdropUrl))
+            // Only Jellyfin backdrops, and only on a screen with room beside the picture
+            if (BackdropMaskService.parse(backdropUrl) == null) return null
+            if (FluidLayout.screensaverMaskRequests(context).none { it.isCenter }) return null
+            // Without a finished version from the server it is made here
+            val mask = BrokenBackdropMasks.usable(backdropMaskService.forMiddleOfScreen(backdropUrl))
+            return MiddleBackdrop.load(context, mask, backdropUrl, backdropService.extractColorsFromBackdrop(backdropUrl))
         }
 
         private suspend fun createPager(): ApiRequestPager<GetItemsRequest> {
