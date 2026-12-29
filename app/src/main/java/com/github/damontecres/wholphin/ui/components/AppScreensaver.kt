@@ -62,6 +62,8 @@ import com.github.damontecres.wholphin.ui.nav.FilmGrain
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
 import com.github.damontecres.wholphin.ui.nav.drawVignette
+import com.github.damontecres.wholphin.ui.nav.forFlatEdge
+import com.github.damontecres.wholphin.ui.nav.hasFlatEdge
 import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
 import com.github.damontecres.wholphin.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -122,6 +124,8 @@ fun AppScreensaverContent(
     animate: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Whether what is shown has a flat edge or stands on one colour, for the vignettes
+    var flatEdge by remember { mutableStateOf(false) }
     Box(
         modifier
             .background(Color.Black),
@@ -185,6 +189,30 @@ fun AppScreensaverContent(
                             },
                 )
 
+                // The finished picture comes with the server's answer. A plain backdrop is only
+                // looked at when a vignette of the screensaver is fainter with a flat edge
+                val recipe = rememberBackdropRecipe()
+                val middleScene = scene.shown
+                val fainter =
+                    (recipe?.vignettes ?: BackdropVignettes.DEFAULT)
+                        .of(BackdropLayouts.SCREENSAVER)
+                        .any { it.flatEdgeOpacity < 1f }
+                val context = LocalContext.current
+                LaunchedEffect(middleScene, plainUrl, fainter, recipe) {
+                    flatEdge = middleScene?.flatEdge
+                        ?: (
+                            fainter && plainUrl != null &&
+                                hasFlatEdge(
+                                    context,
+                                    plainUrl,
+                                    recipe?.flatEdgeStrip ?: (3f / 1920f),
+                                    recipe?.flatEdgeTolerance ?: 8f,
+                                    recipe?.flatEdgeDarkLevel ?: 40f,
+                                    recipe?.flatEdgeDarkTolerance ?: 3f,
+                                )
+                        )
+                }
+
                 MiddleBackdropScene(
                     scene = scene.shown,
                     crossfade = 2000.milliseconds,
@@ -243,7 +271,9 @@ fun AppScreensaverContent(
 
         // The recipe's vignettes for the screensaver, over the picture
         val vignettes =
-            (rememberBackdropRecipe()?.vignettes ?: BackdropVignettes.DEFAULT).of(BackdropLayouts.SCREENSAVER)
+            (rememberBackdropRecipe()?.vignettes ?: BackdropVignettes.DEFAULT)
+                .of(BackdropLayouts.SCREENSAVER)
+                .forFlatEdge(flatEdge)
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         Canvas(Modifier.fillMaxSize()) {
             vignettes.forEach { drawVignette(it, size, Offset.Zero, isRtl) }

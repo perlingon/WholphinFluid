@@ -439,7 +439,8 @@ internal data class Feather(
 /**
  * Composes the backdrop's background once, into a small image: the theme background and colour
  * glows, then each tile with its blend modes, then
- * optional smoothing, then the overlay (vignettes).
+ * optional smoothing, then the overlay (vignettes, which are told whether the image has a flat
+ * edge: the server's answer in [mask], else what is found here).
  * The result costs a single layer on screen.
  *
  * @return the image, or null if it could not be made
@@ -466,7 +467,7 @@ internal suspend fun bakeBackdropBackground(
     // The image's top, as a share of the height (0 = at the top, as on every page today)
     imageTop: Float = 0f,
     drawBackground: DrawScope.() -> Unit,
-    drawOverlay: DrawScope.() -> Unit,
+    drawOverlay: DrawScope.(flatEdge: Boolean) -> Unit,
     groupSmoothRadius: Int,
     groupLayers: List<Pair<BlendMode, Float>>,
     groupOpacity: Float,
@@ -504,7 +505,7 @@ internal suspend fun bakeBackdropBackground(
                 return@withContext null
             }
             val flatEdges =
-                if (source != null && tiles.any { it.reflects != null }) {
+                if (source != null && (mask?.flatEdge == null || tiles.any { it.reflects != null })) {
                     findFlatEdges(
                         source,
                         flatEdgeStrip,
@@ -525,6 +526,7 @@ internal suspend fun bakeBackdropBackground(
                     tiles.filter { it.reflects == null || it.reflects !in flatEdges }
                 }
             if (imageUrl != null) flatEdgesByImage.put(imageUrl, flatEdges.keys)
+            if (imageUrl is String && mask?.flatEdge == null) flatOnDevice.put(imageUrl, flatEdges.isNotEmpty())
 
             // The tiny versions of the backdrop that get stretched into blurs, one per resolution
             val tinyVersions = HashMap<Int, ImageBitmap?>()
@@ -764,7 +766,7 @@ internal suspend fun bakeBackdropBackground(
             // The final smoothing, before the vignettes so they keep their shape
             if (!noSmoothing) boxBlur(output.asAndroidBitmap(), smoothRadius)
             CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
-                drawOverlay()
+                drawOverlay(mask?.flatEdge ?: flatEdges.isNotEmpty())
                 if (outlineCopies) {
                     // Development aid: a coloured frame around each tile, drawn last so
                     // nothing hides it. In order: magenta, cyan, yellow, green
@@ -910,6 +912,37 @@ private fun asShown(
 
 // The flat edges found for recently baked images, for BackdropDebug.showFlatEdges
 internal val flatEdgesByImage = LruCache<Any, Set<ImageEdge>>(200)
+
+// Whether recent images have a flat edge, as found on the device, for those the server says
+// nothing about (see BackdropMask.flatEdge)
+internal val flatOnDevice = LruCache<String, Boolean>(200)
+
+/**
+ * Whether an edge of the image is one flat colour (see findFlatEdges), looked at once per image.
+ * For images whose background was not baked just now, so nothing has looked at them yet
+ */
+internal suspend fun hasFlatEdge(
+    context: Context,
+    imageUrl: String,
+    stripShare: Float,
+    tolerance: Float,
+    darkLevel: Float,
+    darkTolerance: Float,
+): Boolean =
+    flatOnDevice.get(imageUrl) ?: withContext(Dispatchers.Default) {
+        try {
+            val source = BakeSources.get(imageUrl) ?: loadBakeSource(context, imageUrl)
+            source
+                ?.let { findFlatEdges(it, stripShare, tolerance, darkLevel, darkTolerance).isNotEmpty() }
+                ?.also { flatOnDevice.put(imageUrl, it) }
+                ?: false
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            Timber.w(ex, "Could not look for flat edges")
+            false
+        }
+    }
 
 /**
  * Development aid: a red arrow on each of these edges of the area, pointing outwards

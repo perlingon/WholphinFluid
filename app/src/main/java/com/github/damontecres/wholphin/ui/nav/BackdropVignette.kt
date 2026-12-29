@@ -31,6 +31,8 @@ import kotlin.math.sqrt
  * @param stops "position to darkness": the share of the way from the centre to the radius, and how
  * black it is there (0 = untouched, 1 = black). Past the last one it stays as dark
  * @param blendMode how it blends with everything drawn under it
+ * @param flatEdgeOpacity the share of the darkness that is left when the picture has a flat edge or
+ * stands on one colour, see [forFlatEdge]
  */
 internal data class BackdropVignette(
     val centerX: Float,
@@ -38,7 +40,21 @@ internal data class BackdropVignette(
     val radius: Float,
     val stops: List<Pair<Float, Float>>,
     val blendMode: BlendMode = BlendMode.SrcOver,
+    val flatEdgeOpacity: Float = 1f,
 )
+
+/**
+ * These vignettes as drawn over a picture: when [flat] (an edge of it is one flat colour, or it
+ * stands on one) each is as much fainter as its flatEdgeOpacity says
+ */
+internal fun List<BackdropVignette>.forFlatEdge(flat: Boolean): List<BackdropVignette> =
+    if (!flat) {
+        this
+    } else {
+        map { vignette ->
+            vignette.copy(stops = vignette.stops.map { (position, darkness) -> position to darkness * vignette.flatEdgeOpacity })
+        }
+    }
 
 /**
  * The vignette lists by name: `general`, and one for each layout (the names in client.layouts)
@@ -63,6 +79,7 @@ internal data class BackdropVignettes(
                             radius = 0.68f,
                             stops = listOf(0f to 0f, 0.27f to 0f, 0.65f to 0.5f, 1f to 0.7f),
                             blendMode = BlendMode.Overlay,
+                            flatEdgeOpacity = 0.5f,
                         ),
                     ),
                 own =
@@ -117,6 +134,7 @@ internal data class BackdropVignettes(
                 radius = radius,
                 stops = stops,
                 blendMode = cssBlend((v["blend"] as? JsonPrimitive)?.content),
+                flatEdgeOpacity = number(v["flat_edge_opacity"])?.coerceIn(0f, 1f) ?: 1f,
             )
         }
 

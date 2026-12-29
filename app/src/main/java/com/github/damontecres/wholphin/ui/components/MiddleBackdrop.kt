@@ -64,6 +64,7 @@ import com.github.damontecres.wholphin.ui.nav.bakeBackdropBackground
 import com.github.damontecres.wholphin.ui.nav.drawGlowBackground
 import com.github.damontecres.wholphin.ui.nav.drawPageMask
 import com.github.damontecres.wholphin.ui.nav.drawServerLayers
+import com.github.damontecres.wholphin.ui.nav.flatOnDevice
 import com.github.damontecres.wholphin.ui.nav.glowColor
 import com.github.damontecres.wholphin.ui.nav.loadServerLayers
 import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
@@ -224,6 +225,8 @@ internal class MiddleScene(
     val height: Float = 1f,
     // The layout's own fade over the picture
     val mask: PageMask = PageMask(),
+    // The picture has a flat edge or stands on one colour, for the vignettes
+    val flatEdge: Boolean = false,
 )
 
 internal class MiddleSceneState {
@@ -304,7 +307,17 @@ internal fun rememberMiddleScene(backdrop: MiddleBackdrop?): MiddleSceneState {
                         drawMiddlePicture(backdrop.picture, left, pictureWidth, pictureTop, pictureHeight, pageMask)
                     }
                     CornerLogo.measureScreen(backdrop.url, screen)
-                    MiddleScene(backdrop.url, backdrop.picture, image, left, pictureWidth, pictureTop, pictureHeight, pageMask)
+                    MiddleScene(
+                        url = backdrop.url,
+                        picture = backdrop.picture,
+                        background = image,
+                        left = left,
+                        width = pictureWidth,
+                        top = pictureTop,
+                        height = pictureHeight,
+                        mask = pageMask,
+                        flatEdge = backdrop.mask?.flatEdge ?: (flatOnDevice.get(backdrop.source) == true),
+                    )
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
