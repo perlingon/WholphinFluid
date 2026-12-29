@@ -67,6 +67,7 @@ import com.github.damontecres.wholphin.ui.nav.drawServerLayers
 import com.github.damontecres.wholphin.ui.nav.flatOnDevice
 import com.github.damontecres.wholphin.ui.nav.glowColor
 import com.github.damontecres.wholphin.ui.nav.loadServerLayers
+import com.github.damontecres.wholphin.ui.nav.middleKey
 import com.github.damontecres.wholphin.ui.nav.rememberBackdropRecipe
 import com.github.damontecres.wholphin.ui.theme.FluidLayout
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -316,7 +317,9 @@ internal fun rememberMiddleScene(backdrop: MiddleBackdrop?): MiddleSceneState {
                         top = pictureTop,
                         height = pictureHeight,
                         mask = pageMask,
-                        flatEdge = backdrop.mask?.flatEdge ?: (flatOnDevice.get(backdrop.source) == true),
+                        flatEdge =
+                            backdrop.mask?.flatEdge == true ||
+                                flatOnDevice.get(middleKey(backdrop.source)) == true,
                     )
                 } catch (ex: CancellationException) {
                     throw ex
@@ -386,6 +389,9 @@ private suspend fun bakeMiddleTiles(
         groupOpacity = 1f,
         smoothRadius = (recipe.width * recipe.smooth).roundToInt(),
         outlineCopies = BackdropDebug.outlineCopies,
+        fill = recipe.fill,
+        // The screen is on both sides of the picture
+        middle = true,
     )
 }
 

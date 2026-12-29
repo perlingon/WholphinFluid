@@ -58,6 +58,7 @@ import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.nav.BackdropLayouts
 import com.github.damontecres.wholphin.ui.nav.BackdropLooks
 import com.github.damontecres.wholphin.ui.nav.BackdropVignettes
+import com.github.damontecres.wholphin.ui.nav.FillRule
 import com.github.damontecres.wholphin.ui.nav.FilmGrain
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
@@ -209,6 +210,7 @@ fun AppScreensaverContent(
                                     recipe?.flatEdgeTolerance ?: 8f,
                                     recipe?.flatEdgeDarkLevel ?: 40f,
                                     recipe?.flatEdgeDarkTolerance ?: 3f,
+                                    recipe?.fill ?: FillRule(),
                                 )
                         )
                 }
