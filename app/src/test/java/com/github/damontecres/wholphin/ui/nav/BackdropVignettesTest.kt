@@ -50,4 +50,22 @@ class BackdropVignettesTest {
     fun `a recipe without lists leaves them to the bundled one`() {
         assertNull(BackdropVignettes.parse(null))
     }
+
+    @Test
+    fun `flat edges make a vignette as much fainter as it says, else it is unchanged`() {
+        val stops = """"stops": [{"at": 0, "darkness": 0}, {"at": 1, "darkness": 0.8}]"""
+        val vignettes =
+            parse(
+                """{"general": [
+                     {"centre": [0, 0], "radius": 1, "flat_edge_opacity": 0.5, $stops},
+                     {"centre": [0, 0], "radius": 1, $stops}
+                   ]}""",
+            )!!.general
+        assertEquals(listOf(0.5f, 1f), vignettes.map { it.flatEdgeOpacity })
+        assertEquals(vignettes, vignettes.forFlatEdge(false))
+        assertEquals(
+            listOf(listOf(0f to 0f, 1f to 0.4f), listOf(0f to 0f, 1f to 0.8f)),
+            vignettes.forFlatEdge(true).map { it.stops },
+        )
+    }
 }
