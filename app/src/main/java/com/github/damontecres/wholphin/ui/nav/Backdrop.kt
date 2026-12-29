@@ -515,6 +515,8 @@ fun Backdrop(
             // flatEdgeDarkTolerance instead: lower = stricter
             val flatEdgeDarkLevel = recipe?.flatEdgeDarkLevel ?: 40f
             val flatEdgeDarkTolerance = recipe?.flatEdgeDarkTolerance ?: 3f
+            // When the image stands on one colour, the background baked here is that colour
+            val fillRule = recipe?.fill ?: FillRule()
 
             // When the image's left or right edge is flat, the colour base takes that edge's colour
             // on the same side of the screen, so the image melts into it. The colour is full from
@@ -677,6 +679,7 @@ fun Backdrop(
                             flatEdgeTolerance,
                             flatEdgeDarkLevel,
                             flatEdgeDarkTolerance,
+                            fillRule,
                             of.edgeTint,
                             imageLeftShare(place),
                             imageRightShare(place),
@@ -739,6 +742,7 @@ fun Backdrop(
                         outlineCopies = BackdropDebug.outlineCopies,
                         noSmoothing = debugNoSmoothing,
                         mask = mask,
+                        fill = fillRule,
                     )
                 }
 
@@ -769,7 +773,9 @@ fun Backdrop(
                     // Already made for this backdrop
                     bakedBackgrounds.load(bakeKey)?.let {
                         // Not looked at by a bake this time, and the sharp image's vignettes need it
-                        if (backdrop.mask?.flatEdge == null) {
+                        // The server's answer covers it unless this bake was made without its layers
+                        val answer = backdrop.mask
+                        if (answer?.flatEdge == null || (!answer.flatEdge && answer.layers.isEmpty())) {
                             backdrop.imageUrl?.let { url ->
                                 hasFlatEdge(
                                     context,
@@ -778,6 +784,8 @@ fun Backdrop(
                                     flatEdgeTolerance,
                                     flatEdgeDarkLevel,
                                     flatEdgeDarkTolerance,
+                                    fillRule,
+                                    answer,
                                 )
                             }
                         }
@@ -1077,6 +1085,7 @@ fun Backdrop(
                                 flatEdgeTolerance,
                                 flatEdgeDarkLevel,
                                 flatEdgeDarkTolerance,
+                                fillRule,
                             )
                         } ?: false
                 }
@@ -1118,7 +1127,7 @@ fun Backdrop(
             val maskedWidth = (ceil(screenWidthPx * 0.8f / 100f) * 100).toInt()
             val sharpSource = sharpMask?.imageUrl(maskedWidth) ?: sharpOriginal
             // Fainter vignettes over an image with a flat edge, like those on its background
-            val sharpFlatEdge = sharpMask?.flatEdge ?: (sharpOriginal?.let { flatOnDevice.get(it) } == true)
+            val sharpFlatEdge = sharpMask?.flatEdge == true || sharpOriginal?.let { flatOnDevice.get(it) } == true
             val sharpVignettes = vignettes.forFlatEdge(sharpFlatEdge)
             // A finished picture carries its own mask and any other gets the fades below, so one
             // kind never crossfades from the other: the old one would show with hard edges

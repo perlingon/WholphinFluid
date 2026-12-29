@@ -441,6 +441,9 @@ internal data class Feather(
  * glows, then each tile with its blend modes, then
  * optional smoothing, then the overlay (vignettes, which are told whether the image has a flat
  * edge: the server's answer in [mask], else what is found here).
+ *
+ * A picture that stands on one colour (see [fillColour]) gets only that colour and the overlay,
+ * unless the server's layers are used.
  * The result costs a single layer on screen.
  *
  * @return the image, or null if it could not be made
@@ -481,6 +484,9 @@ internal suspend fun bakeBackdropBackground(
     // The server's finished version of the image. The tiles are then made from the image as it
     // is shown, mirrored and moved like the finished one
     mask: BackdropMask? = null,
+    fill: FillRule = FillRule(),
+    // The picture has the screen on both sides of it, see fillColour
+    middle: Boolean = false,
 ): ImageBitmap? =
     withContext(Dispatchers.Default) {
         val started = System.nanoTime()
@@ -519,14 +525,22 @@ internal suspend fun bakeBackdropBackground(
             // The server's blurred layers, when it made them: drawn in place of the tiles, so
             // nothing needs blurring here. If one of them cannot be loaded the tiles are made here
             val serverLayers = mask?.let { loadServerLayers(context, it) }
+            // With the server's layers it has decided this already (their fill layer)
+            val fillArgb =
+                if (serverLayers == null && source != null) {
+                    fillColourOf(source, fill, flatEdgeDarkLevel, middle)
+                } else {
+                    null
+                }
+            val flat = fillArgb != null || (mask?.flatEdge ?: flatEdges.isNotEmpty())
             val shownTiles =
-                if (serverLayers != null) {
+                if (serverLayers != null || fillArgb != null) {
                     emptyList()
                 } else {
                     tiles.filter { it.reflects == null || it.reflects !in flatEdges }
                 }
             if (imageUrl != null) flatEdgesByImage.put(imageUrl, flatEdges.keys)
-            if (imageUrl is String && mask?.flatEdge == null) flatOnDevice.put(imageUrl, flatEdges.isNotEmpty())
+            if (imageUrl is String && (mask?.flatEdge == null || fillArgb != null)) flatOnDevice.put(imageUrl, flat)
 
             // The tiny versions of the backdrop that get stretched into blurs, one per resolution
             val tinyVersions = HashMap<Int, ImageBitmap?>()
@@ -545,7 +559,9 @@ internal suspend fun bakeBackdropBackground(
                 // Where the image's left or right edge is one flat colour, the colour base takes
                 // that colour on that side: full from the screen's edge to just past the image's
                 // edge, so the image's edge always sits on it, then fading out behind the image
-                val tint = flatEdgeTint.coerceIn(0f, 1f)
+                // One colour covers the theme, the glow and the edge colours
+                if (fillArgb != null) drawRect(color = Color(fillArgb))
+                val tint = if (fillArgb != null) 0f else flatEdgeTint.coerceIn(0f, 1f)
                 val solid = flatEdgeTintSolid.coerceAtLeast(0f)
                 val reach = flatEdgeTintReach.coerceAtLeast(solid + 0.001f)
                 if (tint > 0f) {
@@ -766,7 +782,7 @@ internal suspend fun bakeBackdropBackground(
             // The final smoothing, before the vignettes so they keep their shape
             if (!noSmoothing) boxBlur(output.asAndroidBitmap(), smoothRadius)
             CanvasDrawScope().draw(density, layoutDirection, Canvas(output), outputSize) {
-                drawOverlay(mask?.flatEdge ?: flatEdges.isNotEmpty())
+                drawOverlay(flat)
                 if (outlineCopies) {
                     // Development aid: a coloured frame around each tile, drawn last so
                     // nothing hides it. In order: magenta, cyan, yellow, green
@@ -918,8 +934,9 @@ internal val flatEdgesByImage = LruCache<Any, Set<ImageEdge>>(200)
 internal val flatOnDevice = LruCache<String, Boolean>(200)
 
 /**
- * Whether an edge of the image is one flat colour (see findFlatEdges), looked at once per image.
- * For images whose background was not baked just now, so nothing has looked at them yet
+ * Whether an edge of the image is one flat colour (see findFlatEdges) or it stands on one (see
+ * fillColour), looked at once per image. For images whose background was not baked just now, so
+ * nothing has looked at them yet. With a [mask] the image is looked at as the server shows it
  */
 internal suspend fun hasFlatEdge(
     context: Context,
@@ -928,13 +945,25 @@ internal suspend fun hasFlatEdge(
     tolerance: Float,
     darkLevel: Float,
     darkTolerance: Float,
+    fill: FillRule,
+    mask: BackdropMask? = null,
 ): Boolean =
     flatOnDevice.get(imageUrl) ?: withContext(Dispatchers.Default) {
         try {
-            val source = BakeSources.get(imageUrl) ?: loadBakeSource(context, imageUrl)
+            val source =
+                BakeSources.get(imageUrl)
+                    ?: loadBakeSource(context, imageUrl)?.let { loaded ->
+                        if (mask != null && (mask.mirror || mask.shift > 0f)) {
+                            asShown(loaded, mask).also { BakeSources.put(imageUrl, it) }
+                        } else {
+                            loaded
+                        }
+                    }
             source
-                ?.let { findFlatEdges(it, stripShare, tolerance, darkLevel, darkTolerance).isNotEmpty() }
-                ?.also { flatOnDevice.put(imageUrl, it) }
+                ?.let {
+                    findFlatEdges(it, stripShare, tolerance, darkLevel, darkTolerance).isNotEmpty() ||
+                        fillColourOf(it, fill, darkLevel, middle = false) != null
+                }?.also { flatOnDevice.put(imageUrl, it) }
                 ?: false
         } catch (ex: CancellationException) {
             throw ex
@@ -1048,6 +1077,17 @@ private fun scaleDown(
     if (current !== source && current !== result) current.recycle()
     // Never hand back the shared source itself, so the caller can keep it apart
     return if (result === source) source.copy(Bitmap.Config.ARGB_8888, false) else result
+}
+
+private fun fillColourOf(
+    bitmap: Bitmap,
+    rule: FillRule,
+    darkLevel: Float,
+    middle: Boolean,
+): Int? {
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    return fillColour(pixels, bitmap.width, bitmap.height, rule, darkLevel, middle)
 }
 
 /**

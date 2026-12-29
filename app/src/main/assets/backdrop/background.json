@@ -21,7 +21,7 @@
 
   "source_width": 480,
   "smooth": 0.0039,
-  "flat_edge": { "strip": 0.0015625, "tolerance": 8, "dark_level": 40, "dark_tolerance": 3 },
+  "flat_edge": { "strip": 0.0015625, "tolerance": 8, "dark_level": 40, "dark_tolerance": 3, "fill_share": 0.7, "fill_tolerance": 24, "fill_even": 12 },
 
   "tile_defaults": {
     "off": false,

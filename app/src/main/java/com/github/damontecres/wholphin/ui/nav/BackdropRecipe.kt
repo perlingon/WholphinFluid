@@ -57,6 +57,8 @@ internal data class BackdropRecipe(
     val flatEdgeTolerance: Float,
     val flatEdgeDarkLevel: Float,
     val flatEdgeDarkTolerance: Float,
+    // When a picture stands on one colour, see fillColour
+    val fill: FillRule = FillRule(),
     // Where the sharp image lies on each kind of page (client.layouts), see BackdropLayout
     val layouts: BackdropLayouts = BackdropLayouts.DEFAULT,
     // client.layouts as written, so pages and fields it leaves out can be filled in from the
@@ -258,6 +260,7 @@ internal data class BackdropRecipe(
                 flatEdgeTolerance = file.flatEdge.tolerance,
                 flatEdgeDarkLevel = file.flatEdge.darkLevel,
                 flatEdgeDarkTolerance = file.flatEdge.darkTolerance,
+                fill = FillRule(file.flatEdge.fillShare, file.flatEdge.fillTolerance, file.flatEdge.fillEven),
                 looks = BackdropLooks.parse(root),
                 layouts = BackdropLayouts.parse(layoutsJson),
                 layoutsJson = layoutsJson,
@@ -444,6 +447,12 @@ private data class FlatEdgeJson(
     val darkLevel: Float = 40f,
     @kotlinx.serialization.SerialName("dark_tolerance")
     val darkTolerance: Float = 3f,
+    @kotlinx.serialization.SerialName("fill_share")
+    val fillShare: Float = 0.7f,
+    @kotlinx.serialization.SerialName("fill_tolerance")
+    val fillTolerance: Float = 24f,
+    @kotlinx.serialization.SerialName("fill_even")
+    val fillEven: Float = 12f,
 )
 
 @Serializable
