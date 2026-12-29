@@ -540,7 +540,11 @@ internal suspend fun bakeBackdropBackground(
                     tiles.filter { it.reflects == null || it.reflects !in flatEdges }
                 }
             if (imageUrl != null) flatEdgesByImage.put(imageUrl, flatEdges.keys)
-            if (imageUrl is String && (mask?.flatEdge == null || fillArgb != null)) flatOnDevice.put(imageUrl, flat)
+            if (imageUrl is String &&
+                (mask?.flatEdge == null || fillArgb != null)
+            ) {
+                flatOnDevice.put(if (middle) middleKey(imageUrl) else imageUrl, flat)
+            }
 
             // The tiny versions of the backdrop that get stretched into blurs, one per resolution
             val tinyVersions = HashMap<Int, ImageBitmap?>()
@@ -932,6 +936,9 @@ internal val flatEdgesByImage = LruCache<Any, Set<ImageEdge>>(200)
 // Whether recent images have a flat edge, as found on the device, for those the server says
 // nothing about (see BackdropMask.flatEdge)
 internal val flatOnDevice = LruCache<String, Boolean>(200)
+
+// Kept apart for the middle of the screen, where both sides have to be the colour (see fillColour)
+internal fun middleKey(imageUrl: String) = "$imageUrl#middle"
 
 /**
  * Whether an edge of the image is one flat colour (see findFlatEdges) or it stands on one (see
